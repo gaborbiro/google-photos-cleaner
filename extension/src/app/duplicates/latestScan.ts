@@ -8,10 +8,9 @@
 // (its albums read in full more than a day ago), which is shown as it was when it finished; the queueing step
 // refuses one.
 
-import type { InventorySnapshot, ScanRun } from '../scan/model';
+import type { InventorySnapshot } from '../scan/model';
 import type { IndexedDbInventoryStore } from '../scan/inventoryStore';
-import { fullReadStartedAtMs } from '../scan/quickRefresh';
-import { classify, SCAN_MAX_AGE_MS, type Classification } from '../scan/report';
+import { asFinished, classify, type Classification } from '../scan/report';
 import type { IndexedDbPreferences, ProtectionChoices } from '../shared/preferences';
 import { loadKept, type KeptBy } from '../shared/kept';
 import type { IndexedDbChoicesStore } from '../categories/choices';
@@ -50,21 +49,11 @@ export type LatestScan =
     kept: ReadonlyMap<MediaKey, KeptBy>;
   };
 
-/**
- * How a scan that is out of date is classified to be shown as it was when it finished: at its finish, with the age
- * limit stretched, if need be, to the age its album contents had then (a read paused and resumed after more than a
- * day, whose albums were read at its start). Photos queued from it wait: the trash queue checks for new photos and checks
- * every photo against a fresh scan.
- */
-export function asFinished(run: ScanRun): { atMs: number; maxAgeMs: number } {
-  if (run.finishedAtMs === null) throw new Error('A finished library scan has no finish time.');
-  return { atMs: run.finishedAtMs, maxAgeMs: Math.max(SCAN_MAX_AGE_MS, run.finishedAtMs - fullReadStartedAtMs(run)) };
-}
-
 export async function loadLatestScan(stores: LatestScanStores, account: string, nowMs: number): Promise<LatestScan> {
   const { inventory, review, preferences } = stores;
   const protection = await preferences.protection(account);
-  const run = await inventory.latestRun(account);
+  // The last finished scan, even while a newer one is being read: photos queued from it wait for that one (trash.ts).
+  const run = await inventory.shownRun(account);
   if (!run) return { blocked: 'NOT_SCANNED', protection };
   const snapshot = await inventory.snapshot(run.id);
   const kept = await loadKept(stores, account);

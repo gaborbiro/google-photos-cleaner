@@ -136,7 +136,8 @@ describe('the full read behind quick refreshes', () => {
     expect(reportView(classification).coverageLines.filter((l) => carried.test(l))).toHaveLength(1);
     const later = await classifyLatest(store, NOW + DAY + 1);
     expect(later.report.coverage.isStale).toBe(true);
-    expect(reportView(later).title).toBe('The scan is out of date: your albums were last read in full more than a day ago. No photo can be trashed until you check for new photos');
+    // Reworded on 2026-12-12: the trash queue checks for new photos by itself (trash.ts), so the user needn't.
+    expect(reportView(later).title).toBe('The scan is out of date: your albums were last read in full more than a day ago. Shown as it was then; photos are trashed only after a check for new photos, which starts by itself');
     expect(eligibleIndexes(later)).toEqual([]);
     expect(later.items.filter((i) => i.eligibility === 'UNKNOWN').every((i) => i.unknownReasons.includes('INVENTORY_STALE'))).toBe(true);
     // The next check is a full read, after which the photos can be trashed again.

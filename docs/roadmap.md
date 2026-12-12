@@ -110,6 +110,13 @@ Scan button runs both in order.
   queue the photos instead of refusing, and the background trash queue starts Check for new photos
   itself; a banner above the tabs says how many photos wait and to keep Google Photos open. Nothing
   is sent until the fresh scan is done, and only what it still calls trashable.
+  No waiting to look (the owner's wish, 2026-12-12, from users' complaints): while a check for new
+  photos reads (or after it paused or failed), the tabs show the last finished scan instead of
+  standing empty, and queueing from it works as on an out-of-date one. A finished Scan, however old,
+  is "Scan complete" with no out-of-date warning, and its protection counts are as it was then;
+  only an analysis stopped part way on an old photo list still asks for a check. Next, if the wait
+  before trashing still hurts: check each queued photo and its keeper with Google just before
+  sending, instead of a full read (not tried yet).
 
 ## Now: use it
 

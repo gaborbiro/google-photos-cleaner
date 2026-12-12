@@ -10,9 +10,6 @@ import { accountAnswer, markScanning, panelOptions, panelTab, photosTabOf, reque
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
 
 const NOW = new Date(2026, 9, 14, 21, 40).getTime();
-/** Step 1's notice on a finished Scan that is out of date. */
-const STALE_NOTICE =
-  'Out of date: your albums were last read in full more than a day ago. Check for new photos before anything can be trashed; it reads every album again, so it takes a little longer.';
 
 describe('one Scan in two stages', () => {
   // Running, with the background page saying it still has them in hand (see the not-responding test).
@@ -58,11 +55,12 @@ describe('one Scan in two stages', () => {
     expect(library.detailText).toBe('Detail 140');
   });
 
-  it('keeps analysis detail after completion and flags an old library separately', () => {
+  // Changed on 2026-12-12 at the owner's wish: an old library was flagged "Needs a refresh" with a warning. The tabs show
+  // it as it was, and the trash queue checks for new photos by itself, so there is nothing for the user to do.
+  it('keeps analysis detail after completion, and an old library is complete, without a warning', () => {
     const done = endJob(analysing, 'completed', null, NOW);
     const [library, analysis] = scanView(scanned, done, NOW + 2 * 86_400_000, 'tab').steps;
-    expect(library).toMatchObject({ state: 'stale', statusText: 'Needs a refresh', protectionKnown: true });
-    expect(library.notice).toContain('before anything can be trashed');
+    expect(library).toMatchObject({ state: 'complete', statusText: 'Complete', protectionKnown: true, notice: null, noticeAction: null, timesText: 'Checked 2 days ago' });
     expect(analysis).toMatchObject({ state: 'complete', statusText: 'Complete', fullSpeed: false });
     expect(library.detailText).toBe('Detail 140');
     expect(analysis.notice).toBeNull();
@@ -189,8 +187,8 @@ describe('one Scan in two stages', () => {
     // Within the day, the analysis is resumed as before; while it runs, it can be paused.
     expect(scanView(scanned, paused, NOW + 60_000, 'tab')).toMatchObject({ action: 'resume', target: 'analysis' });
     expect(scanView(scanned, markAlive(analysing, dayLater), dayLater, 'tab')).toMatchObject({ action: 'pause', target: 'analysis' });
-    // A finished analysis keeps its own wording.
-    expect(scanView(scanned, endJob(analysing, 'completed', null, NOW), dayLater, 'tab').steps[0].notice).toBe(STALE_NOTICE);
+    // A finished analysis says nothing (changed on 2026-12-12: the trash queue checks for new photos by itself).
+    expect(scanView(scanned, endJob(analysing, 'completed', null, NOW), dayLater, 'tab').steps[0].notice).toBeNull();
   });
 
   it('a paused or stopped stage 1 is resumed or started again', () => {
@@ -283,7 +281,8 @@ describe('one Scan in two stages', () => {
   it('the status dot: green when complete, amber when paused or out of date, red when stopped, none while scanning', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanView(scanned, done, NOW, 'tab').tone).toBe('positive');
-    expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab').tone).toBe('caution');
+    expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab').tone).toBe('positive');
+    expect(scanView(scanned, pauseJob(analysing, 2), NOW + 2 * 86_400_000, 'tab').tone).toBe('caution');
     expect(scanView(endJob(reading, 'paused', null, 2_000), null, NOW, 'tab').tone).toBe('caution');
     expect(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab').tone).toBe('caution');
     expect(scanView(endJob(reading, 'failed', 'Not understood.', 2_000), null, NOW, 'tab').tone).toBe('negative');
@@ -293,16 +292,17 @@ describe('one Scan in two stages', () => {
     expect(scanView(null, null, NOW, 'tab').tone).toBeNull();
   });
 
-  it('after a day the scan is out of date: it no longer proves what is protected', () => {
+  // Changed on 2026-12-12 at the owner's wish: it said "Scan out of date" with a warning, and users waited on it for nothing.
+  it('after a day the finished scan is still complete: it says when it was checked, and offers a check quietly', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab')).toMatchObject({
-      title: 'Scan out of date',
-      lines: ['17,202 photos', 'Checked 2 days ago'],
-      notice: STALE_NOTICE,
+      title: 'Scan complete',
+      lines: ['17,202 photos · ready to review', 'Checked 2 days ago'],
+      notice: null,
       actionLabel: 'Check for new photos',
+      tabStatus: 'done',
     });
-    expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab').steps[0].noticeAction)
-      .toEqual({ action: 'restart', actionLabel: 'Check for new photos', target: 'library-scan' });
+    expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab').steps[0].noticeAction).toBeNull();
   });
 
   it('a quick refresh finished now is out of date once the full read it carried albums from is more than a day old', () => {
@@ -312,10 +312,12 @@ describe('one Scan in two stages', () => {
     const refreshed = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), { ...NO_PROGRESS, albumsReadAtMs: NOW - 11 * hour }, NOW - 30_000), 'completed', null, NOW);
     expect(scanView(refreshed, done, NOW, 'tab')).toMatchObject({ title: 'Scan complete', lines: ['17,202 photos · ready to review', 'Checked today 21:40'] });
     expect(scanView(refreshed, done, NOW + 13 * hour, 'tab').title).toBe('Scan complete');
-    // A day after the full read, though checked only 13 hours ago, it no longer proves what is protected.
-    const view = scanView(refreshed, done, NOW + 13 * hour + 1, 'tab');
-    expect(view).toMatchObject({ title: 'Scan out of date', tabStatus: 'out of date', notice: STALE_NOTICE, lines: ['17,202 photos', 'Checked yesterday 21:40'] });
-    expect(view.steps[0].state).toBe('stale');
+    // A day after the full read, though checked only 13 hours ago, it no longer proves what is protected: with the
+    // analysis stopped part way, the next step is a fresh read. (Finished, it is simply complete: see above.)
+    const view = scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour + 1, 'tab');
+    expect(view).toMatchObject({ tabStatus: 'out of date', actionLabel: 'Check for new photos' });
+    expect(view.steps[0]).toMatchObject({ state: 'stale', notice: expect.stringContaining('Out of date, so nothing can be trashed yet') });
+    expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('needed');
     expect(launchButton({ account: 'acc1', groupsToReview: 3, atMs: NOW + 1, protection: ALL_PROTECTED }, refreshed, done, ALL_PROTECTED, NOW + 13 * hour + 1))
       .toEqual({ text: 'Open in tab', tab: null });
   });
@@ -323,8 +325,11 @@ describe('one Scan in two stages', () => {
   it('a scan saved before it recorded when its albums were read is dated from its start', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     const older = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), NO_PROGRESS, NOW - 30_000), 'completed', null, NOW);
-    expect(scanView(older, done, NOW + 86_400_000 - 60_000, 'tab').title).toBe('Scan complete');
-    expect(scanView(older, done, NOW + 86_400_000 - 59_000, 'tab').title).toBe('Scan out of date');
+    // Seen where an old photo list still shows: the analysis stopped part way on it.
+    const paused = pauseJob(analysing, 2);
+    expect(scanView(older, paused, NOW + 86_400_000 - 60_000, 'tab').tabStatus).toBe('needed');
+    expect(scanView(older, paused, NOW + 86_400_000 - 59_000, 'tab').tabStatus).toBe('out of date');
+    expect(scanView(older, done, NOW + 86_400_000 - 59_000, 'tab').title).toBe('Scan complete');
   });
 
   it('a photo list read without an analysis yet offers to analyse', () => {
@@ -346,7 +351,8 @@ describe('one Scan in two stages', () => {
     expect(scanTabTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scan (scanning)');
     expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (needed)');
     expect(scanTabTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Scan (done)');
-    expect(scanTabTitle(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (out of date)');
+    expect(scanTabTitle(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (done)');
+    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (out of date)');
   });
 
   it('the browser tab shows the progress, so the Scan can be followed from any tab', () => {
@@ -388,10 +394,10 @@ describe('the Scan card', () => {
     const fresh = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), NO_PROGRESS, NOW - 30_000), 'completed', null, NOW);
     expect(scanCardView(fresh, done, report, NOW, 'popup', '1.2.3'))
       .toMatchObject({ title: 'Scan complete', actionLabel: 'Check for new photos', actionShown: true, actionPrimary: false });
-    // Out of date: the step's warning carries the button (styled by actionPrimary in JobCard), and the title's goes.
+    // Out of date and finished (changed on 2026-12-12): no warning, so the title keeps the button, quiet.
     const stale = scanCardView(fresh, done, report, NOW + 2 * 86_400_000, 'popup', '1.2.3');
-    expect(stale).toMatchObject({ title: 'Scan out of date', actionShown: false, actionPrimary: false });
-    expect(stale.steps[0].noticeAction).toEqual({ action: 'restart', actionLabel: 'Check for new photos', target: 'library-scan' });
+    expect(stale).toMatchObject({ title: 'Scan complete', actionLabel: 'Check for new photos', actionShown: true, actionPrimary: false });
+    expect(stale.steps[0].noticeAction).toBeNull();
     // Out of date with the analysis paused: still quiet.
     expect(scanCardView(scanned, pauseJob(analysing, 2), report, NOW + 2 * 86_400_000, 'popup', '1.2.3'))
       .toMatchObject({ actionLabel: 'Check for new photos', tabStatus: 'out of date', actionPrimary: false });

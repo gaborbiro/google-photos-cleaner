@@ -108,11 +108,22 @@ describe('queueing a selection for the trash', () => {
     await expect(queueForTrash(stores, 'account-a', [mk('lib-3')], 'sweep:1', NOW, () => {}, UNUSABLE)).rejects.toThrow(UNUSABLE);
   });
 
-  it('refuses while the latest scan is unfinished, even though an earlier one was complete', async () => {
-    const { queue, stores, decisions } = await library();
+  // Changed on 2026-12-12 at the owner's wish: it used to refuse, so the tabs stood empty while a check for new photos
+  // read. The trash queue waits for that check and checks every photo against it before sending (sessions.test.ts).
+  it.each(['RUNNING', 'PAUSED', 'FAILED'] as const)('queues on the last finished scan while a newer one is %s, leaving out protected photos', async (status) => {
+    const { queue, stores, decisions, woken } = await library();
+    const newer = await stores.inventory.createRun('account-a', NOW);
+    if (status !== 'RUNNING') await stores.inventory.updateRunStatus(newer.id, status, 'Stopped.', null);
+    expect(await queue(['lib-0', 'lib-3'])).toMatchObject({ queued: ['lib-3'], leftOut: ['lib-0'] });
+    expect(await decisions()).toMatchObject([{ kind: 'APPROVED', items: [{ mediaKey: 'lib-3' }] }]);
+    expect(woken()).toBe(1);
+  });
+
+  it('refuses while the first scan is unfinished', async () => {
+    const stores = searchStores(new IDBFactory());
     await stores.inventory.createRun('account-a', NOW);
-    await expect(queue(['lib-3'])).rejects.toThrow(UNUSABLE);
-    expect(await decisions()).toEqual([]);
+    await expect(queueForTrash(stores, 'account-a', [mk('lib-3')], 'sweep:1', NOW, () => {}, UNUSABLE)).rejects.toThrow(UNUSABLE);
+    expect(await stores.review.activeDecisions('account-a')).toEqual([]);
   });
 
   // Changed on 2026-12-08 at the owner's wish: it used to refuse. The trash queue now checks for new photos first.
@@ -125,12 +136,25 @@ describe('queueing a selection for the trash', () => {
 });
 
 describe('the latest scan, as the tabs read it', () => {
-  it('says why there is none to use: not scanned, or unfinished', async () => {
+  it('says why there is none to use: not scanned, or the first scan unfinished', async () => {
     const empty = searchStores(new IDBFactory());
     expect(await loadLatestScan(empty, 'account-a', NOW)).toEqual({ blocked: 'NOT_SCANNED', protection: ALL_PROTECTED });
+    await empty.inventory.createRun('account-a', NOW);
+    expect(await loadLatestScan(empty, 'account-a', NOW)).toEqual({ blocked: 'SCAN_UNFINISHED', protection: ALL_PROTECTED });
+  });
+
+  it('is the last finished scan while a newer one is read, as it was: fresh, or out of date', async () => {
     const { stores } = await library();
+    const finished = await stores.inventory.latestRun('account-a');
     await stores.inventory.createRun('account-a', NOW);
-    expect(await loadLatestScan(stores, 'account-a', NOW)).toEqual({ blocked: 'SCAN_UNFINISHED', protection: ALL_PROTECTED });
+    const latest = await loadLatestScan(stores, 'account-a', NOW);
+    if (latest.blocked) throw new Error('The finished scan should be shown.');
+    expect(latest).toMatchObject({ scanOutOfDate: false, classifiedAtMs: NOW });
+    expect(latest.snapshot.run.id).toBe(finished!.id);
+    expect(latest.classification.items.find((i) => i.mediaKey === 'lib-3')).toMatchObject({ eligibility: 'ELIGIBLE' });
+    const later = await loadLatestScan(stores, 'account-a', DAY_LATER);
+    if (later.blocked) throw new Error('The finished scan should be shown.');
+    expect(later).toMatchObject({ scanOutOfDate: true, classifiedAtMs: finished!.finishedAtMs });
   });
 
   it('is classified now while fresh, with the approved photos', async () => {
