@@ -95,7 +95,14 @@ function batchView(b: Batch, nowMs: number, prefix: string): BatchView {
     const back = b.restored + b.cancelled;
     const state = b.restoring > 0 ? `restoring, ${n(back)} of ${n(b.photos)} back in Google Photos so far`
       : back >= b.photos ? 'all back in Google Photos' : `${n(back)} of ${n(b.photos)} back in Google Photos`;
-    return { decisionId: b.decisionId, text: `${head} · undone: ${state}`, canRestore: false };
+    // Photos Google Photos' trash no longer had when the restore came: the user emptied it.
+    if (b.deletedForGood >= b.photos) {
+      const they = b.photos === 1 ? 'it was' : 'they were';
+      return { decisionId: b.decisionId, text: `${head} · undone, but ${they} deleted for good from Google Photos' trash, so can't be restored`, canRestore: false };
+    }
+    const gone = b.deletedForGood === 0 ? ''
+      : ` · ${n(b.deletedForGood)} deleted for good from Google Photos' trash, so ${b.deletedForGood === 1 ? 'it' : 'they'} can't be restored`;
+    return { decisionId: b.decisionId, text: `${head} · undone: ${state}${gone}`, canRestore: false };
   }
   const canRestore = inGoogleTrash(b, nowMs);
   return { decisionId: b.decisionId, text: canRestore ? `${head} · restore until ${shortDay(trashEndsAt(b))}` : `${head} · Google Photos has emptied its trash`, canRestore };

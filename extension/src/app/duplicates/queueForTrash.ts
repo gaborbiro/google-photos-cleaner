@@ -48,7 +48,13 @@ export async function queueForTrash(
   const queued = mediaKeys.filter((k) => trashable.has(k));
   const leftOut = mediaKeys.filter((k) => !trashable.has(k));
   if (queued.length === 0) return { queued, leftOut, decisionId: null };
-  const items = [...queued].sort().map((k) => ({ mediaKey: k, dedupKey: trashable.get(k)! }));
+  // Each photo's taken time goes with its trash job, to find it in the library after a restore (googleTrash.ts).
+  const takenAt = new Map(latest.snapshot.items.map((i) => [i.mediaKey, i.takenAtMs]));
+  const items = [...queued].sort().map((k) => {
+    const takenAtMs = takenAt.get(k);
+    if (takenAtMs === undefined) throw new Error('A photo the latest scan calls trashable is not in that scan.');
+    return { mediaKey: k, dedupKey: trashable.get(k)!, takenAtMs };
+  });
   const decisionId = await stores.review.recordDecision(account, groupId, 'APPROVED', items, queued, nowMs);
   wake();
   return { queued, leftOut, decisionId };

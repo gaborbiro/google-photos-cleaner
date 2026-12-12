@@ -85,9 +85,11 @@ export interface Batch {
   photos: number;
   atMs: number;
   undone: boolean;
-  /** Photos waiting to be restored, and restored (read back from Google Photos' trash). */
+  /** Photos waiting to be restored, and restored (found back in the library). */
   restoring: number;
   restored: number;
+  /** Photos that couldn't be restored: deleted for good, as Google Photos' trash was emptied. */
+  deletedForGood: number;
   /** Photos taken back by an undo before they were sent: they never left the library. */
   cancelled: number;
 }

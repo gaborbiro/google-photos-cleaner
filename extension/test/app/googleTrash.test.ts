@@ -6,11 +6,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { GoogleTrash, MAX_SENDS_PER_PHOTO, REST_AFTER_RATE_LIMIT_MS, REST_AFTER_UNREADABLE_TRASH_MS, UNREADABLE_TRASH_WAIT } from '../../src/app/duplicates/googleTrash';
 import { IndexedDbReviewStore } from '../../src/app/duplicates/reviewStore';
-import { processTrashQueue, readTrashQueueStatus, type TrashQueueDeps } from '../../src/app/duplicates/trash';
+import { DELETED_FOR_GOOD_TEXT, processTrashQueue, readTrashQueueStatus, type TrashQueueDeps } from '../../src/app/duplicates/trash';
 import { INCOMPATIBLE_TEXT } from '../../src/app/shared/googleProblems';
-import { classifyLatest, fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, newStore, NOW, scan, mk } from './fakes';
+import { classifyLatest, fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, newStore, NOW, scan, mk, fakeDecisionItem, fakeTakenAtMs } from './fakes';
 
-const target = (i: number) => ({ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) });
+const target = (i: number) => fakeDecisionItem(i);
 
 describe('the real trash', () => {
   it('trashes and restores, counting only what is really in the trash afterwards', async () => {
@@ -23,6 +23,75 @@ describe('the real trash', () => {
 
     expect(await trash.restore('acc', [target(2)])).toEqual([{ dedupKey: fakeDedupKey(2), succeeded: true, error: null }]);
     expect(google.trash.has(fakeDedupKey(2))).toBe(false);
+  });
+
+  it("a restore counts only once the photo is back in the library; one the user emptied from the trash is deleted for good", async () => {
+    const google = new FakeGoogle();
+    for (const i of [1, 2, 3]) google.library.set(fakeDedupKey(i), fakeTakenAtMs(i));
+    const trash = new GoogleTrash(google.run);
+    await trash.moveToTrash('acc', [target(1), target(2)]);
+    google.emptyTrash();
+    await trash.moveToTrash('acc', [target(3)]);
+    expect(await trash.restore('acc', [target(1), target(2), target(3)])).toEqual([
+      { dedupKey: fakeDedupKey(1), succeeded: false, gone: true, error: DELETED_FOR_GOOD_TEXT },
+      { dedupKey: fakeDedupKey(2), succeeded: false, gone: true, error: DELETED_FOR_GOOD_TEXT },
+      { dedupKey: fakeDedupKey(3), succeeded: true, error: null },
+    ]);
+    expect(google.library.has(fakeDedupKey(3))).toBe(true);
+    // Photos taken a second apart are found with one library read, from the newest one's taken time.
+    expect(google.calls.filter((c) => c.op === 'listLibraryPage').map((c) => c.params)).toEqual([{ takenAtOrBeforeMs: fakeTakenAtMs(1) + 1 }]);
+  });
+
+  it('a photo among more taken at the same millisecond than a page holds is still found, reading on', async () => {
+    const google = new FakeGoogle();
+    const at = fakeTakenAtMs(9);
+    for (let i = 10; i < 15; i++) google.library.set(fakeDedupKey(i), at);
+    google.library.set(fakeDedupKey(9), at); // sorted after "dedup-1…": on the third page of two
+    const trash = new GoogleTrash(google.run);
+    expect(await trash.inLibrary('acc', [{ ...target(9), takenAtMs: at }])).toEqual(new Map([[fakeDedupKey(9), true]]));
+    expect(google.libraryReads()).toBe(3);
+    // A photo that isn't there is looked for no further than its own taken time.
+    google.library.delete(fakeDedupKey(9));
+    google.library.set(fakeDedupKey(20), at - 5_000);
+    google.calls.length = 0;
+    expect(await trash.inLibrary('acc', [{ ...target(9), takenAtMs: at }])).toEqual(new Map([[fakeDedupKey(9), false]]));
+    expect(google.libraryReads()).toBe(3);
+  });
+
+  it("a trashing whose photo is gone at once (the trash emptied straight after) has done its work", async () => {
+    const google = new FakeGoogle();
+    google.library.set(fakeDedupKey(1), fakeTakenAtMs(1));
+    const trash = new GoogleTrash(async (account, op, params) => {
+      const answer = await google.run(account, op, params);
+      if (op === 'moveToTrash') google.emptyTrash();
+      return answer;
+    });
+    expect(await trash.moveToTrash('acc', [target(1)])).toEqual([{ dedupKey: fakeDedupKey(1), succeeded: false, gone: true, error: DELETED_FOR_GOOD_TEXT }]);
+  });
+
+  it("when the library can't be read after a restore, the photo is uncertain (tried again later) and the queue rests", async () => {
+    let now = 0;
+    const google = new FakeGoogle();
+    google.trash.add(fakeDedupKey(1));
+    const trash = new GoogleTrash(google.run, () => now);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    google.libraryFails = { kind: 'TRANSIENT', message: 'network' };
+    expect(await trash.restore('acc', [target(1)])).toEqual([{ dedupKey: fakeDedupKey(1), succeeded: false, uncertain: true, error: "Couldn't check Google Photos' library afterwards" }]);
+    expect(trash.waitingReason()).toBe(UNREADABLE_TRASH_WAIT);
+    // A changed answer from Google stops the queue, as anywhere else.
+    now += REST_AFTER_UNREADABLE_TRASH_MS;
+    google.trash.add(fakeDedupKey(2));
+    google.libraryFails = { kind: 'PROTOCOL', message: 'shape changed' };
+    await expect(trash.restore('acc', [target(2)])).rejects.toThrow(INCOMPATIBLE_TEXT);
+    warn.mockRestore();
+  });
+
+  it('a job saved before taken times were kept is restored as before: out of the trash counts, without reading the library', async () => {
+    const google = new FakeGoogle();
+    google.trash.add(fakeDedupKey(1));
+    google.emptyTrash();
+    expect(await new GoogleTrash(google.run).restore('acc', [{ ...target(1), takenAtMs: null }])).toEqual([{ dedupKey: fakeDedupKey(1), succeeded: true, error: null }]);
+    expect(google.libraryReads()).toBe(0);
   });
 
   it('sends at most 50 photos a request', async () => {
@@ -76,7 +145,8 @@ describe('the real trash', () => {
 
   it('Google answering yes while the photo stays where it was is a failure at once, saying so', async () => {
     const google = new FakeGoogle();
-    const trash = new GoogleTrash(async (account, op, params) => (op === 'listTrashPage' ? google.run(account, op, params) : { ok: true, data: { sent: 1 } }));
+    google.library.set(fakeDedupKey(1), fakeTakenAtMs(1));
+    const trash = new GoogleTrash(async (account, op, params) => (op === 'listTrashPage' || op === 'listLibraryPage' ? google.run(account, op, params) : { ok: true, data: { sent: 1 } }));
     expect(await trash.moveToTrash('acc', [target(1)])).toEqual([{ dedupKey: fakeDedupKey(1), succeeded: false, error: "Google Photos accepted the request, but the photo is not in Google Photos' trash" }]);
     google.trash.add(fakeDedupKey(2));
     expect(await trash.restore('acc', [target(2)])).toEqual([{ dedupKey: fakeDedupKey(2), succeeded: false, error: "Google Photos accepted the request, but the photo is still in Google Photos' trash" }]);
@@ -140,6 +210,7 @@ describe('the trash queue with the real trash', () => {
     const classification = await classifyLatest(inventory);
     let now = NOW;
     const google = new FakeGoogle();
+    for (let i = 0; i < 6; i++) google.library.set(fakeDedupKey(i), fakeTakenAtMs(i));
     const trash = new GoogleTrash(google.run, () => now);
     const deps: TrashQueueDeps = { account: 'account-a', review, trash, classify: async () => classification, paused: async () => null, now: () => now };
     return { review, google, deps, later: (ms: number) => void (now += ms) };

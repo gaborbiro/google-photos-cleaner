@@ -25,8 +25,21 @@ export type TrashJobState =
   | 'CANCELLED'
   /** Undone after it was trashed: waiting to be restored. */
   | 'RESTORE_REQUESTED'
-  /** Confirmed restored from the trash. */
-  | 'RESTORED';
+  /** Confirmed restored from the trash: back in the library. */
+  | 'RESTORED'
+  /**
+   * Undone, but in neither the library nor the trash: deleted for good when the user emptied Google Photos' trash, so it
+   * can't be restored. Final. (A trashing whose photo is found gone is COMPLETED: that is what it was for.) Added in
+   * 0.6.18.1 without a database upgrade: no index reads the state, and older records never hold it.
+   */
+  | 'DELETED_FOR_GOOD';
+
+/** A photo approved for the trash: [takenAtMs] finds it in the library after a restore (googleTrash.ts). */
+export interface DecisionItem {
+  mediaKey: MediaKey;
+  dedupKey: DedupKey;
+  takenAtMs: number;
+}
 
 export interface StoredDecision extends ActiveDecision {
   account: string;
@@ -39,6 +52,8 @@ export interface TrashJob {
   decisionId: number;
   mediaKey: MediaKey;
   dedupKey: DedupKey;
+  /** When the photo was taken; absent in jobs saved before it was kept (0.6.18.1), whose restores can't be checked in the library. */
+  takenAtMs?: number;
   state: TrashJobState;
   attempts: number;
   lastError: string | null;
@@ -101,16 +116,18 @@ export class IndexedDbReviewStore {
    * Records a decision on [members] (every photo shown, which must include the [items]); for
    * APPROVED, also queues one trash job per item. Returns the decision id.
    */
-  async recordDecision(account: string, groupId: string, kind: DecisionKind, items: { mediaKey: MediaKey; dedupKey: DedupKey }[], members: MediaKey[], atMs: number): Promise<number> {
+  async recordDecision(account: string, groupId: string, kind: DecisionKind, items: DecisionItem[], members: MediaKey[], atMs: number): Promise<number> {
     if (kind !== 'APPROVED' && items.length > 0) throw new Error('Only approvals carry a selection');
     if (kind === 'APPROVED' && items.length === 0) throw new Error('An approval needs at least one selected photo');
     const shown = new Set(members);
     if (!items.every((i) => shown.has(i.mediaKey))) throw new Error("The selected photos must be among the decision's photos");
     const tx = await this.tx([STORES.decisions, STORES.trashJobs], 'readwrite');
-    const decision: NewRecord<StoredDecision> = { account, groupId, kind, items, members, createdAtMs: atMs, undoneAtMs: null };
+    // The decision keeps what the shared rules read; the taken time goes with the jobs.
+    const selection = items.map(({ mediaKey, dedupKey }) => ({ mediaKey, dedupKey }));
+    const decision: NewRecord<StoredDecision> = { account, groupId, kind, items: selection, members, createdAtMs: atMs, undoneAtMs: null };
     const id = (await request(tx.objectStore(STORES.decisions).add(decision))) as number;
     for (const item of items) {
-      const job: NewRecord<TrashJob> = { account, decisionId: id, mediaKey: item.mediaKey, dedupKey: item.dedupKey, state: 'QUEUED', attempts: 0, lastError: null, updatedAtMs: atMs };
+      const job: NewRecord<TrashJob> = { account, decisionId: id, mediaKey: item.mediaKey, dedupKey: item.dedupKey, takenAtMs: item.takenAtMs, state: 'QUEUED', attempts: 0, lastError: null, updatedAtMs: atMs };
       tx.objectStore(STORES.trashJobs).add(job);
     }
     await committed(tx);
@@ -195,7 +212,9 @@ export class IndexedDbReviewStore {
     jobs.put({ ...job, state: to, lastError: error, updatedAtMs: atMs, attempts: job.attempts + (to === 'SENDING' ? 1 : 0) });
     await committed(tx);
     this.announce(job.account);
-    const results: Partial<Record<TrashJobState, 'confirmed' | 'failed' | 'uncertain' | 'blocked' | 'cancelled' | 'restored'>> = { COMPLETED: 'confirmed', FAILED: 'failed', UNCERTAIN: 'uncertain', BLOCKED: 'blocked', CANCELLED: 'cancelled', RESTORED: 'restored' };
+    const results: Partial<Record<TrashJobState, 'confirmed' | 'failed' | 'uncertain' | 'blocked' | 'cancelled' | 'restored' | 'deleted_for_good'>> = {
+      COMPLETED: 'confirmed', FAILED: 'failed', UNCERTAIN: 'uncertain', BLOCKED: 'blocked', CANCELLED: 'cancelled', RESTORED: 'restored', DELETED_FOR_GOOD: 'deleted_for_good',
+    };
     const result = results[to];
     if (decision && result && to !== from) emitUsage({ name: 'trash_result', params: { source: decisionSource(decision.groupId), result } }, `decision:${job.decisionId}:${to}`);
     return true;
@@ -240,4 +259,4 @@ export class IndexedDbReviewStore {
   }
 }
 
-export const ALL_STATES: TrashJobState[] = ['QUEUED', 'SENDING', 'UNCERTAIN', 'COMPLETED', 'FAILED', 'BLOCKED', 'CANCELLED', 'RESTORE_REQUESTED', 'RESTORED'];
+export const ALL_STATES: TrashJobState[] = ['QUEUED', 'SENDING', 'UNCERTAIN', 'COMPLETED', 'FAILED', 'BLOCKED', 'CANCELLED', 'RESTORE_REQUESTED', 'RESTORED', 'DELETED_FOR_GOOD'];

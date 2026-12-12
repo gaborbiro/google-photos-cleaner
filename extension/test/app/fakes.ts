@@ -3,7 +3,7 @@
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import type { TrashOutcome, TrashService, TrashTarget } from '../../src/app/duplicates/trash';
+import { DELETED_FOR_GOOD_TEXT, type TrashOutcome, type TrashService, type TrashTarget } from '../../src/app/duplicates/trash';
 import { TrashPause } from '../../src/app/duplicates/trashPause';
 import { IndexedDbInventoryStore } from '../../src/app/scan/inventoryStore';
 import type { AlbumRecord, EntryRef, InventoryItem } from '../../src/app/scan/model';
@@ -28,12 +28,22 @@ export function fakeDedupKey(index: number): DedupKey {
   return dk(`dedup-${index}`.padEnd(27, 'x'));
 }
 
+/** When fake item [index] was taken: newer first, a second apart, as Google's library lists them. */
+export function fakeTakenAtMs(index: number): number {
+  return 10_000_000 - index * 1_000;
+}
+
+/** Fake item [index] as a photo approved for the trash. */
+export function fakeDecisionItem(index: number): { mediaKey: MediaKey; dedupKey: DedupKey; takenAtMs: number } {
+  return { mediaKey: mk(`lib-${index}`), dedupKey: fakeDedupKey(index), takenAtMs: fakeTakenAtMs(index) };
+}
+
 /** Synthetic library item; keys are derived from [index] and never resemble real ones. */
 export function fakeItem(index: number, opts: Partial<Pick<InventoryItem, 'isFavourite' | 'isArchived' | 'isOwned' | 'mediaType'>> = {}): InventoryItem {
   return {
     mediaKey: mk(`lib-${index}`),
     dedupKey: fakeDedupKey(index),
-    takenAtMs: 10_000_000 - index * 1_000,
+    takenAtMs: fakeTakenAtMs(index),
     takenOffsetMs: 3_600_000, locationField: 'EMPTY',
     mediaType: 'mediaType' in opts ? opts.mediaType! : 'PHOTO',
     isFavourite: 'isFavourite' in opts ? opts.isFavourite! : false,
@@ -261,6 +271,14 @@ export function standardAccount(): FakePhotos {
 export class FakeTrash implements TrashService {
   /** What it holds: `account/dedupKey`. */
   readonly held = new Set<string>();
+  /** What was in it when the user emptied it ([emptyTrash]): in neither the library nor the trash. */
+  readonly deletedForGood = new Set<string>();
+
+  /** The user empties Google Photos' trash: what it held is deleted for good. */
+  emptyTrash(): void {
+    for (const key of this.held) this.deletedForGood.add(key);
+    this.held.clear();
+  }
 
   async moveToTrash(account: string, targets: TrashTarget[]): Promise<TrashOutcome[]> {
     for (const t of targets) this.held.add(`${account}/${t.dedupKey}`);
@@ -268,23 +286,52 @@ export class FakeTrash implements TrashService {
   }
 
   async restore(account: string, targets: TrashTarget[]): Promise<TrashOutcome[]> {
-    for (const t of targets) this.held.delete(`${account}/${t.dedupKey}`);
-    return targets.map((t) => ({ dedupKey: t.dedupKey, succeeded: true, error: null }));
+    return targets.map((t) => {
+      if (this.deletedForGood.has(`${account}/${t.dedupKey}`)) return { dedupKey: t.dedupKey, succeeded: false, gone: true, error: DELETED_FOR_GOOD_TEXT };
+      this.held.delete(`${account}/${t.dedupKey}`);
+      return { dedupKey: t.dedupKey, succeeded: true, error: null };
+    });
   }
 
   async inTrash(account: string, dedupKeys: DedupKey[]): Promise<Map<DedupKey, boolean>> {
     return new Map(dedupKeys.map((k) => [k, this.held.has(`${account}/${k}`)]));
   }
+
+  async inLibrary(account: string, targets: TrashTarget[]): Promise<Map<DedupKey, boolean>> {
+    const key = (t: TrashTarget) => `${account}/${t.dedupKey}`;
+    return new Map(targets.filter((t) => t.takenAtMs !== null).map((t) => [t.dedupKey, !this.held.has(key(t)) && !this.deletedForGood.has(key(t))]));
+  }
 }
 
-/** Google Photos' trash as the real trash (GoogleTrash) reaches it, read two keys a page; it can be told to fail. */
+/** When the photo with dedup key [key] was taken, for a fake item's key (fakeDedupKey); 0 for any other. */
+function fakeTakenAtOf(key: string): number {
+  const index = /^dedup-(\d+)x*$/.exec(key)?.[1];
+  return index === undefined ? 0 : fakeTakenAtMs(Number(index));
+}
+
+/**
+ * Google Photos' trash and library as the real trash (GoogleTrash) reaches them: the trash read two keys a page, the
+ * library newest first, [libraryPageSize] a page, from a taken time on. It can be told to fail.
+ */
 export class FakeGoogle {
   readonly trash = new Set<string>();
+  /** The library's photos (archived ones too) by dedup key, with when each was taken. */
+  readonly library = new Map<string, number>();
   readonly calls: { op: PageOp; params: Record<string, unknown> }[] = [];
   /** The next trash or restore request fails like this (after doing its work when [workDone]). */
   fail: { error: OpError; workDone: boolean } | null = null;
   /** Reading the trash fails. */
   unreadable = false;
+  /** Reading the library fails like this. */
+  libraryFails: OpError | null = null;
+  libraryPageSize = 2;
+  /** When the photos now in the trash were taken, to put them back where they were. */
+  private readonly takenAt = new Map<string, number>();
+
+  /** The user empties Google Photos' trash: what it held is deleted for good. */
+  emptyTrash(): void {
+    this.trash.clear();
+  }
 
   run = async (account: string, op: PageOp, params: Record<string, unknown>): Promise<OpResult> => {
     this.calls.push({ op, params });
@@ -295,17 +342,51 @@ export class FakeGoogle {
       const next = start + 2 < all.length ? String(start + 2) : null;
       return { ok: true, data: { dedupKeys: all.slice(start, start + 2), nextPageToken: next, accountFingerprint: account } };
     }
+    if (op === 'listLibraryPage') return this.libraryPage(account, params);
     if (op !== 'moveToTrash' && op !== 'restoreFromTrash') throw new Error(`FakeGoogle does not answer ${op}`);
     const keys = params['dedupKeys'] as string[];
     const failure = this.fail;
     this.fail = null;
-    if (!failure || failure.workDone) for (const k of keys) (op === 'moveToTrash' ? this.trash.add(k) : this.trash.delete(k));
+    if (!failure || failure.workDone) for (const k of keys) (op === 'moveToTrash' ? this.toTrash(k) : this.fromTrash(k));
     return failure ? { ok: false, error: failure.error } : { ok: true, data: { sent: keys.length } };
   };
 
+  private toTrash(key: string): void {
+    if (this.trash.has(key)) return;
+    this.takenAt.set(key, this.library.get(key) ?? fakeTakenAtOf(key));
+    this.library.delete(key);
+    this.trash.add(key);
+  }
+
+  /** Back to the library, if it is in the trash; a photo deleted for good stays gone, as Google's does. */
+  private fromTrash(key: string): void {
+    if (!this.trash.delete(key)) return;
+    this.library.set(key, this.takenAt.get(key) ?? fakeTakenAtOf(key));
+  }
+
+  /** Newest first from `takenAtOrBeforeMs` (inclusive), or on from a page token. */
+  private libraryPage(account: string, params: Record<string, unknown>): OpResult {
+    if (this.libraryFails) return { ok: false, error: this.libraryFails };
+    const token = typeof params['pageToken'] === 'string' ? params['pageToken'].split(':').map(Number) : null;
+    const from = token ? token[0]! : params['takenAtOrBeforeMs'] as number;
+    const start = token ? token[1]! : 0;
+    const all = [...this.library].filter(([, at]) => at <= from).sort(([ka, a], [kb, b]) => b - a || ka.localeCompare(kb));
+    const page = all.slice(start, start + this.libraryPageSize);
+    const next = start + this.libraryPageSize < all.length ? `${from}:${start + this.libraryPageSize}` : null;
+    return {
+      ok: true,
+      data: { items: page.map(([dedupKey, takenAtMs]) => ({ dedupKey, takenAtMs })), nextPageToken: next, lastItemTakenAtMs: page.at(-1)?.[1] ?? null, accountFingerprint: account },
+    };
+  }
+
   /** The trash and restore requests, oldest first: "moveToTrash: dedup-1,dedup-2". */
   changes(): string[] {
-    return this.calls.filter((c) => c.op !== 'listTrashPage').map((c) => `${c.op}: ${(c.params['dedupKeys'] as string[]).join(',')}`);
+    return this.calls.filter((c) => c.op === 'moveToTrash' || c.op === 'restoreFromTrash').map((c) => `${c.op}: ${(c.params['dedupKeys'] as string[]).join(',')}`);
+  }
+
+  /** How many library pages were read. */
+  libraryReads(): number {
+    return this.calls.filter((c) => c.op === 'listLibraryPage').length;
   }
 }
 

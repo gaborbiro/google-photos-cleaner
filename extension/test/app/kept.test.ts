@@ -73,7 +73,7 @@ describe('the kept photos', () => {
     const factory = new IDBFactory();
     const review = new IndexedDbReviewStore(factory);
     const choices = new IndexedDbChoicesStore(factory);
-    await review.recordDecision('a', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'APPROVED', [{ mediaKey: mk('b'), dedupKey: dk('db') }], [mk('keeper'), mk('b')], 10);
+    await review.recordDecision('a', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'APPROVED', [{ mediaKey: mk('b'), dedupKey: dk('db'), takenAtMs: 5 }], [mk('keeper'), mk('b')], 10);
     await review.recordDecision('a', 'bbbbbbbbbbbbbbbbbbbbbbbb', 'KEPT', [], [mk('k1'), mk('k2')], 20);
     await review.recordDecision('other', 'cccccccccccccccccccccccc', 'KEPT', [], [mk('elsewhere')], 20);
     await choices.record('a', [{ mediaKey: mk('old'), kind: 'setAside', atMs: 5, context: place('receipts') }, { mediaKey: mk('new'), kind: 'keep', atMs: 30, context: clutter }]);

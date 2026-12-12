@@ -15,14 +15,26 @@ export interface TrashQueueProblems {
   /** Photos whose restore (after an undo) failed and is being tried again, and the latest one's reason. */
   restoreFailing: number;
   restoreReason: string | null;
+  /**
+   * Photos whose trashing was undone but that were deleted for good, as Google Photos' trash was emptied, so they can't
+   * be restored (DELETED_FOR_GOOD), found in the last [DELETED_FOR_GOOD_SHOWN_MS].
+   */
+  deletedForGood: number;
 }
 
-export const NO_QUEUE_PROBLEMS: TrashQueueProblems = { stopped: false, failed: 0, failedReason: null, restoreFailing: 0, restoreReason: null };
+export const NO_QUEUE_PROBLEMS: TrashQueueProblems = { stopped: false, failed: 0, failedReason: null, restoreFailing: 0, restoreReason: null, deletedForGood: 0 };
+
+/** How long the banner says that photos whose trashing was undone were deleted for good: a week. */
+export const DELETED_FOR_GOOD_SHOWN_MS = 7 * 86_400_000;
 
 export const QUEUE_STOPPED_TEXT = `Photos waiting for the trash were not moved. ${INCOMPATIBLE_TEXT}`;
 /** Queued photos wait while the queue's own check for new photos runs (trash.ts): Google Photos must stay open. */
 export const checkingFirstText = (photos: number) =>
   `Checking for new photos before moving ${count(photos, 'photo', 'photos')} to the trash. Keep Google Photos open until they're in the trash.`;
+/** Undone photos that Google Photos' trash no longer had: the user emptied it, and they are gone for good. */
+export const deletedForGoodText = (photos: number) => photos === 1
+  ? "1 photo whose trashing you undid was deleted for good from Google Photos' trash (it was emptied), so it can't be restored."
+  : `${count(photos, 'photo', 'photos')} whose trashing you undid were deleted for good from Google Photos' trash (it was emptied), so they can't be restored.`;
 export const QUEUE_UNREADABLE_TEXT = "The trash queue could not be read, so what it is doing isn't shown. Reload this tab to try again.";
 
 /** "(Google Photos accepted the request, but the photo is not in its trash)", without a doubled full stop. */
@@ -78,6 +90,7 @@ export class QueueProblemsModel {
         ...(p.restoreFailing > 0
           ? [`${count(p.restoreFailing, 'photo', 'photos')} could not be restored from the trash yet; trying again${reasonOf(p.restoreReason)}.`]
           : []),
+        ...(p.deletedForGood > 0 ? [deletedForGoodText(p.deletedForGood)] : []),
       ],
     };
     for (const listener of this.listeners) listener();
