@@ -606,6 +606,19 @@ describe('library scan', () => {
     expect((await latestReport(store, 'account-a', ALL_PROTECTED, NOW))!.title).toBe('Protection coverage complete');
   });
 
+  // 2026-12-12: an old scan's report said every photo was unknown, beside a Scan card that now says it is complete.
+  it('the report of a scan out of date counts photos as they were when it finished, and its title says it is out of date', async () => {
+    const store = newStore();
+    await scan(standardAccount(), store);
+    const fresh = (await latestReport(store, 'account-a', ALL_PROTECTED, NOW))!;
+    const old = (await latestReport(store, 'account-a', ALL_PROTECTED, NOW + 3 * 24 * 60 * 60 * 1000))!;
+    expect(old.summary).toBe(fresh.summary);
+    expect(old.summary).toMatch(/ 0 unknown$/);
+    expect(old.tone).toBe('warn');
+    expect(old.title).toMatch(/^The scan is out of date: /);
+    expect(old.diagnosticLines[0]).toBe('Blocking trashing: nothing; the scan is also out of date');
+  });
+
   it('a failure for an album the scan never listed is refused, not dropped', async () => {
     const store = newStore();
     await scan(standardAccount(), store);

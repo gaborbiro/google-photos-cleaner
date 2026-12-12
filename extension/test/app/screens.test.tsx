@@ -1546,7 +1546,8 @@ describe('clicks and keys reach what they should', () => {
     expect(requests('app-wake-engine').length).toBeGreaterThan(0);
   });
 
-  it('a check whose albums come from a full read over a day old is out of date, though it finished 14 hours ago', async () => {
+  // Changed on 2026-12-12 at the owner's wish: out of date, it said so with a warning and counted every photo unknown.
+  it('a check whose albums come from a full read over a day old is shown complete, as it was, without a warning', async () => {
     const hour = 3_600_000;
     const inventory = new IndexedDbInventoryStore(indexedDB);
     const source = new FakePhotos(Array.from({ length: 6 }, (_, i) => fakeItem(i)));
@@ -1571,8 +1572,9 @@ describe('clicks and keys reach what they should', () => {
     // (The full read 25 hours ago is "before" the last read: the clock moved back, so it reads in full.)
     await checked(25, 14);
     const root = await open('review', '?account=account-a');
-    await shows(root, 'Scan (out of date)', 'Scan out of date', 'Out of date: your albums were last read in full more than a day ago', 'it reads every album again',
-      'Checked yesterday', '6 unknown', 'scan out of date');
+    await shows(root, 'Scan (done)', 'Scan complete', 'Checked yesterday', '0 unknown');
+    expect(root.textContent).not.toContain('Out of date');
+    expect(root.querySelector('.scan-step .scan-notice')).toBeNull();
   });
 
   it('popup and panel: a stopped scan offers Copy diagnostics too', async () => {

@@ -7,7 +7,7 @@ import { count, n } from '../shared/format';
 import type { Job } from '../shared/job';
 import type { ProtectionChoices } from '../shared/preferences';
 import type { IndexedDbInventoryStore } from './inventoryStore';
-import type { InventorySnapshot, StoredMediaType } from './model';
+import type { InventorySnapshot, ScanRun, StoredMediaType } from './model';
 import type { DedupKey, MediaKey } from '../../shared/ids';
 
 export type Eligibility = 'PROTECTED' | 'ELIGIBLE' | 'UNKNOWN';
@@ -71,6 +71,22 @@ export const SCAN_MAX_AGE_MS = defaultMaxAgeMs();
  * are read in full no later than it finishes, so one that finished more than a day ago read them more than a day ago too.
  */
 export const ALBUMS_READ_TOO_LONG_AGO = 'your albums were last read in full more than a day ago';
+
+/** When the full read behind [run]'s album contents started: its own start for a full read (and runs from before quick refreshes). */
+export function fullReadStartedAtMs(run: ScanRun): number {
+  return run.fullReadStartedAtMs ?? run.startedAtMs;
+}
+
+/**
+ * How a scan that is out of date is classified to be shown as it was when it finished: at its finish, with the age
+ * limit stretched, if need be, to the age its album contents had then (a read paused and resumed after more than a
+ * day, whose albums were read at its start). Photos queued from it wait: the trash queue checks for new photos and checks
+ * every photo against a fresh scan.
+ */
+export function asFinished(run: ScanRun): { atMs: number; maxAgeMs: number } {
+  if (run.finishedAtMs === null) throw new Error('A finished library scan has no finish time.');
+  return { atMs: run.finishedAtMs, maxAgeMs: Math.max(SCAN_MAX_AGE_MS, run.finishedAtMs - fullReadStartedAtMs(run)) };
+}
 
 /**
  * Applies the shared protection rules to a snapshot, with the user's protection [choices] and the photos the user
@@ -215,7 +231,7 @@ export function reportView(classification: Classification): ReportView {
   const [title, tone]: [string, Tone] = !coverage.isComplete
     ? [`No photo can be trashed: ${listed(blocking)}`, 'bad']
     : coverage.isStale
-      ? [`The scan is out of date: ${ALBUMS_READ_TOO_LONG_AGO}. No photo can be trashed until you check for new photos`, 'warn']
+      ? [`The scan is out of date: ${ALBUMS_READ_TOO_LONG_AGO}. Shown as it was then; photos are trashed only after a check for new photos, which starts by itself`, 'warn']
       : ['Protection coverage complete', 'good'];
   const coverageLines = [
     `Scan started ${time(coverage.startedAtMs)}` + (coverage.finishedAtMs !== null ? `, finished ${time(coverage.finishedAtMs)}` : ', not finished'),
@@ -273,10 +289,19 @@ export function reportKey(account: string | null, scan: Job | null | undefined, 
 }
 
 /**
- * The report of [account]'s latest scan, classified at [nowMs] with [choices]; null before any scan. It reports what
- * the scan read in Google Photos (favourites, albums, archive), so the photos kept in Photo Cleaner don't count here.
+ * The report of [account]'s latest scan, classified at [nowMs] with [choices]; null before any scan. Out of date, its
+ * counts are as they were when it finished ([asFinished]), as the tabs show it, rather than every photo unknown; its
+ * title still says it is out of date. It reports what the scan read in Google Photos (favourites, albums, archive), so
+ * the photos kept in Photo Cleaner don't count here.
  */
 export async function latestReport(inventory: IndexedDbInventoryStore, account: string, choices: ProtectionChoices, nowMs: number): Promise<ReportView | null> {
   const run = await inventory.latestRun(account);
-  return run ? reportView(classify(await inventory.snapshot(run.id), nowMs, choices, NONE_KEPT)) : null;
+  if (!run) return null;
+  const snapshot = await inventory.snapshot(run.id);
+  const current = classify(snapshot, nowMs, choices, NONE_KEPT);
+  if (!current.report.coverage.isStale || !current.report.coverage.isComplete) return reportView(current);
+  const finished = asFinished(snapshot.run);
+  const asScanned = classify(snapshot, finished.atMs, choices, NONE_KEPT, finished.maxAgeMs);
+  // The counts as scanned; the coverage (and so the title) as it is now.
+  return reportView({ ...asScanned, report: { ...asScanned.report, coverage: current.report.coverage } });
 }

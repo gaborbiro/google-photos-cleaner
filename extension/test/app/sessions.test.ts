@@ -144,6 +144,29 @@ describe('the Categories tab trashes a batch: checked again just before anything
     return { ...lib, categoryStores: stores, categories: categoriesOf(stores) };
   }
 
+  // 2026-12-12, at the owner's wish: users saw empty tabs whenever a check for new photos ran.
+  it('while a check for new photos reads, every tab shows the last finished scan; what is queued waits for the check, then only what it allows goes', async () => {
+    const lib = await withCategories();
+    const { google, source, stores } = lib;
+    await stores.inventory.createRun('account-a', NOW); // a check under way
+    expect(await lib.categories.loadLibrary()).toMatchObject({ blocked: null, scanOutOfDate: false });
+    expect(await lib.search.loadLibrary()).toMatchObject({ blocked: null, scanOutOfDate: false });
+    const duplicates = await lib.review.loadQueue();
+    expect(duplicates).toMatchObject({ blocked: null, scanOutOfDate: false });
+    expect(duplicates.pending).toHaveLength(1); // the burst, photos 0–2
+    expect(await lib.categories.trash(RECEIPTS, [mk('lib-3')])).toMatchObject({ queued: ['lib-3'] });
+    expect(await lib.search.sweep([mk('lib-0'), mk('lib-4')])).toEqual({ queued: ['lib-4'], leftOut: ['lib-0'] });
+    // Nothing is sent while the check reads.
+    expect(await lib.queuePass()).toMatchObject({ counts: { QUEUED: 2 }, waitingReason: CHECKING_FIRST_TEXT, checkingFirst: true });
+    expect(google.trash.size).toBe(0);
+    // The check finds lib-4 favourited since: it is never sent.
+    source.library[4] = fakeItem(4, { isFavourite: true });
+    source.favourites = [source.library[0]!, source.library[4]!];
+    await lib.rescan();
+    expect(await lib.queuePass()).toMatchObject({ counts: { COMPLETED: 1, BLOCKED: 1 }, checkingFirst: false });
+    expect([...google.trash]).toEqual([fakeDedupKey(3)]);
+  });
+
   it('queues the selection as one batch of the category, named as it was then, and wakes the queue', async () => {
     const lib = await withCategories();
     let woken = 0;
