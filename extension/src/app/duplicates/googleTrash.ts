@@ -8,10 +8,15 @@
 // saying why, instead of being sent without end. While Google is limiting requests, no Photos tab
 // is signed in to the account, or Google's trash could not be read, the queue waits instead of trying
 // every two seconds.
+//
+// Users empty Google Photos' trash, some right after trashing, so a photo can be in neither the library nor the trash:
+// deleted for good. Not being in the trash is then no proof that a restore worked: the photo must be back in the
+// library, which is read (read-only) at the photo's taken time ([GoogleTrash.inLibrary]). A photo in neither place is
+// "gone" ([TrashOutcome.gone]).
 
 import { MAX_TRASH_BATCH, type OpError, type OpResult, type PageOp } from '../../shared/protocol';
 import { INCOMPATIBLE_TEXT, isIncompatible, logGoogleProblem, trashWhere } from '../shared/googleProblems';
-import { StopTrashQueue, type TrashOutcome, type TrashService, type TrashTarget } from './trash';
+import { DELETED_FOR_GOOD_TEXT, StopTrashQueue, type TrashOutcome, type TrashService, type TrashTarget } from './trash';
 import type { DedupKey } from '../../shared/ids';
 
 /** Runs one operation in a Photos tab signed in to [account]. */
@@ -31,6 +36,11 @@ export const UNREADABLE_TRASH_WAIT = "Waiting: Google Photos' trash could not be
  * background page, for the trash queue): a new page starts counting again.
  */
 export const MAX_SENDS_PER_PHOTO = 5;
+/**
+ * Library pages (Google's are 500 photos) read for one photo when they all hold photos taken at that very
+ * millisecond: beyond that it isn't looked for, and is taken as not found. Real libraries never come near it.
+ */
+const MAX_LIBRARY_PAGES_PER_PHOTO = 4;
 
 const PASSING: ReadonlySet<OpError['kind']> = new Set(['TRANSIENT', 'RATE_LIMIT', 'NO_PHOTOS_TAB', 'SESSION', 'RPC_ERROR']);
 /**
@@ -75,6 +85,57 @@ export class GoogleTrash implements TrashService {
     }
   }
 
+  /**
+   * Whether each of [targets] is in the library (archived photos included) now, read at its taken time; those whose
+   * taken time isn't known (jobs saved before it was kept) are left out. Throws when the library can't be read, and
+   * rests as [inTrash] does.
+   */
+  async inLibrary(account: string, targets: TrashTarget[]): Promise<Map<DedupKey, boolean>> {
+    const dated = targets.flatMap((t) => (t.takenAtMs === null ? [] : [{ dedupKey: t.dedupKey, takenAtMs: t.takenAtMs }]));
+    if (dated.length === 0) return new Map();
+    try {
+      return await this.readLibrary(account, dated);
+    } catch (error) {
+      if (!(error instanceof StopTrashQueue) && this.waitingReason() === null) this.rest(REST_AFTER_UNREADABLE_TRASH_MS, UNREADABLE_TRASH_WAIT);
+      throw error;
+    }
+  }
+
+  /**
+   * Google's library listing is newest first, from a taken time on ("at or before" it): a photo is on the first page
+   * read from its own taken time, unless a page's worth of photos were taken at that very millisecond. Each page read
+   * covers the taken times from its last photo's (exclusive: more may follow) to where it started, so photos taken
+   * close together are found with one read.
+   */
+  private async readLibrary(account: string, targets: { dedupKey: DedupKey; takenAtMs: number }[]): Promise<Map<DedupKey, boolean>> {
+    const seen = new Set<DedupKey>();
+    /** Taken times whose photos were all read: after [low], up to [high]. */
+    const covered: { low: number; high: number }[] = [];
+    for (const t of [...targets].sort((a, b) => b.takenAtMs - a.takenAtMs)) {
+      if (seen.has(t.dedupKey) || covered.some((c) => c.low < t.takenAtMs && t.takenAtMs <= c.high)) continue;
+      // A millisecond later, so the photo's own time is in whether Google reads "at or before" or "before".
+      let high = t.takenAtMs + 1;
+      let token: string | null = null;
+      let pages = 0;
+      do {
+        const result = await this.call(account, 'listLibraryPage', token === null ? { takenAtOrBeforeMs: high } : { pageToken: token });
+        if (!result.ok) {
+          this.noteProblem(result.error, 'library');
+          if (isIncompatible(result.error.kind)) throw new StopTrashQueue(INCOMPATIBLE_TEXT);
+          throw new Error(`The library could not be read: ${result.error.message}`);
+        }
+        const page = result.data as { items: { dedupKey: DedupKey }[]; nextPageToken: string | null; lastItemTakenAtMs: number | null; accountFingerprint: string };
+        if (page.accountFingerprint !== account) throw new Error('The library was read in a tab signed in to another account');
+        for (const item of page.items) seen.add(item.dedupKey);
+        token = page.nextPageToken;
+        const low = token === null ? -Infinity : page.lastItemTakenAtMs ?? high;
+        covered.push({ low, high });
+        high = low;
+      } while (!seen.has(t.dedupKey) && token !== null && high >= t.takenAtMs && ++pages < MAX_LIBRARY_PAGES_PER_PHOTO);
+    }
+    return new Map(targets.map((t) => [t.dedupKey, seen.has(t.dedupKey)]));
+  }
+
   private async readTrash(account: string, dedupKeys: DedupKey[]): Promise<Map<DedupKey, boolean>> {
     const wanted = new Set(dedupKeys);
     const found = new Set<DedupKey>();
@@ -100,7 +161,8 @@ export class GoogleTrash implements TrashService {
   private async change(account: string, targets: TrashTarget[], op: 'moveToTrash' | 'restoreFromTrash', wantInTrash: boolean): Promise<TrashOutcome[]> {
     const outcomes: TrashOutcome[] = [];
     for (let i = 0; i < targets.length; i += MAX_TRASH_BATCH) {
-      const keys = targets.slice(i, i + MAX_TRASH_BATCH).map((t) => t.dedupKey);
+      const chunk = targets.slice(i, i + MAX_TRASH_BATCH);
+      const keys = chunk.map((t) => t.dedupKey);
       // A request held back while resting counts as failed for a passing reason: tried again later.
       const heldBack = this.waitingReason() !== null;
       const answer: OpResult = heldBack
@@ -120,8 +182,28 @@ export class GoogleTrash implements TrashService {
         outcomes.push(...keys.map((dedupKey) => ({ dedupKey, succeeded: false, uncertain: true, error: "Couldn't check Google Photos' trash afterwards" })));
         continue;
       }
-      for (const dedupKey of keys) {
+      // Out of the trash is no proof of a restore, nor of anything after a trash request Google accepted: the
+      // library says whether the photo is there, or deleted for good (the trash was emptied).
+      const toFind = chunk.filter((t) => !where.get(t.dedupKey) && (!wantInTrash || (problem === null && !heldBack)));
+      let library = new Map<DedupKey, boolean>();
+      let unchecked = new Set<DedupKey>();
+      try {
+        library = await this.inLibrary(account, toFind);
+      } catch (error) {
+        if (error instanceof StopTrashQueue) throw error;
+        console.warn('Photo Cleaner: could not check the library after a trash request', error);
+        unchecked = new Set(toFind.map((t) => t.dedupKey));
+        // Where those photos are is unknown, so this send is not counted against them; the others are judged below.
+        outcomes.push(...[...unchecked].map((dedupKey) => ({ dedupKey, succeeded: false, uncertain: true, error: "Couldn't check Google Photos' library afterwards" })));
+      }
+      for (const dedupKey of keys.filter((k) => !unchecked.has(k))) {
         const tally = `${account} ${op} ${dedupKey}`; // dedup keys hold no spaces (trashOps.ts)
+        if (library.get(dedupKey) === false) {
+          this.sendsLeftUnmoved.delete(tally);
+          outcomes.push({ dedupKey, succeeded: false, gone: true, error: DELETED_FOR_GOOD_TEXT });
+          continue;
+        }
+        // Back in the library, or a photo whose taken time isn't known (saved before it was kept): out of the trash.
         if (where.get(dedupKey) === wantInTrash) {
           this.sendsLeftUnmoved.delete(tally);
           outcomes.push({ dedupKey, succeeded: true, error: null });

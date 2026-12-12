@@ -206,6 +206,27 @@ export interface WithFaces {
  * [WithFaces.looked] says how many were). It overlaps with no other description, so it pools as a vote of its own.
  */
 export function withFaceVote(scored: ScoredAxis[], overlap: Overlap, rows: ReadonlyMap<MediaKey, Float32Array>, faces: ReadonlyMap<MediaKey, readonly Face[]>, vote: FaceVote): WithFaces {
+  const voter = faceVoter(scored, overlap, rows.values(), vote);
+  const out = new Map<MediaKey, Float32Array>();
+  let looked = 0;
+  for (const [key, row] of rows) {
+    const found = faces.get(key);
+    if (found !== undefined) looked++;
+    out.set(key, voter.row(row, found));
+  }
+  return { scored: voter.scored, overlap: voter.overlap, rows: out, looked };
+}
+
+/** [withFaceVote] a photo at a time: the descriptions and overlaps with the face, and [row] to give each photo its face's score. */
+export interface FaceVoter {
+  scored: ScoredAxis[];
+  overlap: Overlap;
+  /** A photo's scores with the face's: [found], the faces the face model found in it (undefined: not looked at yet). */
+  row(row: Float32Array, found: readonly Face[] | undefined): Float32Array;
+}
+
+/** The [FaceVoter] of [withFaceVote], People's range measured over [rows]. */
+export function faceVoter(scored: ScoredAxis[], overlap: Overlap, rows: Iterable<Float32Array>, vote: FaceVote): FaceVoter {
   const problem = faceVoteProblem(vote);
   if (problem !== null) throw new Error(`The face vote can’t be used: ${problem}`);
   const k = scored.findIndex((s) => s.category.id === FACE_CATEGORY && s.category.axis === 'subject');
@@ -216,7 +237,7 @@ export function withFaceVote(scored: ScoredAxis[], overlap: Overlap, rows: Reado
   const at = start + people.vectors.length;
   const width = overlap.width;
   if (scored.reduce((n, s) => n + s.vectors.length, 0) !== width) throw new Error(`The overlaps (${width}) don't fit the descriptions`);
-  const range = faceRange(rows.values(), people.vectors.map((_, i) => start + i));
+  const range = faceRange(rows, people.vectors.map((_, i) => start + i));
   const dims = people.vectors[0]?.length ?? 0;
   const withFace = scored.map((s, i) => (i === k ? { category: { ...s.category, descriptions: [...s.category.descriptions, FACE_DESCRIPTION] }, vectors: [...s.vectors, new Float32Array(dims)] } : s));
   // The overlap with a row and column for the face at [at]: 1 with itself, 0 with the rest.
@@ -228,17 +249,16 @@ export function withFaceVote(scored: ScoredAxis[], overlap: Overlap, rows: Reado
       values[a * wider + b] = a === at || b === at ? (a === b ? 1 : 0) : overlap.values[from(a) * width + from(b)]!;
     }
   }
-  const out = new Map<MediaKey, Float32Array>();
-  let looked = 0;
-  for (const [key, row] of rows) {
-    if (row.length !== width) throw new Error(`A photo's scores (${row.length}) don't fit the descriptions (${width})`);
-    const found = faces.get(key);
-    if (found !== undefined) looked++;
-    const r = new Float32Array(wider);
-    r.set(row.subarray(0, at), 0);
-    r[at] = faceScore(found === undefined ? null : faceStrength(found, vote), range, vote.weight);
-    r.set(row.subarray(at), at + 1);
-    out.set(key, r);
-  }
-  return { scored: withFace, overlap: { width: wider, values }, rows: out, looked };
+  return {
+    scored: withFace,
+    overlap: { width: wider, values },
+    row: (row, found) => {
+      if (row.length !== width) throw new Error(`A photo's scores (${row.length}) don't fit the descriptions (${width})`);
+      const r = new Float32Array(wider);
+      r.set(row.subarray(0, at), 0);
+      r[at] = faceScore(found === undefined ? null : faceStrength(found, vote), range, vote.weight);
+      r.set(row.subarray(at), at + 1);
+      return r;
+    },
+  };
 }

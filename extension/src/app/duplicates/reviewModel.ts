@@ -956,6 +956,8 @@ export class DuplicatesReview {
     if (!status) return null;
     const c = (s: keyof TrashQueueStatus['counts']) => status.counts[s] ?? 0;
     return `Trash queue: ${n(c('QUEUED') + c('SENDING') + c('UNCERTAIN'))} queued · ${n(c('COMPLETED'))} in trash · ${n(c('BLOCKED'))} blocked · ` +
-      `${n(c('FAILED'))} failed · ${n(c('CANCELLED'))} cancelled · ${n(c('RESTORED') + c('RESTORE_REQUESTED'))} restored`;
+      `${n(c('FAILED'))} failed · ${n(c('CANCELLED'))} cancelled · ${n(c('RESTORED') + c('RESTORE_REQUESTED'))} restored` +
+      // Undone, but Google Photos' trash had been emptied: said only when there are some, as it is rare.
+      (c('DELETED_FOR_GOOD') > 0 ? ` · ${n(c('DELETED_FOR_GOOD'))} deleted for good, can't be restored` : '');
   }
 }

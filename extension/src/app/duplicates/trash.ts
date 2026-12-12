@@ -5,9 +5,14 @@ import type { Classification, Eligibility } from '../scan/report';
 import type { IndexedDbReviewStore, TrashJob, TrashJobState } from './reviewStore';
 import type { DedupKey, MediaKey } from '../../shared/ids';
 
+/** Why a photo whose restore was asked for can't come back: in neither the library nor the trash. */
+export const DELETED_FOR_GOOD_TEXT = "Deleted for good: Google Photos' trash was emptied, so the photo can't be restored";
+
 export interface TrashTarget {
   mediaKey: MediaKey;
   dedupKey: DedupKey;
+  /** When the photo was taken, to find it in the library ([TrashService.inLibrary]); null for jobs saved before it was kept. */
+  takenAtMs: number | null;
 }
 
 export interface TrashOutcome {
@@ -15,6 +20,11 @@ export interface TrashOutcome {
   succeeded: boolean;
   /** Failed for a passing reason, or couldn't be checked: checked again on the next pass, and sent again if needed. */
   uncertain?: boolean;
+  /**
+   * In neither the library nor Google Photos' trash afterwards: deleted for good (the user emptied the trash). A
+   * trashing has then done what it was for; a restore can't.
+   */
+  gone?: boolean;
   error: string | null;
 }
 
@@ -23,6 +33,8 @@ export interface TrashService {
   restore(account: string, targets: TrashTarget[]): Promise<TrashOutcome[]>;
   /** Whether each dedup key is in the trash now. */
   inTrash(account: string, dedupKeys: DedupKey[]): Promise<Map<DedupKey, boolean>>;
+  /** Whether each target is in the library (archive included) now; targets whose taken time isn't known are left out. */
+  inLibrary(account: string, targets: TrashTarget[]): Promise<Map<DedupKey, boolean>>;
   /** Why the queue should wait before contacting the trash again (e.g. Google is limiting requests); null to go on. */
   waitingReason?(): string | null;
 }
@@ -148,11 +160,17 @@ async function reconcileUncertain(deps: TrashQueueDeps): Promise<void> {
   const uncertain = await deps.review.jobs(deps.account, ['UNCERTAIN'], batch(deps));
   if (uncertain.length === 0) return;
   const inTrash = await deps.trash.inTrash(deps.account, uncertain.map((j) => j.dedupKey));
+  // Not in the trash: still in the library, to be sent again, or deleted for good (the user emptied the trash).
+  const inLibrary = await deps.trash.inLibrary(deps.account, uncertain.filter((j) => !inTrash.get(j.dedupKey)).map(target));
   const active = await activeIds(deps);
   for (const job of uncertain) {
-    // Undone while its outcome was unknown, and it never reached the trash: cancelled.
-    const to: TrashJobState = inTrash.get(job.dedupKey) ? 'COMPLETED' : active.has(job.decisionId) ? 'QUEUED' : 'CANCELLED';
-    await deps.review.transition(job.id, 'UNCERTAIN', to, null, deps.now());
+    const wanted = active.has(job.decisionId);
+    // Gone is what the trashing was for, so it is done; undone meanwhile, it can't come back. Undone while its
+    // outcome was unknown, and it never left the library: cancelled.
+    const to: TrashJobState = inTrash.get(job.dedupKey) ? 'COMPLETED'
+      : inLibrary.get(job.dedupKey) === false ? (wanted ? 'COMPLETED' : 'DELETED_FOR_GOOD')
+      : wanted ? 'QUEUED' : 'CANCELLED';
+    await deps.review.transition(job.id, 'UNCERTAIN', to, to === 'DELETED_FOR_GOOD' ? DELETED_FOR_GOOD_TEXT : null, deps.now());
   }
   // A reconciled COMPLETED job whose decision was undone in the meantime still needs restoring.
   await markUndoneCompletions(deps, uncertain);
@@ -164,8 +182,10 @@ async function restoreRequested(deps: TrashQueueDeps): Promise<void> {
   const outcomes = new Map((await deps.trash.restore(deps.account, jobs.map(target))).map((o) => [o.dedupKey, o]));
   for (const job of jobs) {
     const outcome = outcomes.get(job.dedupKey);
-    // A failed restore stays RESTORE_REQUESTED and is retried; the error is kept for display.
+    // A failed restore stays RESTORE_REQUESTED and is retried; the error is kept for display. A photo deleted for good
+    // (the user emptied Google Photos' trash) can't come back: that is final.
     if (outcome?.succeeded) await deps.review.transition(job.id, 'RESTORE_REQUESTED', 'RESTORED', null, deps.now());
+    else if (outcome?.gone) await deps.review.transition(job.id, 'RESTORE_REQUESTED', 'DELETED_FOR_GOOD', DELETED_FOR_GOOD_TEXT, deps.now());
     else await deps.review.transition(job.id, 'RESTORE_REQUESTED', 'RESTORE_REQUESTED', outcome?.error ?? 'No result', deps.now());
   }
 }
@@ -228,7 +248,8 @@ async function sendQueued(deps: TrashQueueDeps): Promise<{ reason: string; check
   const outcomes = new Map((await deps.trash.moveToTrash(deps.account, sending.map(target))).map((o) => [o.dedupKey, o]));
   for (const job of sending) {
     const outcome = outcomes.get(job.dedupKey);
-    if (outcome?.succeeded) await deps.review.transition(job.id, 'SENDING', 'COMPLETED', null, deps.now());
+    // Deleted for good straight after (the user emptied Google Photos' trash): out of the library, as wanted.
+    if (outcome?.succeeded || outcome?.gone) await deps.review.transition(job.id, 'SENDING', 'COMPLETED', null, deps.now());
     // Checked again on the next pass: sent again if it isn't in the trash and still approved.
     else if (outcome?.uncertain) await deps.review.transition(job.id, 'SENDING', 'UNCERTAIN', outcome.error, deps.now());
     else await deps.review.transition(job.id, 'SENDING', 'FAILED', outcome?.error ?? 'No result for this photo', deps.now());
@@ -246,4 +267,4 @@ async function markUndoneCompletions(deps: TrashQueueDeps, jobs: TrashJob[]): Pr
   }
 }
 
-const target = (job: TrashJob): TrashTarget => ({ mediaKey: job.mediaKey, dedupKey: job.dedupKey });
+const target = (job: TrashJob): TrashTarget => ({ mediaKey: job.mediaKey, dedupKey: job.dedupKey, takenAtMs: job.takenAtMs ?? null });

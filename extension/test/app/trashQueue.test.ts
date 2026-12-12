@@ -3,13 +3,13 @@
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IndexedDbReviewStore } from '../../src/app/duplicates/reviewStore';
-import { CHECKING_FIRST_TEXT, processTrashQueue, readTrashQueueStatus, recoverInterrupted, type TrashQueueDeps, type TrashTarget } from '../../src/app/duplicates/trash';
+import { CHECKING_FIRST_TEXT, DELETED_FOR_GOOD_TEXT, processTrashQueue, readTrashQueueStatus, recoverInterrupted, type TrashQueueDeps, type TrashTarget } from '../../src/app/duplicates/trash';
 import type { Classification } from '../../src/app/scan/report';
-import { classifyLatest, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, newStore, NOW, scan, mk } from './fakes';
+import { classifyLatest, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, newStore, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
-const item = (i: number) => ({ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) });
+const item = (i: number) => fakeDecisionItem(i);
 const members = (...indexes: number[]) => indexes.map((i) => mk(`lib-${i}`));
 
 /** A trash that fails for chosen photos. */
@@ -90,7 +90,7 @@ describe('review decisions and the trash queue', () => {
   it('undo before sending cancels; undo after sending restores', async () => {
     const { review, trash, deps } = await setup();
     await review.recordDecision('account-a', 'g1', 'APPROVED', [item(1)], members(0, 1), NOW);
-    expect(await review.undoLast('account-a', NOW)).toMatchObject({ groupId: 'g1', kind: 'APPROVED', items: [item(1)] });
+    expect(await review.undoLast('account-a', NOW)).toMatchObject({ groupId: 'g1', kind: 'APPROVED', items: [{ mediaKey: mk('lib-1'), dedupKey: fakeDedupKey(1) }] });
     expect(await review.jobs('account-a', ['CANCELLED'])).toHaveLength(1);
 
     await review.recordDecision('account-a', 'g2', 'APPROVED', [item(2)], members(2, 3), NOW);
@@ -99,6 +99,42 @@ describe('review decisions and the trash queue', () => {
     await review.undoLast('account-a', NOW);
     expect(await processTrashQueue(deps)).toMatchObject({ counts: { CANCELLED: 1, RESTORED: 1 } });
     expect((await trash.inTrash('account-a', [fakeDedupKey(2)])).get(fakeDedupKey(2))).toBe(false);
+  });
+
+  it("undo after the user emptied Google Photos' trash: deleted for good, final, and a later undo leaves it so", async () => {
+    const { review, trash, deps } = await setup();
+    await review.recordDecision('account-a', 'g1', 'APPROVED', [item(1), item(2)], members(0, 1, 2), NOW);
+    await processTrashQueue(deps);
+    trash.emptyTrash();
+    await review.undoLast('account-a', NOW);
+    expect(await processTrashQueue(deps)).toMatchObject({ counts: { DELETED_FOR_GOOD: 2 } });
+    expect((await review.jobs('account-a', ['DELETED_FOR_GOOD'])).map((j) => j.lastError)).toEqual([DELETED_FOR_GOOD_TEXT, DELETED_FOR_GOOD_TEXT]);
+    // Nothing waits: no more requests, and the account has no trash work left.
+    expect(await review.trashWorkAccounts()).toEqual([]);
+  });
+
+  it('a job keeps its photo\'s taken time, for finding it in the library after a restore', async () => {
+    const { review } = await setup();
+    await review.recordDecision('account-a', 'g1', 'APPROVED', [item(1)], members(0, 1), NOW);
+    expect(await review.jobs('account-a', ['QUEUED'])).toMatchObject([{ dedupKey: fakeDedupKey(1), takenAtMs: fakeDecisionItem(1).takenAtMs }]);
+    // The decision itself keeps only what the shared rules read.
+    expect((await review.activeDecisions('account-a'))[0]!.items).toEqual([{ mediaKey: mk('lib-1'), dedupKey: fakeDedupKey(1) }]);
+  });
+
+  it('an uncertain trashing whose photo is in neither the library nor the trash is done; undone meanwhile, deleted for good', async () => {
+    const { review, trash, deps } = await setup();
+    await review.recordDecision('account-a', 'g1', 'APPROVED', [item(1)], members(0, 1), NOW);
+    await review.recordDecision('account-a', 'g2', 'APPROVED', [item(2)], members(2, 3), NOW);
+    const [one, two] = await review.jobs('account-a', ['QUEUED']);
+    for (const job of [one!, two!]) await review.transition(job.id, 'QUEUED', 'UNCERTAIN', 'Interrupted while sending', NOW);
+    trash.deletedForGood.add(`account-a/${fakeDedupKey(1)}`);
+    trash.deletedForGood.add(`account-a/${fakeDedupKey(2)}`);
+    await review.undoDecision('account-a', two!.decisionId, NOW);
+    const restore = vi.spyOn(trash, 'restore');
+    const send = vi.spyOn(trash, 'moveToTrash');
+    expect(await processTrashQueue(deps)).toMatchObject({ counts: { COMPLETED: 1, DELETED_FOR_GOOD: 1 } });
+    expect(send).not.toHaveBeenCalled();
+    expect(restore).not.toHaveBeenCalled();
   });
 
   it("one batch undone by its id, not only the newest (the Categories tab's Undo and Restore)", async () => {

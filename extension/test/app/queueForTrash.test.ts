@@ -9,7 +9,7 @@ import { loadLatestScan } from '../../src/app/duplicates/latestScan';
 import { NOTHING_SELECTED, queueForTrash } from '../../src/app/duplicates/queueForTrash';
 import { searchStores } from '../../src/app/search/session';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
-import { fakeDedupKey, fakeItem, FakePhotos, NOW, scan, mk } from './fakes';
+import { fakeDedupKey, fakeItem, FakePhotos, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 const DAY_LATER = NOW + 25 * 60 * 60 * 1000;
 const UNUSABLE = 'The scan is unusable (this caller’s words).';
@@ -72,7 +72,7 @@ describe('queueing a selection for the trash', () => {
 
   it('leaves out a photo already approved elsewhere; with nothing left, records nothing and does not wake the queue', async () => {
     const { queue, stores, decisions, woken } = await library();
-    await stores.review.recordDecision('account-a', '0123456789abcdef01234567', 'APPROVED', [{ mediaKey: mk('lib-2'), dedupKey: fakeDedupKey(2) }], [mk('lib-1'), mk('lib-2')], NOW);
+    await stores.review.recordDecision('account-a', '0123456789abcdef01234567', 'APPROVED', [fakeDecisionItem(2)], [mk('lib-1'), mk('lib-2')], NOW);
     expect(await queue(['lib-2'])).toEqual({ queued: [], leftOut: ['lib-2'], decisionId: null });
     expect(await decisions()).toHaveLength(1);
     expect(woken()).toBe(0);

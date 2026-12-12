@@ -19,7 +19,7 @@ import { startScanJob } from '../../src/app/shared/job';
 import { loadKept } from '../../src/app/shared/kept';
 import { ALL_PROTECTED, IndexedDbPreferences } from '../../src/app/shared/preferences';
 import { IndexedDbJobStore, onErased } from '../../src/app/shared/store';
-import { fakeDedupKey, fakeItem, FakePhotos, FakeTrash, NOW, scan, mk } from './fakes';
+import { fakeDedupKey, fakeItem, FakePhotos, FakeTrash, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 /** The browser's cache of downloaded files (the AI model), in memory. */
 class FakeCaches {
@@ -179,7 +179,7 @@ describe('erasing the AI data, keeping the choices', () => {
     const latest = new LatestClassification(inventory, preferences, (account) => loadKept({ review, choices }, account));
     const trash = new FakeTrash();
     const deps: TrashQueueDeps = { account: 'account-a', review, trash, classify: () => latest.get('account-a', NOW), paused: async () => null, now: () => NOW };
-    const item = (i: number) => ({ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) });
+    const item = (i: number) => fakeDecisionItem(i);
     const eligibility = async () => {
       const classification = await latest.get('account-a', NOW);
       return new Map<string, Eligibility>(classification?.items.map((i) => [i.mediaKey, i.eligibility]) ?? []);

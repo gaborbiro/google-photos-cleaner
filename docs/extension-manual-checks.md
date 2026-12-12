@@ -302,6 +302,12 @@ for 30 days.
    album: it is offered like your own. Trash it: it appears in Google Photos' trash; **Z** brings it
    back to the library. The person who shared it still has their copy (ask them, or check that the
    shared album or partner's library still shows it).
+10. Emptied trash: trash 2 photos you don't mind losing (Search, **D**, **Enter**), wait until they are in Google
+    Photos' trash, then empty Google Photos' trash there. Undo them (**Z** in Search, or Restore in Clutter): the
+    banner above the tabs says the 2 photos were deleted for good from Google Photos' trash, so they can't be
+    restored; Duplicates' queue line counts them "deleted for good", not restored; the Clutter history line says so
+    too. Nothing is tried again (the banner stays; no "trying again"). Then the normal case: trash 2 more, undo them
+    without emptying: they count as restored and are back in the library (reload Google Photos).
 
 ## 6. Erase Photo Cleaner's data
 

@@ -9,7 +9,7 @@ import { processTrashQueue } from '../../src/app/duplicates/trash';
 import { IndexedDbInventoryStore } from '../../src/app/scan/inventoryStore';
 import { SourceError } from '../../src/app/scan/source';
 import { committed, openDatabase, STORES } from '../../src/app/shared/db';
-import { classifyLatest, fakeAlbum, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, NOW, scan, mk, dk } from './fakes';
+import { classifyLatest, fakeAlbum, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, NOW, scan, mk, dk, fakeDecisionItem } from './fakes';
 
 async function queued() {
   const factory = new IDBFactory();
@@ -18,7 +18,7 @@ async function queued() {
   const trash = new FakeTrash();
   const source = new FakePhotos([fakeItem(0), fakeItem(1)]);
   await scan(source, inventory);
-  await review.recordDecision('account-a', 'group', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: fakeDedupKey(1) }], [mk('lib-0'), mk('lib-1')], NOW);
+  await review.recordDecision('account-a', 'group', 'APPROVED', [fakeDecisionItem(1)], [mk('lib-0'), mk('lib-1')], NOW);
   const send = vi.spyOn(trash, 'moveToTrash');
   const deps = { account: 'account-a', review, trash, now: () => NOW, classify: () => classifyLatest(inventory), paused: async () => null };
   return { inventory, review, source, trash, send, deps };

@@ -97,7 +97,9 @@ export const scanWhere = (read: ScanRead): GoogleWhere => ({ text: `scan: ${read
 const ANALYSIS_STAGES = { 'session check': 'account_check', library: 'analysis_library', preview: 'analysis_preview' } as const satisfies Record<string, GoogleStage>;
 export const analysisWhere = (read: keyof typeof ANALYSIS_STAGES): GoogleWhere => ({ text: `analysis: ${read}`, feature: 'analysis', stage: ANALYSIS_STAGES[read] });
 
-const TRASH_STAGES = { moveToTrash: 'trash_send', restoreFromTrash: 'trash_restore', list: 'trash_list' } as const satisfies Record<string, GoogleStage>;
+// The library read to check a photo left the trash for the library, not for good (googleTrash.ts), counts as the
+// trash's reading too: the request (lcxiM, not the trash's zy0IHe) tells them apart.
+const TRASH_STAGES = { moveToTrash: 'trash_send', restoreFromTrash: 'trash_restore', list: 'trash_list', library: 'trash_list' } as const satisfies Record<string, GoogleStage>;
 export const trashWhere = (request: keyof typeof TRASH_STAGES): GoogleWhere => ({ text: `trash: ${request}`, feature: 'trash', stage: TRASH_STAGES[request] });
 
 /** The popup's and panel's check of which account a Google Photos tab is signed in to (background/main.ts). */

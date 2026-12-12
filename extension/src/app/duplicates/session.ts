@@ -16,7 +16,7 @@ import { GoogleTrash, type RunPageOp } from './googleTrash';
 import { sharedTrashPause, type TrashPause } from './trashPause';
 import { BUILT_VERSION } from '../shared/version';
 import { asFinished } from './latestScan';
-import type { TrashQueueProblems } from './queueProblems';
+import { DELETED_FOR_GOOD_SHOWN_MS, type TrashQueueProblems } from './queueProblems';
 import type { LoadedQueue, ReviewDeps } from './reviewModel';
 import { IndexedDbReviewStore, type TrashJob } from './reviewStore';
 import { groupingSettings, reviewQueue, type AnalysedPhoto, type ReviewQueue } from './rules';
@@ -102,7 +102,14 @@ export function reviewDeps(account: string, stores: DuplicatesStores = sharedSto
   return {
     loadQueue: () => loadQueue(stores, account, now()),
     record: async (group, kind, items) => {
-      await stores.review.recordDecision(account, group.id, kind, items, group.members.map((m) => m.mediaKey), now());
+      // Each photo's taken time goes with its trash job, to find it in the library after a restore (googleTrash.ts).
+      const takenAt = new Map(group.members.map((m) => [m.mediaKey, m.takenAtMs]));
+      const dated = items.map((item) => {
+        const takenAtMs = takenAt.get(item.mediaKey);
+        if (takenAtMs === undefined) throw new Error('A photo decided on is not among its group’s photos.');
+        return { ...item, takenAtMs };
+      });
+      await stores.review.recordDecision(account, group.id, kind, dated, group.members.map((m) => m.mediaKey), now());
       if (kind === 'APPROVED') wake();
     },
     undo: async () => {
@@ -167,8 +174,11 @@ export function trashQueueStatus(account: string, stores: DuplicatesStores = sha
   return readTrashQueueStatus(trashQueueDeps(account, stores, now));
 }
 
-/** What went wrong in [account]'s trash queue, from its saved jobs: a stop, failed sends, restores that keep failing. */
-export async function trashQueueProblems(account: string, stores: DuplicatesStores = sharedStores()): Promise<TrashQueueProblems> {
+/**
+ * What went wrong in [account]'s trash queue, from its saved jobs: a stop, failed sends, restores that keep failing,
+ * and restores of photos deleted for good (in the last [DELETED_FOR_GOOD_SHOWN_MS]).
+ */
+export async function trashQueueProblems(account: string, stores: DuplicatesStores = sharedStores(), now: () => number = Date.now): Promise<TrashQueueProblems> {
   const latestError = (jobs: TrashJob[]) => jobs.reduce<TrashJob | null>((latest, job) => (latest === null || job.updatedAtMs >= latest.updatedAtMs ? job : latest), null)?.lastError ?? null;
   const failed = await stores.review.jobs(account, ['FAILED']);
   // A restore that failed stays requested, with its error, and is tried again.
@@ -179,5 +189,6 @@ export async function trashQueueProblems(account: string, stores: DuplicatesStor
     failedReason: latestError(failed),
     restoreFailing: restoreFailing.length,
     restoreReason: latestError(restoreFailing),
+    deletedForGood: (await stores.review.jobs(account, ['DELETED_FOR_GOOD'])).filter((job) => job.updatedAtMs > now() - DELETED_FOR_GOOD_SHOWN_MS).length,
   };
 }
