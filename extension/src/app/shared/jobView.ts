@@ -175,9 +175,11 @@ function staleMidAnalysis(scan: ScanJob | null, analysis: AnalysisJob | null, no
   return scan !== null && scanStale(scan, nowMs) && (analysis === null || (analysis.status !== 'running' && analysis.status !== 'finished'));
 }
 
-/** Step 1's notice when its photo list is out of date. */
-const STALE_TEXT =
-  `Out of date: ${ALBUMS_READ_TOO_LONG_AGO}. Check for new photos before anything can be trashed; it reads every album again, so it takes a little longer.`;
+/**
+ * Step 1's notice when its photo list is out of date and the analysis stopped part way: the next step is a fresh read.
+ * A finished Scan that is merely old says nothing: the tabs show it as it was, and the trash queue checks for new
+ * photos by itself before it trashes anything (decided 2026-12-12: users waited on the warning for nothing).
+ */
 const STALE_MID_ANALYSIS_TEXT =
   `Out of date, so nothing can be trashed yet: ${ALBUMS_READ_TOO_LONG_AGO}. The “Check for new photos” button reads your photos and every album again; the analysis then carries on where it was.`;
 
@@ -219,24 +221,22 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
   const p = job.progress;
   if (job.status === 'finished') {
     const finishedAt = scan.finishedAtMs ?? job.updatedAtMs;
-    // Only what the last scan saw is known; a day after its albums were read in full it no longer proves what is protected.
-    const stale = scanStale(scan, nowMs);
+    // However old: the tabs show it as it was, and the trash queue checks for new photos before trashing (STALE_MID_ANALYSIS_TEXT).
     return {
       ...NONE,
       protectionKnown: true,
-      title: stale ? 'Scan out of date' : 'Scan complete',
-      tone: stale ? 'caution' : 'positive',
+      title: 'Scan complete',
+      tone: 'positive',
       lines: [
-        count(p.photos, 'photo', 'photos') +
-          (p.failed > 0 ? ` · ${n(p.failed)} could not be read (tried again next time)` : stale ? '' : ' · ready to review'),
+        count(p.photos, 'photo', 'photos') + (p.failed > 0 ? ` · ${n(p.failed)} could not be read (tried again next time)` : ' · ready to review'),
         checkedText(finishedAt, nowMs),
       ],
-      notice: stale ? STALE_TEXT : null,
+      notice: null,
       // A repeat Scan only re-reads the list of photos (minutes) and analyses the new ones; nothing is analysed twice.
       action: 'restart',
       actionLabel: CHECK_FOR_NEW_PHOTOS,
       target: 'library-scan',
-      tabStatus: stale ? 'out of date' : 'done',
+      tabStatus: 'done',
     };
   }
   // The bar fills once for the model download, then again for this run's new photos.
@@ -294,7 +294,8 @@ const NOT_RESPONDING = {
 /** Keep the completed library report visible while analysis works, and never show old results as a new run's. */
 function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: ScanSummary, nowMs: number): [ScanStepView, ScanStepView] {
   const libraryReady = scan?.status === 'finished';
-  const stale = scan !== null && scanStale(scan, nowMs);
+  // Only when the analysis stopped part way on an old photo list ([STALE_MID_ANALYSIS_TEXT]); an old finished Scan is complete.
+  const stale = staleMidAnalysis(scan, analysis, nowMs);
   const scanStalled = scan !== null && notResponding(scan, nowMs);
   const libraryState = stale ? 'stale' : scanStalled ? 'stalled' : scan?.status === 'finished' ? 'complete' : scan?.status ?? 'pending';
   const analysisReady = libraryReady && analysis !== null;
@@ -325,7 +326,7 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       // Once read, the report supplies the final counts; don't keep the live counters above it.
       lines: libraryReady ? [] : library?.lines ?? [],
       indeterminate: scan?.status === 'running' && !scanStalled,
-      notice: stale ? (staleMidAnalysis(scan, analysis, nowMs) ? STALE_MID_ANALYSIS_TEXT : STALE_TEXT) : scanStalled ? NOT_RESPONDING_TEXT : scan?.progress.notice ?? null,
+      notice: stale ? STALE_MID_ANALYSIS_TEXT : scanStalled ? NOT_RESPONDING_TEXT : scan?.progress.notice ?? null,
       noticeAction: summary.target === 'library-scan' && (stale || scan?.resumeWhenPhotosOpen === true) ? summaryAction : null,
       timesText: libraryReady ? checkedText(scan.finishedAtMs ?? scan.updatedAtMs, nowMs) : library?.timesText ?? null,
       protectionKnown: libraryReady,

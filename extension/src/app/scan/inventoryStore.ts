@@ -56,6 +56,16 @@ export class IndexedDbInventoryStore {
     return runs.reduce<ScanRun | null>((latest, run) => (latest === null || run.id > latest.id ? run : latest), null);
   }
 
+  /**
+   * The run the tabs show (Duplicates, Clutter, Search): the newest completed one, so a check for new photos under way,
+   * paused or stopped doesn't empty them while it reads (its data is kept until a newer run completes,
+   * [deleteOtherRuns]). Before any run has completed, the newest run, unfinished. The trash queue reads [latestRun]
+   * instead: it waits for the newest scan to finish (scan/latestClassification.ts).
+   */
+  async shownRun(account: string): Promise<ScanRun | null> {
+    return (await this.previousCompletedRun(account, null)) ?? (await this.latestRun(account));
+  }
+
   /** The newest completed run of [account] other than [runId] (if given): the read before it, kept until [runId] completes. */
   async previousCompletedRun(account: string, runId: number | null): Promise<ScanRun | null> {
     const tx = await this.tx([STORES.runs], 'readonly');

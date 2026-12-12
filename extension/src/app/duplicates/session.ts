@@ -15,7 +15,7 @@ import { IndexedDbChoicesStore } from '../categories/choices';
 import { GoogleTrash, type RunPageOp } from './googleTrash';
 import { sharedTrashPause, type TrashPause } from './trashPause';
 import { BUILT_VERSION } from '../shared/version';
-import { asFinished } from './latestScan';
+import { asFinished } from '../scan/report';
 import { DELETED_FOR_GOOD_SHOWN_MS, type TrashQueueProblems } from './queueProblems';
 import type { LoadedQueue, ReviewDeps } from './reviewModel';
 import { IndexedDbReviewStore, type TrashJob } from './reviewStore';
@@ -61,7 +61,8 @@ export function wakeTrashQueue(): void {
 
 async function loadQueue(stores: DuplicatesStores, account: string, nowMs: number, decided = true): Promise<LoadedQueue> {
   const { inventory, analysis, review, preferences } = stores;
-  const run = await inventory.latestRun(account);
+  // The last finished scan, even while a newer one is being read: approvals from it wait for that one (trash.ts).
+  const run = await inventory.shownRun(account);
   const snapshot = run ? await inventory.snapshot(run.id) : null;
   const settings = await analysis.settings(account);
   const embeddings = settings ? await analysis.embeddings(settings.modelKey, account) : [];

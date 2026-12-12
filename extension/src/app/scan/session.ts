@@ -11,7 +11,8 @@ import type { AlbumStatus, ScanPhase, ScanRun } from './model';
 import { INCOMPATIBLE_TEXT, logGoogleProblem, noteUnclearSignIn, refusedText, scanWhere, type GoogleProblem, type ScanRead } from '../shared/googleProblems';
 import { ScanStats } from '../shared/runStats';
 import { scrubbed } from '../../shared/scrub';
-import { canCarryAlbum, fullReadStartedAtMs, refreshBasis } from './quickRefresh';
+import { canCarryAlbum, refreshBasis } from './quickRefresh';
+import { fullReadStartedAtMs } from './report';
 import { auditRefresh } from './refreshAudit';
 import { SCREENSHOTS_DOCUMENT_KIND, SourceError, waitingForPhotosText, waitsForPhotos, type PhotosSource } from './source';
 

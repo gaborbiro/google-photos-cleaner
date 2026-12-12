@@ -17,7 +17,7 @@
 // on 2026-12-08 (docs/roadmap.md).
 
 import type { AlbumRecord, AlbumStatus, ScanRun } from './model';
-import { SCAN_MAX_AGE_MS } from './report';
+import { fullReadStartedAtMs, SCAN_MAX_AGE_MS } from './report';
 
 /**
  * How old the last full read may be before a refresh reads everything again: the shared rules' freshness limit,
@@ -31,11 +31,6 @@ export interface RefreshBasis {
   runId: number;
   /** When the full read the carried contents go back to started. */
   fullReadStartedAtMs: number;
-}
-
-/** When the full read behind [run]'s album contents started: its own start for a full read (and runs from before quick refreshes). */
-export function fullReadStartedAtMs(run: ScanRun): number {
-  return run.fullReadStartedAtMs ?? run.startedAtMs;
 }
 
 /**
