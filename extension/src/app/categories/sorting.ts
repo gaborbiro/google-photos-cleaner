@@ -4,9 +4,9 @@
 // face vote included), a chunk at a time so the page keeps drawing.
 
 import { descriptionNorms, descriptionScores, evenedRow } from '../search/clutter';
-import { apart, OverlapSums, type AxisList, type AxisSettings, type Overlap, type ScoredAxis } from '../search/clutterAxes';
-import { FACE_DESCRIPTION, facedOf, withFaceVote } from '../search/clutterFaces';
-import { matchLibrary, type Dated } from '../search/clutterTrips';
+import { apart, matchAxes, OverlapSums, type AxisList, type AxisSettings, type Overlap, type ScoredAxis } from '../search/clutterAxes';
+import { FACE_DESCRIPTION, facedOf, faceVoter } from '../search/clutterFaces';
+import { finishLibrary, type Dated } from '../search/clutterTrips';
 import type { Face } from '../ai/faces';
 import type { Quality } from '../ai/quality';
 import { placeOf, type Place } from './places';
@@ -27,8 +27,13 @@ export interface SortedPhoto extends Dated {
 /** How a photo's closest match reads when it is the face vote ([FACE_DESCRIPTION] is the developer page's word). */
 export const FACE_CLOSEST = 'a face';
 
-/** How many photos are scored between two pauses. */
+/**
+ * How many photos are scored, matched or placed between two pauses. 2026-12-12: the matching once ran in one go after
+ * the last pause, 11–13 s on a library of 46,500 photos, and froze the review tab whichever tab was shown.
+ */
 const CHUNK = 500;
+/** How many photos are matched between two pauses: matching one takes about twice as long as scoring it. */
+const MATCH_CHUNK = 200;
 
 /** Lets the page draw. */
 export type Pause = () => Promise<void>;
@@ -62,13 +67,32 @@ export async function sortLibrary(photos: readonly SortedPhoto[], list: AxisList
   }
   const overlap = await overlapOf([...rows.values()], scored, pause);
   const dated = new Map(photos.map((p) => [p.mediaKey, p]));
+  // As on the developer page (search/clutterTrips.ts' matchLibrary), a photo at a time: with the vote on, a face is one
+  // more of People's descriptions (search/clutterFaces.ts' withFaceVote), then the photo is matched.
+  const voter = settings.faces.weight > 0 ? faceVoter(scored, overlap, rows.values(), settings.faces) : null;
+  const voted = voter ?? { scored, overlap };
   const faces = new Map(photos.map((p) => [p.mediaKey, p.faces]));
-  // As on the developer page: with the vote on, a face is one more of People's descriptions (search/clutterFaces.ts).
-  const voted = settings.faces.weight > 0 ? withFaceVote(scored, overlap, rows, faces, settings.faces) : { scored, overlap, rows };
-  const { matches } = matchLibrary(voted.rows, voted.scored, voted.overlap, settings, dated, (key) => facedOf(faces.get(key), settings.faces));
-  const categories = voted.scored.map((s) => ({ ...s.category, descriptions: s.category.descriptions.map((d) => (d === FACE_DESCRIPTION ? FACE_CLOSEST : d)) }));
+  await pause();
+  const matched = await chunked([...rows], MATCH_CHUNK, pause, ([key, row]) => {
+    const found = faces.get(key);
+    return matchAxes(key, voter ? voter.row(row, found) : row, voted.scored, voted.overlap, settings, facedOf(found, settings.faces));
+  });
+  const categories = voted.scored.map((s) => s.category);
+  const { matches } = finishLibrary(matched, categories, settings, dated);
+  await pause();
+  const shown = categories.map((c) => ({ ...c, descriptions: c.descriptions.map((d) => (d === FACE_DESCRIPTION ? FACE_CLOSEST : d)) }));
   const google = new Set(photos.filter((p) => p.googleScreenshot).map((p) => p.mediaKey));
-  return matches.map((m) => placeOf(m, categories, list.exceptions, google.has(m.mediaKey)));
+  return chunked(matches, CHUNK, pause, (m) => placeOf(m, shown, list.exceptions, google.has(m.mediaKey)));
+}
+
+/** [each] of [items] in order, [size] at a time with a [pause] after each chunk. */
+async function chunked<T, R>(items: readonly T[], size: number, pause: Pause, each: (item: T) => R): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) {
+    for (let j = i; j < Math.min(i + size, items.length); j++) out.push(each(items[j]!));
+    await pause();
+  }
+  return out;
 }
 
 /** How the descriptions overlap over [rows] evened out, as the developer page measures it; none with fewer than two photos. */
