@@ -10,7 +10,9 @@ Design agreed with the user on 2026-12-03/04. It replaces the "chips in Search" 
   0.6.17.6.)
 - The categories are worked out on each visit to the tab (and again only when the analysed photos change), not
   saved between visits.
-- A batch's history says how many were restored, not yet how many were no longer in Google's trash.
+- A batch's history says how many were restored (found back in the library) and how many were deleted for good,
+  because the user had emptied Google Photos' trash (0.6.18.1). Batches trashed before 0.6.18.1 can't tell: their
+  jobs don't have the photos' taken times, so out of the trash still counts as restored for them.
 
 **2026-12-05: the developer page's work shipped** (lab ship01, `exportList`): its list (Rooms and moving, the reworded
 and added descriptions) and settings, the face vote included, are the shipped ones, and

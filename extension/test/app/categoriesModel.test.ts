@@ -117,7 +117,7 @@ class FakeCategories {
         for (const k of queued) this.approved.add(k);
         const decisionId = this.batches.length + 1;
         this.batchKeys.set(decisionId, queued);
-        this.batches.unshift({ decisionId, place: place.id, label: place.label, photos: queued.length, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0 });
+        this.batches.unshift({ decisionId, place: place.id, label: place.label, photos: queued.length, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 });
         return { queued, leftOut, decisionId };
       },
       undoBatch: async (decisionId) => {
@@ -730,7 +730,7 @@ describe('a clutter page', () => {
 
   it('Recently trashed leaves once Google has emptied its trash of every trashing', async () => {
     const fake = new FakeCategories();
-    fake.batches.push({ decisionId: 7, place: 'parking', label: 'Parking signs', photos: 3, atMs: NOW - 31 * 86_400_000, undone: false, restoring: 0, restored: 0, cancelled: 0 });
+    fake.batches.push({ decisionId: 7, place: 'parking', label: 'Parking signs', photos: 3, atMs: NOW - 31 * 86_400_000, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 });
     const model = new CategoriesModel(fake.deps());
     model.start();
     await settle();
@@ -1027,10 +1027,10 @@ describe('Trashed from here', () => {
   it('lists the page\'s batches with until when they can be restored; Restore brings one back', async () => {
     const { model, view, fake } = await opened();
     fake.batches = [
-      { decisionId: 7, place: 'receipts', label: 'Receipts', photos: 12, atMs: NOW - 2 * DAY, undone: false, restoring: 0, restored: 0, cancelled: 0 },
-      { decisionId: 6, place: 'receipts', label: 'Receipts', photos: 3, atMs: NOW - 70 * DAY, undone: false, restoring: 0, restored: 0, cancelled: 0 },
-      { decisionId: 5, place: 'receipts', label: 'Receipts', photos: 4, atMs: NOW - 3 * DAY, undone: true, restoring: 1, restored: 3, cancelled: 0 },
-      { decisionId: 4, place: 'people', label: 'People', photos: 1, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0 },
+      { decisionId: 7, place: 'receipts', label: 'Receipts', photos: 12, atMs: NOW - 2 * DAY, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 },
+      { decisionId: 6, place: 'receipts', label: 'Receipts', photos: 3, atMs: NOW - 70 * DAY, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 },
+      { decisionId: 5, place: 'receipts', label: 'Receipts', photos: 4, atMs: NOW - 3 * DAY, undone: true, restoring: 1, restored: 3, cancelled: 0, deletedForGood: 0 },
+      { decisionId: 4, place: 'people', label: 'People', photos: 1, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 },
     ];
     model.libraryChanged();
     await settle();
@@ -1056,7 +1056,7 @@ describe('Trashed from here', () => {
 
   it('follows the trash queue without working the categories out again', async () => {
     const { model, view, fake } = await opened();
-    fake.batches = [{ decisionId: 1, place: 'receipts', label: 'Receipts', photos: 2, atMs: NOW, undone: true, restoring: 2, restored: 0, cancelled: 0 }];
+    fake.batches = [{ decisionId: 1, place: 'receipts', label: 'Receipts', photos: 2, atMs: NOW, undone: true, restoring: 2, restored: 0, cancelled: 0, deletedForGood: 0 }];
     model.openReview('receipts');
     model.toggleHistory(trashedFromHereId('receipts'));
     model.queueChanged();
@@ -1077,6 +1077,20 @@ describe('Trashed from here', () => {
     model.queueChanged();
     await settle();
     expect(view().page!.history!.batches[0]!.text).toMatch(/undone: 25 of 26 back in Google Photos$/);
+    // The user had emptied Google Photos' trash: those photos are deleted for good, never "back".
+    fake.batches[0] = { ...fake.batches[0]!, restored: 10, cancelled: 13, deletedForGood: 3 };
+    model.queueChanged();
+    await settle();
+    expect(view().page!.history!.batches[0]!.text)
+      .toMatch(/undone: 23 of 26 back in Google Photos · 3 deleted for good from Google Photos' trash, so they can't be restored$/);
+    fake.batches[0] = { ...fake.batches[0]!, restored: 12, deletedForGood: 1 };
+    model.queueChanged();
+    await settle();
+    expect(view().page!.history!.batches[0]!.text).toMatch(/· 1 deleted for good from Google Photos' trash, so it can't be restored$/);
+    fake.batches[0] = { ...fake.batches[0]!, photos: 2, restored: 0, cancelled: 0, deletedForGood: 2 };
+    model.queueChanged();
+    await settle();
+    expect(view().page!.history!.batches[0]!.text).toMatch(/^2 photos · .+ · undone, but they were deleted for good from Google Photos' trash, so can't be restored$/);
     expect(fake.sorts).toBe(1);
   });
 });

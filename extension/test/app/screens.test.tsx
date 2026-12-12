@@ -26,7 +26,7 @@ import { ALL_PROTECTED, IndexedDbPreferences } from '../../src/app/shared/prefer
 import { IndexedDbProblemLog } from '../../src/app/shared/problemLog';
 import { IndexedDbJobStore } from '../../src/app/shared/store';
 import type { PageOp } from '../../src/shared/protocol';
-import { fakeAlbum, fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, FakeWebsite, NOW, scan, mk } from './fakes';
+import { fakeAlbum, fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, FakeWebsite, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 /** Every root a page creates, so each test can take its page down again. */
 const roots = vi.hoisted(() => [] as Root[]);
@@ -1136,7 +1136,7 @@ describe('clicks and keys reach what they should', () => {
   it('says what went wrong in the trash queue above the tabs, whichever is open, in the shared words when Google answered unexpectedly', async () => {
     await scannedAndAnalysed(indexedDB);
     const reviewStore = new IndexedDbReviewStore(indexedDB);
-    const decide = (i: number) => reviewStore.recordDecision('account-a', `elsewhere-${i}`, 'APPROVED', [{ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) }], [mk(`lib-${i}`)], NOW);
+    const decide = (i: number) => reviewStore.recordDecision('account-a', `elsewhere-${i}`, 'APPROVED', [fakeDecisionItem(i)], [mk(`lib-${i}`)], NOW);
     await decide(4);
     const [failed] = await reviewStore.jobs('account-a', ['QUEUED']);
     await reviewStore.transition(failed!.id, 'QUEUED', 'SENDING', null, NOW);
@@ -1160,11 +1160,33 @@ describe('clicks and keys reach what they should', () => {
     expect(root.querySelector('.status-lines')!.textContent).not.toContain('could not be moved');
   });
 
+  it("says above the tabs, whichever is open, when photos whose trashing was undone had been deleted for good from Google Photos' trash", async () => {
+    await scannedAndAnalysed(indexedDB);
+    const reviewStore = new IndexedDbReviewStore(indexedDB);
+    await reviewStore.recordDecision('account-a', 'sweep:1', 'APPROVED', [fakeDecisionItem(4), fakeDecisionItem(5)], [mk('lib-4'), mk('lib-5')], NOW);
+    for (const job of await reviewStore.jobs('account-a', ['QUEUED'])) {
+      await reviewStore.transition(job.id, 'QUEUED', 'SENDING', null, NOW);
+      await reviewStore.transition(job.id, 'SENDING', 'COMPLETED', null, NOW);
+    }
+    await reviewStore.undoLast('account-a', NOW);
+    for (const job of await reviewStore.jobs('account-a', ['RESTORE_REQUESTED'])) {
+      await reviewStore.transition(job.id, 'RESTORE_REQUESTED', 'DELETED_FOR_GOOD', "Deleted for good: Google Photos' trash was emptied, so the photo can't be restored", NOW);
+    }
+    const root = await open('review', '?account=account-a#search');
+    const text = "2 photos whose trashing you undid were deleted for good from Google Photos' trash (it was emptied), so they can't be restored.";
+    await shows(root, text);
+    expect(root.querySelector('header .queue-problems')!.textContent).toContain(text);
+    expect(root.textContent).not.toContain('could not be restored from the trash yet');
+    // Duplicates' counts say it too, and never count them as restored.
+    await click(root, 'Duplicates');
+    await shows(root, "0 restored · 2 deleted for good, can't be restored");
+  });
+
   it("says above the tabs, whichever is open, when the developer's switch pauses trashing for everyone; not again in Duplicates", async () => {
     await scannedAndAnalysed(indexedDB);
     website.status = { pauseTrashing: true, message: 'Google changed its trash; an update is on its way.' };
     const reviewStore = new IndexedDbReviewStore(indexedDB);
-    await reviewStore.recordDecision('account-a', 'elsewhere-4', 'APPROVED', [{ mediaKey: mk('lib-4'), dedupKey: fakeDedupKey(4) }], [mk('lib-4')], NOW);
+    await reviewStore.recordDecision('account-a', 'elsewhere-4', 'APPROVED', [fakeDecisionItem(4)], [mk('lib-4')], NOW);
     const root = await open('review', '?account=account-a#categories');
     await shows(root, 'Trashing is paused for now. Google changed its trash; an update is on its way.', 'Nothing in your library was changed');
     expect(root.querySelector('header .queue-problems')!.textContent).toContain('Trashing is paused for now.');

@@ -114,7 +114,7 @@ const schema = {
   search_selected: {},
   trash_confirmation: { action: ['shown', 'cancelled'] },
   trash_approved: { source: sources },
-  trash_result: { source: sources, result: ['confirmed', 'failed', 'uncertain', 'blocked', 'cancelled', 'restored'] },
+  trash_result: { source: sources, result: ['confirmed', 'failed', 'uncertain', 'blocked', 'cancelled', 'restored', 'deleted_for_good'] },
   undo_used: { source: sources },
   /**
    * A category's or tag's review page was closed (its tab's ×; docs/categories-tab.md, "Feedback to the developer"): its size, how

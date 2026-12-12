@@ -11,7 +11,8 @@ import { FACE_MODEL } from '../../src/app/ai/faces';
 import { duplicateMoments, duplicatesStores, refreshReviewSummary, reviewDeps, trashQueueDeps, trashQueuePass, trashQueueProblems, trashQueueStatus } from '../../src/app/duplicates/session';
 import { STATUS_CACHE_MS } from '../../src/app/duplicates/trashPause';
 import { INCOMPATIBLE_TEXT } from '../../src/app/shared/googleProblems';
-import { CHECKING_FIRST_TEXT, processTrashQueue } from '../../src/app/duplicates/trash';
+import { CHECKING_FIRST_TEXT, DELETED_FOR_GOOD_TEXT, processTrashQueue } from '../../src/app/duplicates/trash';
+import { DELETED_FOR_GOOD_SHOWN_MS } from '../../src/app/duplicates/queueProblems';
 import { searchDeps, searchStores } from '../../src/app/search/session';
 import type { PlaceInfo } from '../../src/app/categories/categoriesModel';
 import { IndexedDbChoicesStore } from '../../src/app/categories/choices';
@@ -20,7 +21,7 @@ import { AXIS_LIST, STARTING_AXIS_SETTINGS } from '../../src/app/search/clutterA
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
 import { ScanStats } from '../../src/app/shared/runStats';
 import { SourceError } from '../../src/app/scan/source';
-import { fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, FakeWebsite, NOW, scan, mk } from './fakes';
+import { fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, FakeWebsite, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 /** A unit vector at [degrees]: photos 3° apart are 99.9% similar. */
 const at = (degrees: number) => Float32Array.from([Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]);
@@ -39,6 +40,7 @@ async function library() {
   const website = new FakeWebsite();
   const duplicates = duplicatesStores(factory, google.run, website.pause());
   const source = new FakePhotos(Array.from({ length: 6 }, (_, i) => fakeItem(i, { isFavourite: i === 0 })));
+  for (const item of source.library) google.library.set(item.dedupKey, item.takenAtMs);
   await scan(source, search.inventory);
   await search.analysis.saveSettings({ account: 'account-a', detail: 140, modelKey: modelKey(140), measuredPhotosPerSecond: 5, chosenAtMs: NOW });
   const degrees = [0, 2, 4, 60, 120, 180];
@@ -153,9 +155,20 @@ describe('the Categories tab trashes a batch: checked again just before anything
       { groupId: `category:receipts:${NOW}`, kind: 'APPROVED', items: [{ mediaKey: 'lib-3', dedupKey: fakeDedupKey(3) }, { mediaKey: 'lib-4', dedupKey: fakeDedupKey(4) }] },
     ]);
     expect(await categories.batches()).toEqual([
-      { decisionId: result.decisionId, place: 'receipts', label: 'Receipts and invoices', photos: 2, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0 },
+      { decisionId: result.decisionId, place: 'receipts', label: 'Receipts and invoices', photos: 2, atMs: NOW, undone: false, restoring: 0, restored: 0, cancelled: 0, deletedForGood: 0 },
     ]);
     expect((await categories.loadLibrary()).photos.get(mk('lib-3'))).toMatchObject({ approved: true });
+  });
+
+  it('a Clutter trashing undone after the trash was emptied says the photos were deleted for good', async () => {
+    const lib = await withCategories();
+    const categories = categoriesOf(lib.categoryStores, () => NOW, () => {});
+    const { decisionId } = await categories.trash(RECEIPTS, [mk('lib-3'), mk('lib-4')]);
+    await lib.queuePass();
+    lib.google.emptyTrash();
+    await categories.undoBatch(decisionId!);
+    await lib.queuePass();
+    expect(await categories.batches()).toMatchObject([{ decisionId, undone: true, restored: 0, deletedForGood: 2 }]);
   });
 
   it('each photo comes with the quality the scan measured beside its fingerprint, for the shipped sharpness check', async () => {
@@ -431,7 +444,7 @@ describe('a photo kept by you (shared/kept.ts) reaches every check', () => {
     await lib.stores.preferences.setProtection('account-a', NO_FAVOURITES);
     const group = (await lib.review.loadQueue()).pending[0]!;
     expect(group.members.map((m) => m.mediaKey)).toEqual(['lib-0', 'lib-1', 'lib-2']);
-    await lib.stores.review.recordDecision('account-a', group.id, 'APPROVED', [1, 2].map((i) => ({ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) })), [mk('lib-0'), mk('lib-1'), mk('lib-2')], NOW);
+    await lib.stores.review.recordDecision('account-a', group.id, 'APPROVED', [1, 2].map((i) => fakeDecisionItem(i)), [mk('lib-0'), mk('lib-1'), mk('lib-2')], NOW);
     expect((await lib.review.loadQueue()).kept).toEqual(new Map([['lib-0', 'leftBehind']]));
     expect((await lib.search.loadLibrary()).photos.get(mk('lib-0'))!.eligible).toBe(false);
     expect(await lib.search.sweep([mk('lib-0')])).toEqual({ queued: [], leftOut: ['lib-0'] });
@@ -603,18 +616,50 @@ describe("Google Photos' trash", () => {
     expect(await queuePass()).toMatchObject({ counts: { RESTORED: 2 } });
     expect(google.trash.size).toBe(0);
     expect(google.changes()).toEqual([`moveToTrash: ${fakeDedupKey(3)},${fakeDedupKey(4)}`, `restoreFromTrash: ${fakeDedupKey(3)},${fakeDedupKey(4)}`]);
+    // Back in the library, read where they were taken: that is what counts as restored.
+    expect([fakeDedupKey(3), fakeDedupKey(4)].every((k) => google.library.has(k))).toBe(true);
+  });
+
+  it("undone after the user emptied Google Photos' trash: deleted for good, said so, never restored nor tried again", async () => {
+    const { search, review, queuePass, google, duplicates } = await library();
+    await search.sweep([mk('lib-3'), mk('lib-4')]);
+    await queuePass();
+    google.emptyTrash();
+
+    await review.undo();
+    expect(await queuePass()).toMatchObject({ counts: { DELETED_FOR_GOOD: 2 } });
+    expect(await duplicates.review.jobs('account-a', ['DELETED_FOR_GOOD'])).toMatchObject([{ lastError: DELETED_FOR_GOOD_TEXT }, { lastError: DELETED_FOR_GOOD_TEXT }]);
+    expect(await trashQueueProblems('account-a', duplicates, () => NOW)).toMatchObject({ restoreFailing: 0, deletedForGood: 2 });
+    // Final: nothing more is sent.
+    const sent = google.changes().length;
+    await queuePass();
+    expect(google.changes()).toHaveLength(sent);
+    // The banner says it for a week, then lets it go.
+    expect(await trashQueueProblems('account-a', duplicates, () => NOW + DELETED_FOR_GOOD_SHOWN_MS)).toMatchObject({ deletedForGood: 0 });
+  });
+
+  it("a trashing left uncertain whose photo the user then deleted for good is done, not sent again", async () => {
+    const { search, queuePass, google, duplicates } = await library();
+    await search.sweep([mk('lib-3')]);
+    // The page closed while sending: the request had done its work, and the user emptied the trash before the queue
+    // checked again, so the photo is in neither the library nor the trash.
+    await duplicates.review.transition((await duplicates.review.jobs('account-a', ['QUEUED']))[0]!.id, 'QUEUED', 'UNCERTAIN', 'Interrupted while sending', NOW);
+    google.library.delete(fakeDedupKey(3));
+    expect(await queuePass()).toMatchObject({ counts: { COMPLETED: 1 } });
+    expect(google.changes()).toEqual([]);
+    expect(await trashQueueProblems('account-a', duplicates, () => NOW)).toMatchObject({ failed: 0, deletedForGood: 0 });
   });
 
   it('what went wrong, for the review tab: a photo not trashed, a restore that keeps failing, then a stop', async () => {
     const { search, review, queuePass, google, duplicates } = await library();
     const problems = () => trashQueueProblems('account-a', duplicates);
-    expect(await problems()).toEqual({ stopped: false, failed: 0, failedReason: null, restoreFailing: 0, restoreReason: null });
+    expect(await problems()).toEqual({ stopped: false, failed: 0, failedReason: null, restoreFailing: 0, restoreReason: null, deletedForGood: 0 });
 
     await search.sweep([mk('lib-3')]);
     google.fail = { error: { kind: 'PREVIEW_UNAVAILABLE', message: 'odd' }, workDone: false };
     await queuePass();
     expect(await problems()).toEqual({
-      stopped: false, failed: 1, failedReason: "odd; the photo is not in Google Photos' trash", restoreFailing: 0, restoreReason: null,
+      stopped: false, failed: 1, failedReason: "odd; the photo is not in Google Photos' trash", restoreFailing: 0, restoreReason: null, deletedForGood: 0,
     });
 
     await search.sweep([mk('lib-4')]);

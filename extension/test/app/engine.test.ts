@@ -14,7 +14,7 @@ import { IndexedDbInventoryStore } from '../../src/app/scan/inventoryStore';
 import { IndexedDbProblemLog } from '../../src/app/shared/problemLog';
 import { IndexedDbJobStore } from '../../src/app/shared/store';
 import type { OpResult, PageOp } from '../../src/shared/protocol';
-import { fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, NOW, scan, mk } from './fakes';
+import { fakeDedupKey, fakeItem, FakeGoogle, FakePhotos, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 // The AI model isn't needed to start, nor for a scan.
 vi.mock('../../src/app/ai/embedder', () => ({
@@ -111,7 +111,7 @@ describe('the background page', () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     await scan(new FakePhotos([fakeItem(0), fakeItem(1)]), new IndexedDbInventoryStore(indexedDB));
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: fakeDedupKey(1) }], [mk('lib-0'), mk('lib-1')], NOW);
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [fakeDecisionItem(1)], [mk('lib-0'), mk('lib-1')], NOW);
     const google = new FakeGoogle();
     const { chrome, sendMessage } = offscreenChrome((message) => {
       if (message.kind !== 'app-run-op') return undefined;
@@ -131,7 +131,7 @@ describe('the background page', () => {
     await scan(new FakePhotos([fakeItem(0), fakeItem(1)]), new IndexedDbInventoryStore(indexedDB));
     vi.spyOn(Date, 'now').mockReturnValue(NOW + 25 * 3_600_000); // its albums were read in full more than a day ago
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: fakeDedupKey(1) }], [mk('lib-0'), mk('lib-1')], NOW);
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [fakeDecisionItem(1)], [mk('lib-0'), mk('lib-1')], NOW);
     const { chrome, sendMessage } = offscreenChrome((message) => {
       if (message.kind !== 'app-run-op') return undefined;
       if (message.op === 'status') return { ok: true, data: { accountFingerprint: 'account-a' } };

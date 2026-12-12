@@ -2,7 +2,7 @@
 // the desktop's ReviewViewModel behaviour.
 
 import { describe, expect, it, vi } from 'vitest';
-import { checkingFirstText, NO_QUEUE_PROBLEMS, QUEUE_STOPPED_TEXT, QUEUE_UNREADABLE_TEXT, QueueProblemsModel } from '../../src/app/duplicates/queueProblems';
+import { checkingFirstText, deletedForGoodText, NO_QUEUE_PROBLEMS, QUEUE_STOPPED_TEXT, QUEUE_UNREADABLE_TEXT, QueueProblemsModel } from '../../src/app/duplicates/queueProblems';
 import { CHECKING_FIRST_TEXT } from '../../src/app/duplicates/trash';
 import { ACTION_FAILED, DuplicatesReview, KEPT_NOTE, LAST_COPY_NOTE, type LoadedQueue, type ReviewDeps } from '../../src/app/duplicates/reviewModel';
 import { INCOMPATIBLE_TEXT } from '../../src/app/shared/googleProblems';
@@ -712,12 +712,23 @@ describe('the Duplicates review', () => {
     const status = { counts, waitingReason: null, checkingFirst: false, paused: false };
     review.setQueueStatus(status);
     problems.set({
-      stopped: false, failed: 3, failedReason: 'Google Photos accepted the request, but the photo is not in its trash', restoreFailing: 1, restoreReason: 'network.',
+      stopped: false, failed: 3, failedReason: 'Google Photos accepted the request, but the photo is not in its trash', restoreFailing: 1, restoreReason: 'network.', deletedForGood: 0,
     }, status);
     expect(problems.getView().lines).toEqual([
       '3 photos could not be moved to the trash (Google Photos accepted the request, but the photo is not in its trash).',
       '1 photo could not be restored from the trash yet; trying again (network).',
     ]);
+    expect(view().queueText).not.toContain('deleted for good');
+
+    // Undone after the user emptied Google Photos' trash: deleted for good, said plainly, not "restored".
+    const emptied = { counts: { COMPLETED: 1, RESTORED: 1, DELETED_FOR_GOOD: 2 }, waitingReason: null, checkingFirst: false, paused: false };
+    review.setQueueStatus(emptied);
+    problems.set({ ...NO_QUEUE_PROBLEMS, deletedForGood: 2 }, emptied);
+    expect(problems.getView().lines).toEqual([
+      "2 photos whose trashing you undid were deleted for good from Google Photos' trash (it was emptied), so they can't be restored.",
+    ]);
+    expect(deletedForGoodText(1)).toBe("1 photo whose trashing you undid was deleted for good from Google Photos' trash (it was emptied), so it can't be restored.");
+    expect(view().queueText).toMatch(/1 restored · 2 deleted for good, can't be restored$/);
 
     // Stopped at an answer from Google it can't use: the shared words, once (not again in Duplicates as why it waits).
     review.setQueueStatus({ counts, waitingReason: INCOMPATIBLE_TEXT, checkingFirst: false, paused: false }, true);

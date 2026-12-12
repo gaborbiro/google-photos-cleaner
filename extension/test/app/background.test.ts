@@ -7,7 +7,7 @@ import type { AppRequest } from '../../src/app/shared/messages';
 import { IndexedDbProblemLog } from '../../src/app/shared/problemLog';
 import { IndexedDbJobStore } from '../../src/app/shared/store';
 import { CHANGES_CHANNEL } from '../../src/app/shared/constants';
-import { mk, dk } from './fakes';
+import { mk, dk, fakeTakenAtMs } from './fakes';
 
 function event<Args extends unknown[]>() {
   const listeners = new Set<(...args: Args) => void>();
@@ -669,7 +669,7 @@ describe('erasing the AI data, keeping the choices', () => {
 describe('background trash work', () => {
   it('keeps the engine open while the queue has work, then lets it close', async () => {
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1') }], [mk('lib-1')], Date.now());
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1'), takenAtMs: fakeTakenAtMs(1) }], [mk('lib-1')], Date.now());
 
     expect(await send({ kind: 'app-engine-idle' })).toBe(true);
     expect(offscreen.closeDocument).not.toHaveBeenCalled();
@@ -682,7 +682,7 @@ describe('background trash work', () => {
 
   it('reopens the engine after a browser restart when trash work was saved', async () => {
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1') }], [mk('lib-1')], Date.now());
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1'), takenAtMs: fakeTakenAtMs(1) }], [mk('lib-1')], Date.now());
     offscreen.open = false;
 
     startup();
@@ -693,7 +693,7 @@ describe('background trash work', () => {
 
   it('erasing the AI data keeps the trash work, and the engine carries it on afterwards', async () => {
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1') }], [mk('lib-1')], Date.now());
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1'), takenAtMs: fakeTakenAtMs(1) }], [mk('lib-1')], Date.now());
 
     expect(await send({ kind: 'app-erase-ai' })).toEqual({ ok: true });
 
@@ -705,7 +705,7 @@ describe('background trash work', () => {
 
   it('says so when the saved work cannot be started again after a browser restart', async () => {
     const review = new IndexedDbReviewStore(indexedDB);
-    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1') }], [mk('lib-1')], Date.now());
+    await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1'), takenAtMs: fakeTakenAtMs(1) }], [mk('lib-1')], Date.now());
     offscreen.open = false;
     offscreen.createDocument.mockRejectedValue(new Error('Only a single offscreen document may be created'));
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

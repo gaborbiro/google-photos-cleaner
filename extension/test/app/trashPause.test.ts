@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IndexedDbReviewStore } from '../../src/app/duplicates/reviewStore';
 import { processTrashQueue, readTrashQueueStatus, type TrashQueueDeps } from '../../src/app/duplicates/trash';
 import { compareVersions, DEFAULT_PAUSE_MESSAGE, pausedText, STATUS_CACHE_MS, STATUS_URL, TrashPause, type PauseChannel } from '../../src/app/duplicates/trashPause';
-import { classifyLatest, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, FakeWebsite, newStore, NOW, scan, mk } from './fakes';
+import { classifyLatest, fakeDedupKey, fakeItem, FakePhotos, FakeTrash, FakeWebsite, newStore, NOW, scan, mk, fakeDecisionItem } from './fakes';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const item = (i: number) => ({ mediaKey: mk(`lib-${i}`), dedupKey: fakeDedupKey(i) });
+const item = (i: number) => fakeDecisionItem(i);
 
 /** A queue with photo 1 approved, reading [website]'s switch as [version] at the test's clock. */
 async function setup(version = '0.6.16.1') {
