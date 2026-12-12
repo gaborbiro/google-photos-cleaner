@@ -14,10 +14,10 @@ describe('npm run try', () => {
   });
 
   it('copies main\'s browser by default, another when asked, or none', () => {
-    expect(parseTryArgs([])).toEqual({ from: MAIN, empty: false, forget: false });
-    expect(parseTryArgs(['--from', 'b7'])).toEqual({ from: 'b7', empty: false, forget: false });
-    expect(parseTryArgs(['--empty'])).toEqual({ from: MAIN, empty: true, forget: false });
-    expect(parseTryArgs(['--forget'])).toEqual({ from: MAIN, empty: false, forget: true });
+    expect(parseTryArgs([])).toEqual({ from: MAIN, empty: false, forget: false, daysAhead: 0 });
+    expect(parseTryArgs(['--from', 'b7'])).toEqual({ from: 'b7', empty: false, forget: false, daysAhead: 0 });
+    expect(parseTryArgs(['--empty'])).toEqual({ from: MAIN, empty: true, forget: false, daysAhead: 0 });
+    expect(parseTryArgs(['--forget'])).toEqual({ from: MAIN, empty: false, forget: true, daysAhead: 0 });
   });
 
   it('refuses what it wasn\'t made for, rather than guessing', () => {
@@ -25,6 +25,15 @@ describe('npm run try', () => {
     expect(() => parseTryArgs(['--from', '--empty'])).toThrow('--from needs the name');
     expect(() => parseTryArgs(['--restart'])).toThrow('Unknown option --restart');
     expect(() => parseTryArgs(['--empty', '--from', 'b7'])).toThrow('either --empty or --from');
+    expect(() => parseTryArgs(['--days-ahead'])).toThrow('--days-ahead needs a whole number');
+    expect(() => parseTryArgs(['--days-ahead', '0'])).toThrow('--days-ahead needs a whole number');
+    expect(() => parseTryArgs(['--days-ahead', '1.5'])).toThrow('--days-ahead needs a whole number');
+    expect(() => parseTryArgs(['--forget', '--days-ahead', '1'])).toThrow('either --forget or --days-ahead');
+  });
+
+  it('builds a pretend clock when asked how many days ahead', () => {
+    expect(parseTryArgs(['--days-ahead', '2'])).toEqual({ from: MAIN, empty: false, forget: false, daysAhead: 2 });
+    expect(parseTryArgs(['--empty', '--days-ahead', '7'])).toEqual({ from: MAIN, empty: true, forget: false, daysAhead: 7 });
   });
 
   it('copies a browser\'s data without its caches and lock files', () => {

@@ -30,6 +30,18 @@ Report the script's message to the user plainly; don't work around it.
   (or ask that session to) and sets it up there (sign in, scan, analyse), so later worktrees start as a copy.
 - **No build**: build first (step 1).
 
+## As if days had passed
+
+To see the app as users will tomorrow or next week (the scan out of date after a day, the trash queue checking
+for new photos first, notes that go away after a week), run `npm run try -- --days-ahead <n>` from a worktree.
+It builds again with a pretend clock (`extension/scripts/pretendClock.mjs`): every one of the extension's own
+pages runs `<n>` days ahead, while Google Photos' tab keeps the real time. Settings and Chrome's extensions page
+show `… <n> day(s) ahead`. It refuses the main checkout, and release builds refuse it.
+
+What the browser saves meanwhile carries the pretend times, and going back leaves them in the future, which the
+app distrusts (a scan from the future is out of date). Going back: `npm run build`, then `npm run try -- --forget`
+and `npm run try` for a fresh copy of the main browser. Tell the user this when they pretend.
+
 ## Lab experiments
 
 A worktree's build keeps a lab folder of its own (not the main checkout's `lab/`). The first time, the

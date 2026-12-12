@@ -168,7 +168,9 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
 **Side by side, from a worktree:** `cd extension && npm run try` opens this checkout's build in a Microsoft Edge
 of its own (its own data, sign-in and lab folder; the first time, a copy of the main checkout's), and reopens
 it after a rebuild. Run it yourself when the user wants to try a build; the skill `try-in-browser`
-(`.claude/skills/try-in-browser/SKILL.md`) says how.
+(`.claude/skills/try-in-browser/SKILL.md`) says how. `npm run try -- --days-ahead <n>` does the same
+with the extension's own pages pretending `<n>` days have passed (`scripts/pretendClock.mjs`), to see the app as
+users will tomorrow.
 
 ## Agent skills
 

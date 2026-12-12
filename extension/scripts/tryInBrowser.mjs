@@ -15,11 +15,16 @@
 //   npm run try -- --from <name> the first time, copy <name>'s browser instead of main's
 //   npm run try -- --empty       the first time, start with nothing (sign in, scan and analyse in it)
 //   npm run try -- --forget      close this checkout's browser and delete its data folder
+//   npm run try -- --days-ahead <n>  build again pretending <n> days have passed (scripts/pretendClock.mjs), then
+//                                open it; a worktree's browser only, as what it saves carries the pretend times
+//
+// A build pretending days have passed stays so until built again without it (npm run build); npm run try says so.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { parseDaysAhead } from './pretendClock.mjs';
 import { worktreeLabel } from './worktree.mjs';
 
 /** Where Photo Cleaner's own browser opens. */
@@ -31,20 +36,28 @@ export const MAIN = 'main';
 /** Folders of a browser's data that are only caches, and its lock files: not copied. */
 const NOT_COPIED = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GrShaderCache', 'ShaderCache', 'GraphiteDawnCache', 'Crashpad', 'SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lockfile']);
 
-/** What `npm run try` was asked: [from] the browser to copy, [empty] to start with nothing, [forget] to delete it. */
+/**
+ * What `npm run try` was asked: [from] the browser to copy, [empty] to start with nothing, [forget] to delete it,
+ * [daysAhead] days to pretend have passed (0: build nothing, open the build as it is).
+ */
 export function parseTryArgs(argv) {
-  const options = { from: MAIN, empty: false, forget: false };
+  const options = { from: MAIN, empty: false, forget: false, daysAhead: 0 };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--empty') options.empty = true;
+    else if (arg === '--days-ahead') {
+      options.daysAhead = parseDaysAhead(argv.slice(i, i + 2));
+      i++;
+    }
     else if (arg === '--forget') options.forget = true;
     else if (arg === '--from') {
       const name = argv[++i];
       if (!name || name.startsWith('--')) throw new Error('--from needs the name of a browser to copy, e.g. --from main');
       options.from = name;
-    } else throw new Error(`Unknown option ${arg}. Use --from <name>, --empty or --forget.`);
+    } else throw new Error(`Unknown option ${arg}. Use --from <name>, --empty, --forget or --days-ahead <n>.`);
   }
   if (options.empty && options.from !== MAIN) throw new Error('Use either --empty or --from, not both.');
+  if (options.forget && options.daysAhead > 0) throw new Error('Use either --forget or --days-ahead, not both.');
   return options;
 }
 
@@ -141,6 +154,13 @@ async function main() {
     return;
   }
 
+  if (options.daysAhead > 0) {
+    // The main browser is the one worktrees' are copied from: pretend times saved there would spread to them all.
+    if (name === MAIN) throw new Error("--days-ahead is for a worktree's browser: what it saves carries the pretend times, and the main one is copied to the others.");
+    const built = spawnSync(process.execPath, ['build.mjs', '--days-ahead', String(options.daysAhead)], { cwd: extensionRoot, stdio: 'inherit' });
+    if (built.status !== 0) throw new Error('The build failed; nothing was opened.');
+  }
+
   const extensionDir = join(extensionRoot, 'dist-app');
   const manifestPath = join(extensionDir, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error(`There is no build in ${extensionDir} yet: run npm run build first.`);
@@ -167,6 +187,9 @@ async function main() {
   const child = spawn(browser, browserArgs(dataDir, extensionDir), { detached: true, stdio: 'ignore' });
   child.unref();
   console.log(`Opened ${name}'s browser: Photo Cleaner ${built.version_name ?? built.version} from ${extensionDir}, data in ${dataDir}.`);
+  if (/\bdays? ahead\b/.test(built.version_name ?? '')) {
+    console.log('This build pretends days have passed. To go back: npm run build, then npm run try -- --forget and npm run try (what it saved carries the pretend times).');
+  }
 }
 
 if (import.meta.main) {

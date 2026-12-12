@@ -2,6 +2,7 @@ import { build } from 'esbuild';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { assertKotlinFresh } from './scripts/kotlinFresh.mjs';
 import { builtManifest, builtPage, LOCAL_ICONS_DIR } from './scripts/localBuild.mjs';
+import { parseDaysAhead, pretendClockBanner } from './scripts/pretendClock.mjs';
 import { installedPackages, kotlinVersion, noticesText, shippedLibraries } from './scripts/notices.mjs';
 import { usageConfig } from './scripts/usageConfig.mjs';
 import { worktreeLabel } from './scripts/worktree.mjs';
@@ -22,6 +23,14 @@ const release = process.argv.includes('--release');
 const usage = usageConfig(process.argv.includes('--usage'), 'usage.config.json', release);
 // A coding agent's worktree names its local build (scripts/worktree.mjs); the main checkout's and a release don't.
 const worktree = release ? null : worktreeLabel('.');
+// A local build may pretend days have passed (scripts/pretendClock.mjs); a release never.
+const daysAhead = parseDaysAhead(process.argv);
+if (release && daysAhead > 0) {
+  console.error('--days-ahead is for local builds only, never a release.');
+  process.exit(1);
+}
+const clock = pretendClockBanner(daysAhead);
+if (daysAhead > 0) console.log(`\n  Pretending ${daysAhead} day(s) have passed: what this build saves carries pretend times. Rebuild without --days-ahead to go back.\n`);
 const common = { bundle: true, target: 'chrome116', legalComments: 'inline', logLevel: 'info', define: { __PHOTO_CLEANER_VERSION__: JSON.stringify(version), __PHOTO_CLEANER_LOCAL_BUILD__: JSON.stringify(!release), __PHOTO_CLEANER_USAGE__: JSON.stringify(usage), __PHOTO_CLEANER_WORKTREE__: JSON.stringify(worktree) } };
 const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github.com/xob0t/Google-Photos-Toolkit), MIT License, Copyright (c) 2024 xob0t. See THIRD_PARTY_GPTK_LICENSE. */';
 
@@ -31,13 +40,15 @@ const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github
   mkdirSync(outdir);
   // Everything the bundles read, for the third-party notices.
   const inputs = new Set();
-  const bundle = async (options) => {
-    const { metafile } = await build({ ...common, ...options, metafile: true });
+  // [inGooglePhotos]: runs in Google Photos' own tab, so it keeps the real time.
+  const bundle = async (options, inGooglePhotos = false) => {
+    const banner = inGooglePhotos || clock === '' ? options.banner : { js: [options.banner?.js, clock].filter(Boolean).join('\n') };
+    const { metafile } = await build({ ...common, ...options, ...(banner ? { banner } : {}), metafile: true });
     for (const input of Object.keys(metafile.inputs)) inputs.add(input);
   };
   const react = { jsx: 'automatic', define: { ...common.define, 'process.env.NODE_ENV': '"production"' }, minify: true };
-  await bundle({ entryPoints: { page: 'src/app/page/main.ts' }, outdir, format: 'iife', banner: { js: gptkNotice } });
-  await bundle({ entryPoints: { content: 'src/app/content/main.ts' }, outdir, format: 'iife' });
+  await bundle({ entryPoints: { page: 'src/app/page/main.ts' }, outdir, format: 'iife', banner: { js: gptkNotice } }, true);
+  await bundle({ entryPoints: { content: 'src/app/content/main.ts' }, outdir, format: 'iife' }, true);
   await bundle({ entryPoints: { background: 'src/app/background/main.ts' }, outdir, format: 'esm' });
   // The background page holds the AI model; its runtime is packed in, because extensions may not
   // load code from the internet. The WebGPU backend uses the "asyncify" build of ONNX Runtime.
@@ -69,7 +80,7 @@ const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github
   for (const page of readdirSync('static-app').filter((file) => file.endsWith('.html'))) {
     writeFileSync(`${outdir}/${page}`, builtPage(readFileSync(`static-app/${page}`, 'utf8'), release));
   }
-  writeFileSync(`${outdir}/manifest.json`, JSON.stringify(builtManifest(manifest, release, worktree), null, 2) + '\n');
+  writeFileSync(`${outdir}/manifest.json`, JSON.stringify(builtManifest(manifest, release, worktree, daysAhead), null, 2) + '\n');
   cpSync('vendor/gptk/LICENSE', `${outdir}/THIRD_PARTY_GPTK_LICENSE`);
   const libraries = shippedLibraries(inputs, installedPackages('.'), kotlinVersion(readFileSync('../gradle/libs.versions.toml', 'utf8')));
   writeFileSync(`${outdir}/THIRD_PARTY_NOTICES.txt`, noticesText(libraries, (file) => readFileSync(file, 'utf8')));

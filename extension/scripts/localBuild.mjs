@@ -22,16 +22,19 @@ function localIcons(icons) {
  * The manifest as built into dist-app: [manifest] for a release, else marked local. A worktree's build
  * ([worktree], see scripts/worktree.mjs) also says which one: its toolbar button's tooltip, and the version
  * the extensions page shows (`version_name`; the version itself stays as it is). The name has no room for it.
+ * A build pretending [daysAhead] days have passed (scripts/pretendClock.mjs) says so in both places too.
  */
-export function builtManifest(manifest, release, worktree = null) {
+export function builtManifest(manifest, release, worktree = null, daysAhead = 0) {
   if (release) return manifest;
   const name = manifest.name + LOCAL_MARK;
   if (name.length > NAME_LIMIT) throw new Error(`The local build's name is longer than Chrome allows (${NAME_LIMIT}): ${name}`);
-  const title = manifest.action.default_title + (worktree === null ? LOCAL_MARK : ` (local build: ${worktree})`);
+  const ahead = daysAhead === 0 ? null : `${daysAhead} ${daysAhead === 1 ? 'day' : 'days'} ahead`;
+  const marks = [worktree, ahead].filter((m) => m !== null);
+  const title = manifest.action.default_title + (marks.length === 0 ? LOCAL_MARK : ` (local build: ${marks.join(', ')})`);
   return {
     ...manifest,
     name,
-    ...(worktree === null ? {} : { version_name: `${manifest.version} ${worktree}` }),
+    ...(marks.length === 0 ? {} : { version_name: `${manifest.version} ${marks.join(', ')}` }),
     icons: localIcons(manifest.icons),
     action: { ...manifest.action, default_title: title, default_icon: localIcons(manifest.action.default_icon) },
   };

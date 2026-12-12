@@ -66,6 +66,15 @@ describe('a local build', () => {
     expect(builtManifest(manifest, true, 'b13-code-shape')).toEqual(manifest);
   });
 
+  it('says how many days a build pretends have passed, beside the worktree or alone', () => {
+    const both = builtManifest(manifest, false, 'b13-code-shape', 2) as typeof manifest & { version_name: string };
+    expect(both.version_name).toBe(`${manifest.version} b13-code-shape, 2 days ahead`);
+    expect(both.action.default_title).toContain('(local build: b13-code-shape, 2 days ahead)');
+    const alone = builtManifest(manifest, false, null, 1) as typeof manifest & { version_name: string };
+    expect(alone.version_name).toBe(`${manifest.version} 1 day ahead`);
+    expect(builtManifest(manifest, true, null, 1)).toEqual(manifest);
+  });
+
   it('knows a worktree by its folder, and the main checkout by having none', () => {
     expect(worktreeLabelOf('C:\\Work\\PhotoCleaner\\.claude\\worktrees\\b13-code-shape-9fab94\\extension')).toBe('b13-code-shape-9fab94');
     expect(worktreeLabelOf('/home/me/PhotoCleaner/.claude/worktrees/practical-yalow')).toBe('practical-yalow');
