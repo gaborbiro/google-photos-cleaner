@@ -156,6 +156,30 @@ describe('working the categories out for a library', () => {
     expect(places.some((p) => p.category.closest === FACE_DESCRIPTION)).toBe(false);
   });
 
+  it('matches and places a chunk at a time too, with the same places as matching in one go (face vote and trips on)', async () => {
+    // 2026-12-12: the matching ran in one go after the last pause, 11–13 s on 46,500 photos, and froze the review tab.
+    const library = photos(1_100).map((p, i) => ({ ...p, faces: i % 3 === 0 ? [FACE] : [] }));
+    const vote = { ...STARTING_AXIS_SETTINGS.raw.faces, notAgainst: [] };
+    const settings = { ...SETTINGS, faces: vote, trips: { ...STARTING_AXIS_SETTINGS.raw.trips, on: true } };
+    const events: string[] = [];
+    const places = await sortLibrary(library, LIST, settings, FINGERPRINTS, () => events.push('progress'), async () => {
+      events.push('pause');
+    });
+    // After the last of the scoring: the evening out, the matching and the placing each pause at least once per 500 photos.
+    const afterScoring = events.slice(events.lastIndexOf('progress') + 1);
+    expect(afterScoring.every((e) => e === 'pause')).toBe(true);
+    expect(afterScoring.length).toBeGreaterThanOrEqual(3 * Math.ceil(library.length / 500));
+
+    const rows = new Map(library.map((p) => [p.mediaKey, descriptionScores(p.vector, SCORED)]));
+    const norms = descriptionNorms([...rows.values()]);
+    const overlap = descriptionOverlap([...rows.values()].map((r) => evenedRow(r, norms)));
+    const faces = new Map(library.map((p) => [p.mediaKey, p.faces]));
+    const voted = withFaceVote(SCORED, overlap, rows, faces, vote);
+    const { matches } = matchLibrary(voted.rows, voted.scored, voted.overlap, settings, new Map(library.map((p) => [p.mediaKey, p])), (key) => facedOf(faces.get(key), vote));
+    const categories = voted.scored.map((s) => ({ ...s.category, descriptions: s.category.descriptions.map((d) => (d === FACE_DESCRIPTION ? FACE_CLOSEST : d)) }));
+    expect(places).toEqual(matches.map((m) => placeOf(m, categories, LIST.exceptions)));
+  });
+
   it('a category that needs a face drops out of photos without one, as on the developer page', async () => {
     const needing: AxisList = { ...LIST, categories: LIST.categories.map((c) => (c.id === 'people' ? { ...c, needsFace: true } : c)) };
     const library = photos(300);

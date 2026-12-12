@@ -70,9 +70,17 @@ export function withTrips(matches: readonly AxisMatch[], categories: readonly Ax
  * With both off, the plain matches and no trips. With the sharpness check on, every photo needs its quality.
  */
 export function matchLibrary(rows: ReadonlyMap<MediaKey, Float32Array>, scored: ScoredAxis[], overlap: Overlap, settings: AxisSettings, photos: ReadonlyMap<MediaKey, Dated & Measured>, facedOf: (mediaKey: MediaKey) => boolean | null = () => null): { matches: AxisMatch[]; trips: Trips } {
-  const categories = scored.map((s) => s.category);
+  const matched = [...rows].map(([key, row]) => matchAxes(key, row, scored, overlap, settings, facedOf(key)));
+  return finishLibrary(matched, scored.map((s) => s.category), settings, photos);
+}
+
+/**
+ * The library-wide steps of [matchLibrary] on every photo's [matchAxes] ([matched], in the library's order): the
+ * sharpness check, then trips found and applied. Apart, so the Clutter tab can match photo by photo, a chunk at a time.
+ */
+export function finishLibrary(matched: readonly AxisMatch[], categories: readonly AxisCategory[], settings: AxisSettings, photos: ReadonlyMap<MediaKey, Dated & Measured>): { matches: AxisMatch[]; trips: Trips } {
   // Sharpness first: trips then hold back what it lets count, as they do any form.
-  const plain = withSharpness([...rows].map(([key, row]) => matchAxes(key, row, scored, overlap, settings, facedOf(key))), categories, settings, photos);
+  const plain = withSharpness(matched, categories, settings, photos);
   const trips = findTrips(settings.trips.on ? tripPhotosOf(plain, categories, photos) : [], settings.trips);
   return { matches: withTrips(plain, categories, settings, trips.byPhoto), trips };
 }
