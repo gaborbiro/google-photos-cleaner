@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Cleaner: clear duplicates and clutter from Google Photos</title>
-<meta name="description" content="A Chrome extension that finds near-copies and clutter in your Google Photos library and moves what you approve to the trash. The AI runs on your own computer.">
+<meta name="description" content="A Chrome extension that finds near-copies and clutter in your Google Photos library and moves what you approve to the trash. Free, with no limits. The AI runs on your own computer.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Your Google storage is full.">
-<meta property="og:description" content="Photo Cleaner finds near-copies and clutter in your Google Photos library and clears them in a few clicks. A Chrome extension; the AI runs on your own computer.">
+<meta property="og:description" content="Photo Cleaner finds near-copies and clutter in your Google Photos library and clears them in a few clicks. A free Chrome extension with no limits; the AI runs on your own computer.">
 <meta property="og:image" content="https://gaborbiro.github.io/google-photos-cleaner/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -56,6 +56,8 @@ nav .wrap{display:flex;align-items:center;gap:18px;height:100%}
 .hero h1{font-size:clamp(40px,6.4vw,84px);font-weight:800;max-width:14ch}
 .hero p{color:var(--soft);font-size:clamp(17px,1.6vw,21px);max-width:52ch;margin-top:18px}
 .hero .go{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:28px}
+.hero p.free{margin-top:16px;font-size:clamp(15.5px,1.3vw,18px);color:var(--ink)}
+.hero p.free b{color:var(--pink)}
 .down{display:inline-flex;align-items:center;gap:8px;color:var(--soft);font-size:15px}
 .down svg{width:18px;height:18px;animation:nudge 1.6s ease-in-out infinite}
 @keyframes nudge{50%{transform:translateY(5px)}}
@@ -168,7 +170,8 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <p class="lead">You know that sinking feeling when you see…</p>
     <h1>Your Google storage is full.</h1>
     <p>And most of it is photos you’d never miss: twelve takes of every sunset, receipts, screenshots, the inside of your bag. Photo Cleaner finds them for you.</p>
-    <div class="go"><a class="btn" id="herobtn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome</a><span class="down">Scroll to watch it work<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <div class="go"><a class="btn" id="herobtn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome, it’s free</a><span class="down">Scroll to watch it work<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <p class="free"><b>Free.</b> No limits, no account, no subscription.</p>
   </div>
 </header>
 
@@ -217,10 +220,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
   <div class="wrap">
     <h2>Made for Chrome on your computer.</h2>
     <div class="figs">
+      <div><b>Free</b><span>No daily limits, no cap on how many photos you trash, no subscription. If a paid tier ever comes, everything you can do today stays free.</span></div>
       <div><b>0</b><span>photos uploaded, anywhere. There is no Photo Cleaner server: the AI runs in your browser, and your photos stay on your computer.</span></div>
       <div><b>3</b><span>protections on by default: favourites, albums and archived photos stay out of the trash, unless you choose to clean them up too.</span></div>
       <div><b>30 days</b><span>to bring back anything from Google Photos’ trash. Nothing is gone for good straight away.</span></div>
-      <div><b>Free</b><span>No subscription. If a paid tier ever comes, everything you can do today stays free.</span></div>
     </div>
     <p class="need">Needs Chrome on a Windows or Mac computer, a graphics card that Chrome’s WebGPU supports, and about 450 MB free. Not for phones. <a href="privacy.html">Privacy policy</a></p>
   </div>
@@ -231,7 +234,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <img src="icon-256.png" alt="">
     <h2>Your best photos are in there somewhere.</h2>
     <p>One clean-up, and the photos you love are easy to find again.</p>
-    <a class="btn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome</a>
+    <a class="btn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome, it’s free</a>
   </div>
 </section>
 

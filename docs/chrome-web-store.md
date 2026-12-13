@@ -122,13 +122,15 @@ changes it.
 **Name** (from the manifest, max 75 characters): Photo Cleaner: Duplicates & Clutter in Google Photos
 
 **Summary** (from the manifest, max 132 characters):
-Clean up Google Photos: trash duplicates and clutter by category. Free, private on-device AI: your photos never leave your computer.
+Free, no limits: trash duplicates and clutter in Google Photos. Private on-device AI: your photos never leave your computer.
 
-**Description** (rewritten 2026-12-06 for the Clutter tab, keys updated 2026-12-07; paste it in with the next submission):
+**Description** (rewritten 2026-12-06 for the Clutter tab, keys updated 2026-12-07, "Free" moved to the top
+2026-12-13; paste it in with the next submission):
 
 > Photo Cleaner finds duplicates and clutter in large Google Photos libraries, and moves the photos you approve to Google Photos’ trash.
 >
-> Free to use
+> Free, with no limits
+> • No daily limits, no cap on how many photos you trash, no account and no subscription.
 > • Finding and trashing duplicates and searching your library will always be free.
 > • If paid extras come later, they’ll be optional additions. Nothing you can do today will be taken away.
 >
@@ -176,7 +178,7 @@ Clean up Google Photos: trash duplicates and clutter by category. Free, private 
 |---|---|---|
 | Store icon, 128×128 | `icon-128.png` | |
 | Small promo tile, 440×280 | `store-thumbnail-440x280.png` | |
-| Screenshots, 1280×800 (1 to 5) | `docs/screenshots/`: `duplicates.png`, `clutter.png`, `clutter-category.png`, `search.png` (retaken 2026-12-08; also shown in the README) | Taken in a 2000-pixel-wide window, the sides' empty margins trimmed to 16:10, then scaled. The account's email is replaced with the contact address nomadworkz@gmail.com. Duplicates: a sunset group. Clutter: the list with "Memes and forwarded images" open (a temporary local build put it first; normally the largest category is). Clutter category: the Memes page, Best order. Search: "receipts", 15 marked. Chats, a QR code, a card receipt and parcel labels are blurred. Still to take: the side panel beside Google Photos. Screenshots go public: no people, no place names, no private details |
+| Screenshots, 1280×800 (1 to 5) | `docs/screenshots/`: `duplicates.png`, `clutter.png`, `clutter-category.png`, `search.png` (retaken 2026-12-08; also shown in the README), then `free.png` (2026-12-13: "Free. No limits." beside the duplicates screenshot, made from `docs/design/free-v1/store-free.html`; `render.ps1` there renders it again) | Taken in a 2000-pixel-wide window, the sides' empty margins trimmed to 16:10, then scaled. The account's email is replaced with the contact address nomadworkz@gmail.com. Duplicates: a sunset group. Clutter: the list with "Memes and forwarded images" open (a temporary local build put it first; normally the largest category is). Clutter category: the Memes page, Best order. Search: "receipts", 15 marked. Chats, a QR code, a card receipt and parcel labels are blurred. Still to take: the side panel beside Google Photos. Screenshots go public: no people, no place names, no private details |
 | Marquee, 1400×560 | (optional) | Only used if the store features the extension |
 
 **Additional fields:** Homepage URL: https://github.com/gaborbiro/google-photos-cleaner ·

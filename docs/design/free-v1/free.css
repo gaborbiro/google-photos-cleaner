@@ -1,0 +1,20 @@
+/* "Free, no limits" images: the store's fifth screenshot (store-free.html, 1280x800) and the website's share
+   preview (og-free.html, 1200x630). Rendered to images by render.ps1. Brand colours as in branding-v1. */
+@font-face{font-family:Outfit;src:url(../../../site/fonts/outfit.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:Inter;src:url(../../../site/fonts/inter.woff2) format('woff2');font-weight:100 900}
+*{box-sizing:border-box;margin:0}
+html,body{width:var(--w);height:var(--h);overflow:hidden}
+body{background:radial-gradient(120% 90% at 0% 0%,#2a2150 0%,#16161f 55%,#121218 100%);color:#f2f0fa;font-family:Inter,sans-serif;
+  display:grid;grid-template-columns:var(--left) 1fr;align-items:center;gap:var(--gap);padding:0 0 0 var(--pad)}
+.brand{display:flex;align-items:center;gap:14px;font:700 var(--brand) Outfit,sans-serif;letter-spacing:-.01em}
+.brand img{width:calc(var(--brand) * 1.7);height:calc(var(--brand) * 1.7)}
+h1{font:800 var(--h1)/.95 Outfit,sans-serif;letter-spacing:-.035em;margin-top:var(--space)}
+h1 span{display:block;color:#b4a5ff}
+ul{list-style:none;padding:0;margin-top:var(--space);display:grid;gap:calc(var(--li) * .7)}
+li{display:flex;gap:14px;align-items:center;font-size:var(--li);font-weight:500;color:#e4e0f5}
+li::before{content:"";flex:none;width:calc(var(--li) * 1.35);height:calc(var(--li) * 1.35);border-radius:50%;
+  background:#694ef0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.5 3.5 7.5-8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/70% no-repeat}
+.pill{display:inline-block;margin-top:var(--space);padding:10px 20px;border-radius:999px;background:#2b2546;color:#d9d1ff;font-size:calc(var(--li) * .85);font-weight:600}
+.shot{height:var(--shot-h);border-radius:18px 0 0 18px;overflow:hidden;border:1px solid #3a3556;border-right:0;
+  box-shadow:0 30px 80px -20px #694ef088,0 10px 30px -10px #000;background:#141519}
+.shot img{display:block;height:100%;width:auto;max-width:none}
