@@ -115,6 +115,12 @@ button {
 button:hover:not(:disabled) { background: var(--pc-hover); border-color: var(--pc-muted); }
 button.primary { background: var(--pc-accent); border-color: var(--pc-accent); color: var(--pc-on-accent); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--pc-accent) 88%, var(--pc-text)); border-color: var(--pc-accent); }
+/* A link that opens another site, drawn as the main button (the rating card's Rate Photo Cleaner). */
+a.button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px; border-radius: var(--radius-control);
+  background: var(--pc-accent); border: 1px solid var(--pc-accent); color: var(--pc-on-accent); font-weight: 600; text-decoration: none;
+}
+a.button:hover { background: color-mix(in srgb, var(--pc-accent) 88%, var(--pc-text)); }
 /* Trashing: soft red, never purple. */
 button.danger { background: var(--pc-trash-fill); border-color: var(--pc-trash); color: var(--pc-trash); font-weight: 600; }
 button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--pc-trash-fill) 80%, var(--pc-trash)); border-color: var(--pc-trash); }

@@ -116,6 +116,8 @@ const schema = {
   trash_approved: { source: sources },
   trash_result: { source: sources, result: ['confirmed', 'failed', 'uncertain', 'blocked', 'cancelled', 'restored', 'deleted_for_good'] },
   undo_used: { source: sources },
+  /** The request to rate Photo Cleaner on the Chrome Web Store (ratingCardModel.ts): shown once per page, then answered. */
+  rating_prompt: { action: ['shown', 'rated', 'declined'] },
   /**
    * A category's or tag's review page was closed (its tab's ×; docs/categories-tab.md, "Feedback to the developer"): its size, how
    * many were kept on this visit (K; named set_aside from before Keep replaced Doesn't belong) and where they sat in the Best order (the top tenth, the least sure tenth, or

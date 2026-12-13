@@ -1182,6 +1182,61 @@ describe('clicks and keys reach what they should', () => {
     await shows(root, "0 restored · 2 deleted for good, can't be restored");
   });
 
+  it('asks for a store rating above the tabs once 100 photos are in the trash and none are on their way; Rate hides it for good', async () => {
+    const { bindUsageEmitter } = await import('../../src/app/shared/usageClient');
+    const events: import('../../src/app/shared/usage').UsageEvent[] = [];
+    bindUsageEmitter((event) => { events.push(event); });
+    await scannedAndAnalysed(indexedDB);
+    const reviewStore = new IndexedDbReviewStore(indexedDB);
+    const many = Array.from({ length: 101 }, (_, i) => i);
+    await reviewStore.recordDecision('account-a', 'sweep:1', 'APPROVED', many.map((i) => fakeDecisionItem(i)), many.map((i) => mk(`lib-${i}`)), NOW);
+    const queued = await reviewStore.jobs('account-a', ['QUEUED']);
+    for (const job of queued.slice(0, 100)) {
+      await reviewStore.transition(job.id, 'QUEUED', 'SENDING', null, NOW);
+      await reviewStore.transition(job.id, 'SENDING', 'COMPLETED', null, NOW);
+    }
+    // One photo still waits: not yet.
+    const root = await open('review', '?account=account-a#categories');
+    await shows(root, 'Clutter');
+    expect(root.querySelector('.rating-card')).toBeNull();
+    // The last one is trashed in the background; the open tab hears of it.
+    await reviewStore.transition(queued[100]!.id, 'QUEUED', 'SENDING', null, NOW);
+    await reviewStore.transition(queued[100]!.id, 'SENDING', 'COMPLETED', null, NOW);
+    await shows(root, 'Did Photo Cleaner help?', "101 photos from this library are in Google Photos' trash.");
+    expect(root.querySelector('header .rating-card')).not.toBeNull();
+    expect(events).toContainEqual({ name: 'rating_prompt', params: { action: 'shown' } });
+    const rate = root.querySelector<HTMLAnchorElement>('.rating-card a')!;
+    expect(rate.href).toBe('https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj/reviews');
+    expect(rate.target).toBe('_blank');
+    // The browser opens the store in a new tab; jsdom can't, so only the page's own handling runs.
+    root.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    rate.click();
+    await vi.waitFor(() => expect(root.querySelector('.rating-card')).toBeNull());
+    expect(events).toContainEqual({ name: 'rating_prompt', params: { action: 'rated' } });
+    // Saved for this computer, so no page asks again (ratingCard.test.ts); Settings keeps a quiet link.
+    const { IndexedDbRatingStore } = await import('../../src/app/shared/ratingStore');
+    await vi.waitFor(async () => expect(await new IndexedDbRatingStore(indexedDB).answer()).toBe('rated'));
+    await click(root, 'Settings');
+    await shows(root, 'rating it on the Chrome Web Store');
+  });
+
+  it('No thanks hides the rating request for good', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const reviewStore = new IndexedDbReviewStore(indexedDB);
+    const many = Array.from({ length: 100 }, (_, i) => i);
+    await reviewStore.recordDecision('account-a', 'sweep:1', 'APPROVED', many.map((i) => fakeDecisionItem(i)), many.map((i) => mk(`lib-${i}`)), NOW);
+    for (const job of await reviewStore.jobs('account-a', ['QUEUED'])) {
+      await reviewStore.transition(job.id, 'QUEUED', 'SENDING', null, NOW);
+      await reviewStore.transition(job.id, 'SENDING', 'COMPLETED', null, NOW);
+    }
+    const root = await open('review', '?account=account-a#search');
+    await shows(root, 'Did Photo Cleaner help?');
+    await click(root, 'No thanks');
+    await vi.waitFor(() => expect(root.querySelector('.rating-card')).toBeNull());
+    const { IndexedDbRatingStore } = await import('../../src/app/shared/ratingStore');
+    await vi.waitFor(async () => expect(await new IndexedDbRatingStore(indexedDB).answer()).toBe('declined'));
+  });
+
   it("says above the tabs, whichever is open, when the developer's switch pauses trashing for everyone; not again in Duplicates", async () => {
     await scannedAndAnalysed(indexedDB);
     website.status = { pauseTrashing: true, message: 'Google changed its trash; an update is on its way.' };

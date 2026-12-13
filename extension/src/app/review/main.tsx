@@ -30,6 +30,7 @@ import { Settings } from './Settings';
 import { ScrollFrame, useOneScroll } from '../ui/scrollFrames';
 import { usePinnedHeight } from '../ui/Workbench';
 import { UsageCard, useUsageSurface } from '../ui/UsageCard';
+import { RatingCard, useRatingCard } from '../ui/RatingCard';
 import { EmbeddingStats, embeddingStatsDeps } from './embeddingStats';
 import { EmbeddingStatsDialog } from './EmbeddingStatsDialog';
 import type { MediaKey } from '../../shared/ids';
@@ -117,7 +118,9 @@ function Review() {
   // What went wrong in the trash queue that Duplicates, Clutter and Search share: above the tabs, whichever is open.
   const queueProblems = useMemo(() => new QueueProblemsModel(), [selected]);
   const { lines: queueProblemLines } = useSyncExternalStore(queueProblems.subscribe, queueProblems.getView);
-  useTrashQueueStatus(selected, duplicates, queueProblems);
+  // Once a clean-up has gone through: a rating on the Chrome Web Store, asked once (ratingCardModel.ts).
+  const rating = useRatingCard();
+  useTrashQueueStatus(selected, duplicates, queueProblems, rating);
   useEffect(() => {
     if (refreshKey !== null) {
       search?.libraryChanged();
@@ -195,6 +198,7 @@ function Review() {
             {queueProblemLines.map((line) => <strong key={line}>{line}</strong>)}
           </section>
         )}
+        <RatingCard model={rating} />
         {ERASED && (
           <section className="card tone-good">
             <strong>{ERASED.title}</strong>

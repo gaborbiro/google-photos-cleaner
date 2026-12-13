@@ -7,6 +7,7 @@ describe('feedback', () => {
       email: 'nomadworkz@gmail.com',
       mailto: 'mailto:nomadworkz@gmail.com?subject=Photo%20Cleaner%20feedback%20(v0.4.71)',
       issuesUrl: 'https://github.com/gaborbiro/google-photos-cleaner/issues',
+      ratingUrl: 'https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj/reviews',
     });
   });
 });

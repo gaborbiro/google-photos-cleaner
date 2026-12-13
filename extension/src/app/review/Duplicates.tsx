@@ -4,6 +4,7 @@
 import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { gridKey } from '../duplicates/keys';
 import type { QueueProblemsModel } from '../duplicates/queueProblems';
+import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { onJobsChanged } from '../shared/store';
@@ -34,7 +35,7 @@ function useTopRowInView(groupId: string | null, bar: RefObject<HTMLElement | nu
  * for the Duplicates counts, and what went wrong in it, for the banner above the tabs; when it can't be read,
  * the banner says so.
  */
-export function useTrashQueueStatus(account: string | null, review: DuplicatesReview | null, problems: QueueProblemsModel): void {
+export function useTrashQueueStatus(account: string | null, review: DuplicatesReview | null, problems: QueueProblemsModel, rating: RatingCardModel): void {
   useEffect(() => {
     if (account === null || review === null) return;
     let alive = true;
@@ -44,6 +45,7 @@ export function useTrashQueueStatus(account: string | null, review: DuplicatesRe
           if (!alive) return;
           review.setQueueStatus(status, found.stopped);
           problems.set(found, status);
+          rating.queueChanged(status.counts);
         },
         (error: unknown) => {
           console.error('Photo Cleaner: could not read the trash queue', error);
@@ -57,7 +59,7 @@ export function useTrashQueueStatus(account: string | null, review: DuplicatesRe
       alive = false;
       stop();
     };
-  }, [account, review, problems]);
+  }, [account, review, problems, rating]);
 }
 
 function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse: number; review: DuplicatesReview; stats: EmbeddingStats }) {
