@@ -241,6 +241,28 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 </footer>
 
 <script>
+/* Where the visitor came from (?utm_source=hn, or Product Hunt's ?ref=producthunt) goes on to the store links, so the
+   store's dashboard counts installs by source (docs/launch-kit.md). Read from this page's own address only: nothing is
+   sent or stored. A script of its own, so the film's script can't stop it. */
+{
+  const here = new URLSearchParams(location.search);
+  const code = (value) => (value !== null && /^[\w.-]{1,40}$/.test(value) ? value : null);
+  const source = code(here.get('utm_source')) ?? code(here.get('ref'));
+  if (source !== null) {
+    for (const link of document.querySelectorAll('a[href^="https://chromewebstore.google.com/"]')) {
+      const url = new URL(link.href);
+      url.searchParams.set('utm_source', source);
+      for (const key of ['utm_medium', 'utm_campaign']) {
+        const value = code(here.get(key));
+        if (value !== null) url.searchParams.set(key, value);
+      }
+      link.href = url.href;
+    }
+  }
+}
+</script>
+
+<script>
 {
   const $ = (id) => document.getElementById(id);
   const clamp = (x) => Math.max(0, Math.min(1, x));
