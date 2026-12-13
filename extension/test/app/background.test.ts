@@ -558,6 +558,67 @@ describe('running a request in a Google Photos tab', () => {
     expect(await send(read)).toMatchObject({ ok: false, error: { kind: 'PROTOCOL' } });
     expect(sent('listLibraryPage')).toBe(0);
   });
+
+  describe('keeping the Google Photos tab awake while working (Memory Saver, 2026-12-13)', () => {
+    const keptAwake = () => tabs.update.mock.calls.filter(([, change]) => change.autoDiscardable === false).map(([tabId]) => tabId);
+    const letSleep = () => tabs.update.mock.calls.filter(([, change]) => change.autoDiscardable === true).map(([tabId]) => tabId);
+
+    it('the tab a request runs in may not be put to sleep, asked of Chrome once, before the request is sent', async () => {
+      tabs.sendMessage.mockImplementation(async (_: number, command: { op: string }) => {
+        if (command.op === 'status') return signedIn;
+        expect(keptAwake()).toEqual([42]);
+        return done;
+      });
+      expect(await send(read)).toEqual(done);
+      expect(await send(trash)).toEqual(done);
+      expect(keptAwake()).toEqual([42]);
+    });
+
+    it('once the background page has nothing left to do, every Photos tab kept awake may sleep again, and no other', async () => {
+      tabAnswers(done);
+      await send(read);
+      tabs.query.mockResolvedValue([{ ...tab, autoDiscardable: false }, { ...tab, id: 43, autoDiscardable: true }]);
+
+      expect(await send({ kind: 'app-engine-idle' })).toBe(true);
+
+      expect(offscreen.closeDocument).toHaveBeenCalledOnce();
+      expect(letSleep()).toEqual([42]);
+      // The next work keeps it awake again.
+      tabAnswers(done);
+      await send(read);
+      expect(keptAwake()).toEqual([42, 42]);
+    });
+
+    it('a tab kept awake before the service worker restarted is let go too', async () => {
+      // Nothing was asked in this service worker's life; Chrome still says the tab is kept awake.
+      tabs.query.mockResolvedValue([{ ...tab, autoDiscardable: false }]);
+      expect(await send({ kind: 'app-engine-idle' })).toBe(true);
+      expect(letSleep()).toEqual([42]);
+    });
+
+    it('stays awake while trash work is left', async () => {
+      const review = new IndexedDbReviewStore(indexedDB);
+      await review.recordDecision('account-a', 'group-a', 'APPROVED', [{ mediaKey: mk('lib-1'), dedupKey: dk('dedup-1'), takenAtMs: fakeTakenAtMs(1) }], [mk('lib-1')], Date.now());
+      tabs.query.mockResolvedValue([{ ...tab, autoDiscardable: false }]);
+      expect(await send({ kind: 'app-engine-idle' })).toBe(true);
+      expect(letSleep()).toEqual([]);
+    });
+
+    it('is let go when the AI data is erased, which stops the scan under way', async () => {
+      tabs.query.mockResolvedValue([{ ...tab, autoDiscardable: false }]);
+      expect(await send({ kind: 'app-erase-ai' })).toEqual({ ok: true });
+      expect(letSleep()).toEqual([42]);
+    });
+
+    it('if Chrome refuses, the request is still sent, and Chrome is asked again next time', async () => {
+      tabs.update.mockRejectedValueOnce(new Error('No tab with id: 42'));
+      tabAnswers(done, done);
+      expect(await send(read)).toEqual(done);
+      expect(console.warn).toHaveBeenCalledWith('Photo Cleaner: could not keep the Google Photos tab awake', expect.any(Error));
+      expect(await send(read)).toEqual(done);
+      expect(keptAwake()).toEqual([42, 42]);
+    });
+  });
 });
 
 describe('requests the service worker does not understand', () => {

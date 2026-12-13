@@ -256,6 +256,36 @@ async function askThawing(tabId: number, command: TabCommand, limitMs: number): 
   }
 }
 
+/** Photos tabs kept awake since this service worker started; after a restart each is set again, which is harmless. */
+const keptAwake = new Set<number>();
+
+/**
+ * While the background page works in [tabId], Chrome may not put the tab to sleep (Memory Saver, low memory),
+ * until [letPhotosTabsSleep]. Chrome may still freeze it ([askThawing]), and the user may still close it. If Chrome
+ * refuses, the work goes on: a tab that falls asleep is woken ([wake]).
+ */
+async function keepAwake(tabId: number): Promise<void> {
+  if (keptAwake.has(tabId)) return;
+  try {
+    await chrome.tabs.update(tabId, { autoDiscardable: false });
+    keptAwake.add(tabId);
+  } catch (error) {
+    console.warn('Photo Cleaner: could not keep the Google Photos tab awake', error);
+  }
+}
+
+/**
+ * The work is done: Photos tabs may sleep again, as Chrome and the user's Memory Saver choose. Every Photos tab
+ * kept awake is let go, also those kept before the service worker restarted, which it no longer remembers.
+ */
+async function letPhotosTabsSleep(): Promise<void> {
+  keptAwake.clear();
+  const awake = (await photosTabs()).filter((tab) => tab.id !== undefined && tab.autoDiscardable === false);
+  await Promise.all(awake.map((tab) => chrome.tabs.update(tab.id!, { autoDiscardable: true }).catch((error: unknown) => {
+    console.warn('Photo Cleaner: could not let a Google Photos tab sleep again', error);
+  })));
+}
+
 /** The account [tab] is signed in to; its failed account check; or null when the tab did not answer at all. */
 async function statusOf(tab: chrome.tabs.Tab): Promise<{ fingerprint: string } | { failure: OpError } | null> {
   if (tab.id === undefined) return null;
@@ -306,6 +336,7 @@ async function runOp(account: string, op: PageOp, params: Record<string, unknown
     const found = await tabFor(account);
     if ('failure' in found) return { ok: false, error: found.failure };
     const { tabId } = found;
+    await keepAwake(tabId);
     let result: OpResult;
     if (isReadOp(op)) {
       try {
@@ -387,7 +418,7 @@ async function engineError(started: boolean, message: string, stack: string | nu
   recordUnexpectedReport(started ? 'background page: error' : 'background page: could not start', message, stack);
   if (!started) {
     await pauseRunningJobs(store, ENGINE_FAILED_TEXT, Date.now());
-    if (await engineRunning()) await chrome.offscreen.closeDocument();
+    await closeEngine();
   }
   await problemsSaved();
 }
@@ -405,7 +436,13 @@ async function restartEngine(): Promise<void> {
 async function closeEngineIfIdle(): Promise<void> {
   const jobs = await store.all();
   const trashWork = await review.trashWorkAccounts();
-  if (!jobs.some((job) => job.status === 'running') && trashWork.length === 0 && (await engineRunning())) await chrome.offscreen.closeDocument();
+  if (!jobs.some((job) => job.status === 'running') && trashWork.length === 0) await closeEngine();
+}
+
+/** Closes the background page, if open, and lets the Photos tabs it kept awake sleep again. */
+async function closeEngine(): Promise<void> {
+  if (await engineRunning()) await chrome.offscreen.closeDocument();
+  await letPhotosTabsSleep();
 }
 
 /** A Photos tab signed in to [account] answered: jobs that paused for want of one carry on. */
@@ -440,7 +477,7 @@ async function eraseAll(): Promise<{ ok: true }> {
   usageLaunches.clear();
   usageContext = null;
   usage.stop();
-  if (await engineRunning()) await chrome.offscreen.closeDocument();
+  await closeEngine();
   tabAccounts.clear();
   await eraseAllData();
   announce('erased');
@@ -457,7 +494,7 @@ async function eraseAll(): Promise<{ ok: true }> {
 async function eraseAi(): Promise<{ ok: true }> {
   erasingAiData = true;
   try {
-    if (await engineRunning()) await chrome.offscreen.closeDocument();
+    await closeEngine();
     tabAccounts.clear();
     await eraseAiData();
   } finally {

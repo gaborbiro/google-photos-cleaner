@@ -342,8 +342,9 @@ running.
 1. Reload the extension (↻) in the middle of a scan, then reload the Photos tab: the scan can be
    resumed and carries on. It must not say "Stopped by an unexpected error…": a request cut off by
    the reload counts as a hiccup and is tried again.
-2. Leave the Photos tab in the background long enough for Chrome's Memory Saver to put it to sleep
-   during a scan: the scan wakes it (reloads it) and carries on.
+2. During a scan, `chrome://discards` shows the Photos tab's **Auto Discardable** as ✗ (Memory Saver
+   won't put it to sleep); once the scan ends or is paused, and no trashing is queued, it is ✓ again.
+   Put it to sleep by hand there (Discard) during a scan: the scan wakes it (reloads it) and carries on.
 3. A database update with an old page still open: load a build with a newer database version while
    an old review tab is open. A message says to reload Google Photos tabs and close other Photo
    Cleaner tabs; after that it carries on by itself.
