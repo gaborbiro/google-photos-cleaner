@@ -1,0 +1,57 @@
+# The test Google Photos account
+
+A Google account of made-up photos only, for checks against the real Google Photos (`docs/roadmap.md`, M7): how long
+Step 1 takes with hundreds of albums, whether a quick refresh misses an album, and, later, a daily read-only check
+and a trash-and-restore check. Its library is about the size that matters for Step 1: about 2,000 photos, 30 videos
+and 400 albums, 30 of them big enough to span several of Google's pages.
+
+`fill.mjs` fills it. Nothing here is part of the extension, which never uses Google's official API.
+
+## What's where
+
+| Where | What |
+|---|---|
+| `plan.mjs` | Every photo, video and album, from a fixed seed: the same plan on every run. Never change the seed of a filled account |
+| `media.mjs` | Draws the photos (shapes, gradients, grain; JPEG with the taken time in the EXIF) and videos (ffmpeg) |
+| `google.mjs` | Sign-in and Google's Photos Library API (upload, albums: only what this app made itself) |
+| `fill.mjs` | Draws, uploads, makes the albums; notes each step, so running it again carries on |
+| `expected.json` | The counts the filled account should show. Counts only, never IDs or titles |
+| `~/PhotoCleaner-test/` | Local only: `oauth-client.json`, `token.json`, `state-test1.json`, `media/` |
+| `~/PhotoCleaner-browsers/test1` | The test account's own Edge data folder. No other account signs in there |
+
+The cases: 1,700 distinct photos taken in bursts on days out over 2015–2026; 100 exact duplicates (saved again, so
+the bytes differ and Google keeps both); 130 near-duplicates (cropped, brighter or smaller, seconds later); 50
+similar photos taken months apart; 30 videos; 365 small albums (a run of photos from one day out), 30 big ones (300
+to 1,200 photos), 5 empty; a third of the items in no album.
+
+## Setting up (done once, 2026-12-14)
+
+1. A Google account, `test1`, signed in only in its own Edge folder (`~/PhotoCleaner-browsers/test1`).
+2. In that window, a Google Cloud project "Photo Cleaner test" (no organisation) with the Photos Library API on,
+   an External app in testing with only the test account as test user (so no other account can sign in to it), and a
+   Desktop OAuth client whose JSON is saved as `~/PhotoCleaner-test/oauth-client.json`.
+3. `npm ci` here (needs `sharp`) and ffmpeg on the PATH.
+
+## Filling
+
+```
+cd tools/test-account
+npm run fill
+```
+
+The first time it opens Google's consent page in the test account's Edge; allow access there. It keeps the access in
+`token.json` (a testing app's access lasts 7 days, then it asks again). It draws about 2,000 files (slow: the grain;
+already drawn ones are kept), uploads them 4 at a time, makes the albums and fills them: about 3,300 requests,
+under the API's daily limit. If it stops, run it again.
+
+`npm test` checks the plan and the drawing offline; `npm run expected` writes `expected.json` again.
+
+## By hand, afterwards
+
+The API can't mark favourites, archive or share. In the test account's Edge, on photos.google.com:
+
+- Favourites and archive: done 2026-12-14 on whole days of the plan whose photos are all in albums or none are, so
+  we know exactly which are protected twice. The days and counts are in `by-hand.json` (20 favourites, 23 archived,
+  8 of them both). `expected.json` is written again on every fill, so they live apart.
+- Shared: from a second test account (`test2`, its own Edge folder), share an album with `test1` and add photos to
+  it; note it in `by-hand.json`.

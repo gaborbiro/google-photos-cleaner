@@ -1,0 +1,17 @@
+{
+  "seed": 20261214,
+  "items": 2010,
+  "photos": 1980,
+  "videos": 30,
+  "distinctPhotos": 1700,
+  "exactDuplicates": 100,
+  "nearDuplicates": 130,
+  "similarFarApart": 50,
+  "albums": 400,
+  "smallAlbums": 365,
+  "bigAlbums": 30,
+  "emptyAlbums": 5,
+  "albumMemberships": 25734,
+  "itemsInAnAlbum": 1307,
+  "itemsInNoAlbum": 703
+}

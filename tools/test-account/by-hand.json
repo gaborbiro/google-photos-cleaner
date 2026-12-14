@@ -1,0 +1,18 @@
+{
+  "about": "Done by hand in test1 on 2026-12-14 (the API can't): whole days of the plan, picked so every photo of the day is in an album, or none is. Dates as the photos' EXIF time.",
+  "favourites": {
+    "inAlbums": { "days": ["2024-09-03"], "photos": 7 },
+    "inNoAlbum": { "days": ["2024-04-05", "2016-07-02"], "photos": 5 }
+  },
+  "archived": {
+    "inAlbums": { "days": ["2020-08-15"], "photos": 10 },
+    "inNoAlbum": { "days": ["2025-11-27", "2017-12-28"], "photos": 5 }
+  },
+  "favouriteAndArchived": {
+    "inAlbums": { "days": ["2025-07-06"], "photos": 5 },
+    "inNoAlbum": { "days": ["2017-07-02"], "photos": 2 },
+    "extra": "One more photo of 2025-06-24, in an album, was starred and archived with 2025-07-06's (next to them in the grid)"
+  },
+  "totals": { "favourites": 20, "archived": 23, "favouriteAndArchived": 8, "checkedByFirstScan": "2026-12-14: favourites 20, archive 23, 682 eligible photos as planned" },
+  "sharedAlbum": null
+}

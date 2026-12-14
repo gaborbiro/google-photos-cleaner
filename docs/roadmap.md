@@ -226,9 +226,12 @@ and guess (see AGENTS.md).
 A scheduled end-to-end check against a dedicated test account, so changes to Google's undocumented
 requests are found before users report them. It runs on a dedicated or self-hosted computer with a
 real graphics card and a persistent browser profile; a human signs in the first time and whenever
-Google asks for a check. The test account's credentials (an account of fake photos only) may be kept
-as a GitHub secret, for the script to sign in again when the session runs out (the user, 2026-12-14);
-never in the repository's files. No real user's credentials are ever kept.
+Google asks for a check. The checks run locally on the user's PC (Windows Task Scheduler), each test
+account in an Edge data folder of its own (`~/PhotoCleaner-browsers/test1`, `test2`), not on GitHub
+Actions: a self-hosted runner on a public repository could run a fork's code on that PC. The test
+accounts' credentials (accounts of fake photos only) may be kept on that PC (Windows Credential
+Manager), for the script to sign in again when the session runs out; never in the repository's files.
+No real user's credentials are ever kept (the user, 2026-12-14).
 
 - [ ] Seed a small, non-personal library with known cases: free-floating photos, favourites,
       album members, archived photos, combinations of those protections, duplicates and
