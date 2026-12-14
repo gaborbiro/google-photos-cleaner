@@ -14,5 +14,18 @@
     "extra": "One more photo of 2025-06-24, in an album, was starred and archived with 2025-07-06's (next to them in the grid)"
   },
   "totals": { "favourites": 20, "archived": 23, "favouriteAndArchived": 8, "checkedByFirstScan": "2026-12-14: favourites 20, archive 23, 682 eligible photos as planned" },
-  "sharedAlbum": null
+  "sharedAlbum": null,
+  "firstScan": {
+    "about": "What Photo Cleaner 0.6.19.6 found on 2026-12-14, the baseline the daily check compares against (it notices changes; it does not judge the AI)",
+    "library": 2010,
+    "albums": 400,
+    "albumPages": 462,
+    "eligiblePhotos": 682,
+    "eligibleVideos": 9,
+    "unknown": 0,
+    "googleScreenshots": 4,
+    "duplicateGroups": 141,
+    "duplicateGroupsPlanned": 122,
+    "duplicatesNote": "The plan's exact and near-duplicates give 122 groups with an eligible photo (DuplicateGrouper shows no group without one). The 19 more are different made-up pictures taken within 2 minutes that the AI rates 92-94% alike (all 'colourful abstract art with grain'); two planned groups also merged that way. Judge duplicate finding with real-looking pictures (round two), not these."
+  }
 }

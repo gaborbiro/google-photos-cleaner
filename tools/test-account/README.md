@@ -53,5 +53,9 @@ The API can't mark favourites, archive or share. In the test account's Edge, on 
 - Favourites and archive: done 2026-12-14 on whole days of the plan whose photos are all in albums or none are, so
   we know exactly which are protected twice. The days and counts are in `by-hand.json` (20 favourites, 23 archived,
   8 of them both). `expected.json` is written again on every fill, so they live apart.
+- The first scan's results (`by-hand.json`, `firstScan`) are the baseline the daily check compares against. Its
+  141 duplicate groups are 19 more than planned: the made-up pictures look alike to the AI (92–94% for different
+  pictures), so duplicate finding is judged in a second round with real-looking pictures, which the Clutter
+  categories need too.
 - Shared: from a second test account (`test2`, its own Edge folder), share an album with `test1` and add photos to
   it; note it in `by-hand.json`.
