@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { edgePath } from './browser.mjs';
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/photoslibrary.appendonly',
@@ -34,16 +35,6 @@ function openInTestEdge(url, browserDir) {
   // Edge itself, not through cmd's "start": the address's "&" would split the command there.
   const child = spawn(edgePath(), [`--user-data-dir=${browserDir}`, url], { detached: true, stdio: 'ignore' });
   child.unref();
-}
-
-/** Microsoft Edge on this computer (as extension/scripts/tryInBrowser.mjs finds it). */
-function edgePath() {
-  const found = [
-    join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-  ].find((path) => existsSync(path));
-  if (!found) throw new Error('Microsoft Edge was not found; the test account signs in with its own Edge data folder.');
-  return found;
 }
 
 const base64url = (bytes) => bytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

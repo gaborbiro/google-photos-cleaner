@@ -46,6 +46,19 @@ under the API's daily limit. If it stops, run it again.
 
 `npm test` checks the plan and the drawing offline; `npm run expected` writes `expected.json` again.
 
+## Opening the test account's Edge
+
+```
+cd tools/test-account
+npm run open          # test1; npm run open test2 for another
+```
+
+It closes that Edge if it is open, copies `extension/dist-app` to `~/PhotoCleaner-test/extension-test1` and opens
+Edge on Google Photos with that copy loaded. Edge reads an extension's files as it goes, so loading `dist-app` itself
+mixes two builds when something rebuilds the checkout during a scan (it happened on 2026-12-14); the copy stays the
+same until the next `npm run open`. The manifest's fixed key keeps the extension's ID, so its data carries over.
+Build first (`npm run build` in `extension/`) to test the latest code.
+
 ## By hand, afterwards
 
 The API can't mark favourites, archive or share. In the test account's Edge, on photos.google.com:

@@ -12,8 +12,8 @@
 // Nothing here prints IDs, tokens or titles.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { browserDir as browserDirOf, localDir as testDir } from './browser.mjs';
 import { fileURLToPath } from 'node:url';
 import { photoJpeg, writeVideo, ffmpegPath } from './media.mjs';
 import { expectedCounts, makePlan, SEED } from './plan.mjs';
@@ -21,8 +21,8 @@ import { photosApi, signIn } from './google.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ACCOUNT = 'test1';
-const localDir = process.env.PHOTO_CLEANER_TEST_DIR ?? join(homedir(), 'PhotoCleaner-test');
-const browserDir = join(process.env.PHOTO_CLEANER_BROWSERS ?? join(homedir(), 'PhotoCleaner-browsers'), ACCOUNT);
+const localDir = testDir();
+const browserDir = browserDirOf(ACCOUNT);
 const mediaDir = join(localDir, 'media');
 const statePath = join(localDir, `state-${ACCOUNT}.json`);
 

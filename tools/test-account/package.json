@@ -5,6 +5,7 @@
   "description": "Fills Photo Cleaner's test Google Photos account (README.md).",
   "scripts": {
     "fill": "node fill.mjs",
+    "open": "node open.mjs",
     "media": "node fill.mjs --media",
     "expected": "node fill.mjs --expected",
     "test": "node --test"
