@@ -129,10 +129,14 @@ async function main() {
       return;
     }
 
-    const fps = await evaluate('FPS'), duration = await evaluate('DURATION');
+    const fps = await evaluate('FPS'), duration = await evaluate('DURATION'), music = await evaluate('MUSIC');
     const total = Math.round(fps * duration);
     const file = join(outDir, 'launch-video.mp4');
-    const ffmpeg = spawn(findFfmpeg(), ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-',
+    // The music from its start, brought to YouTube's loudness (-14 LUFS) and faded out over the end card.
+    const track = join(here, music.file);
+    if (!existsSync(track)) throw new Error(`The music is missing: download "${music.file}" from YouTube's Audio Library to ${track}`);
+    const audio = ['-i', track, '-map', '0:v', '-map', '1:a', '-af', `atrim=0:${duration},loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=out:st=${duration - music.fadeOut}:d=${music.fadeOut}`, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-shortest'];
+    const ffmpeg = spawn(findFfmpeg(), ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', ...audio,
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file], { stdio: ['pipe', 'inherit', 'inherit'] });
     const finished = new Promise((ok, fail) => { ffmpeg.on('error', fail); ffmpeg.on('close', (code) => (code === 0 ? ok() : fail(new Error(`ffmpeg ended with code ${code}`)))); });
     const started = Date.now();

@@ -113,6 +113,39 @@ const CUT = { dup: 11.3, clu: 17.5, cat: 22.35, tidy: 28.25, end: 31.55 };
 /** The copies all fly to the bin together, from this second, each a little after the last. */
 const THROW = 9.8;
 
+// ---- Music ----
+// "Carefree" by Kevin MacLeod (CC BY 4.0: credit it in the video's description), from its start, faded out at the end.
+// render.mjs mixes it in. 96 beats a minute: its beats fall at BEAT.first + k * BEAT.period seconds.
+const MUSIC = { file: 'Kevin MacLeod - Carefree.mp3', fadeOut: 2.6 };
+const BEAT = { first: .3054, period: .6251 };
+/** The moments that land on the music, as [second in the story above, beat (halves allowed)]. Between them the
+ *  video runs a few per cent faster or slower, so every click and cut hits a beat; seek() takes the clock's seconds. */
+const ON_BEAT = [
+  [4.15, 6],          // the click on Photo Cleaner's button
+  [9.5, 14.5],        // the click on Trash
+  [9.8, 15],          // the copies fly
+  [11.3, 17.5],       // the blend into Duplicates
+  [13.5, 21],         // the keeper lights up
+  [15.2, 24],         // the copies fly to the trash
+  [17.5, 27.5],       // the cut to Clutter
+  [20.85, 33],        // the click on Memes
+  [22.25, 35],        // the click on Review
+  [23.75, 37.5],      // the first photo kept
+  [24.8, 39],         // the second
+  [25.85, 41],        // D: the rest go
+  [28.25, 44.5],      // the cut to the tidy library
+  [CUT.end, 50],      // the end card
+];
+const beatAt = (k) => BEAT.first + k * BEAT.period;
+const WARP = [[0, 0], ...ON_BEAT.map(([story, k]) => [beatAt(k), story]), [DURATION, DURATION]];
+/** The story's second shown at this second of the clock. */
+function storyAt(clock) {
+  const i = WARP.findIndex(([c]) => c >= clock);
+  if (i <= 0) return clock <= 0 ? 0 : DURATION;
+  const [c0, s0] = WARP[i - 1], [c1, s1] = WARP[i];
+  return s0 + (s1 - s0) * (clock - c0) / (c1 - c0);
+}
+
 // ---- Captions: [from, to, headline (*word* in lavender), line under it] ----
 const CAPTIONS = [
   [0, 4.15, 'Your Google storage is *full.*', 'Backups stop. Your phone keeps asking for space.'],
@@ -340,8 +373,8 @@ function scrollFilm(p) {
   // Whole pixels: a scroll position between two pixels makes the pinned window wobble by one from frame to frame.
   w.scrollTo({ top: Math.round(top - 64 + p * range), behavior: 'instant' });
 }
-/** The warning's flashes: two pairs of quick, hard blinks. */
-const FLASHES = [.85, 1.12, 2.05, 2.32];
+/** The warning's flashes: two pairs of quick, hard blinks, on the music's beats (the first after half a second). */
+const FLASHES = [1, 1.5, 3, 3.5].map((k) => storyAt(beatAt(k)));
 /** What the video changes in the film after it has drawn itself: the warning flashes, the panel snaps open, the scan
  *  stands out, the copies are called duplicates and fly to the bin together, and the tidy library is there at once. */
 function touchFilm(t, p) {
@@ -432,8 +465,9 @@ window.ready = (async () => {
   return true;
 })();
 
-async function seek(t) {
+async function seek(clock) {
   await window.ready;
+  const t = storyAt(clock);
 
   // Captions: the headline's words rise into place one after another, the line follows; out quickly before the next.
   for (const c of caps) {
