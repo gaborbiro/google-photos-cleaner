@@ -225,8 +225,10 @@ and guess (see AGENTS.md).
 
 A scheduled end-to-end check against a dedicated test account, so changes to Google's undocumented
 requests are found before users report them. It runs on a dedicated or self-hosted computer with a
-real graphics card and a persistent browser profile; a human signs in once, and no Google
-credentials are kept in the repository or typed by automation.
+real graphics card and a persistent browser profile; a human signs in the first time and whenever
+Google asks for a check. The test account's credentials (an account of fake photos only) may be kept
+as a GitHub secret, for the script to sign in again when the session runs out (the user, 2026-12-14);
+never in the repository's files. No real user's credentials are ever kept.
 
 - [ ] Seed a small, non-personal library with known cases: free-floating photos, favourites,
       album members, archived photos, combinations of those protections, duplicates and
