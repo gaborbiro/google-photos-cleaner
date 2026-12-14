@@ -3,7 +3,7 @@
 Drafts ready to paste, and where to post them. Written 2026-12-13, at version 0.6.19.
 
 Store link: https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj
-Website: https://gaborbiro.github.io/google-photos-cleaner/
+Website: https://photocleaner.org/
 
 Add `?utm_source=<channel>` to the store link in every post (for example `utm_source=producthunt`,
 `utm_source=hn`, `utm_source=reddit-googlephotos`). The store's developer dashboard shows installs by

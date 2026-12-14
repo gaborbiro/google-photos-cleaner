@@ -5,7 +5,7 @@ Photo Cleaner from trashing (and restoring) within minutes, before a fixed versi
 library, the analysis and reviewing carry on; approved photos wait in the queue and go once you switch it off.
 
 The switch is [`site/status.json`](../site/status.json), published with the website to
-https://gaborbiro.github.io/google-photos-cleaner/status.json.
+https://photocleaner.org/status.json.
 
 ## Flip it
 

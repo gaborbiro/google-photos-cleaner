@@ -4,13 +4,13 @@
 
 A Chrome extension for large photo libraries. Review similar shots, choose what to keep, or describe the photos you want to find. Photo Cleaner moves only the photos you approve to Google Photos' trash, and Undo restores them.
 
-[Website](https://gaborbiro.github.io/google-photos-cleaner/) · [Privacy policy](https://gaborbiro.github.io/google-photos-cleaner/privacy.html) · [Project roadmap](docs/roadmap.md) · [Report an issue](https://github.com/gaborbiro/google-photos-cleaner/issues)
+[Website](https://photocleaner.org/) · [Privacy policy](https://photocleaner.org/privacy.html) · [Project roadmap](docs/roadmap.md) · [Report an issue](https://github.com/gaborbiro/google-photos-cleaner/issues)
 
 [![Build and Package](https://github.com/gaborbiro/google-photos-cleaner/actions/workflows/build-and-package.yml/badge.svg)](https://github.com/gaborbiro/google-photos-cleaner/actions/workflows/build-and-package.yml)
 
 ## See it in action
 
-The [website](https://gaborbiro.github.io/google-photos-cleaner/) tells the story in one scroll: a full library, then duplicates and clutter cleared until there is room again. The screenshots below show the real extension.
+The [website](https://photocleaner.org/) tells the story in one scroll: a full library, then duplicates and clutter cleared until there is room again. The screenshots below show the real extension.
 
 ### Review duplicates
 
@@ -113,5 +113,5 @@ Before a release, or after changing browser integrations, go through the [manual
   Reporting can be turned off in the popup, panel or the review tab's Settings. Developer builds send nothing;
   release configuration and reporting checks are in [usage events setup](docs/usage-events-setup.md).
 
-Read the [privacy policy](https://gaborbiro.github.io/google-photos-cleaner/privacy.html) for details. Contributors and coding agents should read [AGENTS.md](AGENTS.md) before making changes.
+Read the [privacy policy](https://photocleaner.org/privacy.html) for details. Contributors and coding agents should read [AGENTS.md](AGENTS.md) before making changes.
 

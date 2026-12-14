@@ -30,7 +30,7 @@ describe('the usage statistics card', () => {
       shown: true, ask: true, busy: false, problemText: null, label: 'Optional usage statistics',
       title: 'Help improve Photo Cleaner?', allowLabel: 'Allow usage statistics', declineLabel: 'No thanks',
       statusText: 'You can change this at any time.', policyLabel: 'What is sent',
-      policyUrl: 'https://gaborbiro.github.io/google-photos-cleaner/privacy.html#usage',
+      policyUrl: 'https://photocleaner.org/privacy.html#usage',
     });
   });
 

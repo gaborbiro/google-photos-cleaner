@@ -177,7 +177,7 @@ export type UsageAnswer = 'yes' | 'no' | 'unknown';
 export interface UsageConfig { measurementId: string; apiSecret: string; debug: boolean }
 declare const __PHOTO_CLEANER_USAGE__: UsageConfig | null;
 export const USAGE_CONFIG: UsageConfig | null = typeof __PHOTO_CLEANER_USAGE__ === 'undefined' ? null : __PHOTO_CLEANER_USAGE__;
-export const USAGE_POLICY = 'https://gaborbiro.github.io/google-photos-cleaner/privacy.html#usage';
+export const USAGE_POLICY = 'https://photocleaner.org/privacy.html#usage';
 
 /** Rebuilds only exact approved fields; never spreads untrusted payloads into a request. */
 export function checkedUsage(value: unknown): UsageEvent | null {

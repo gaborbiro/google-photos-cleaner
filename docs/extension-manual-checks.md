@@ -438,7 +438,7 @@ See [pause-switch.md](pause-switch.md).
 3. DevTools → Network on the background page (`chrome://extensions` → Photo Cleaner → the offscreen page):
    the request for `status.json?minute=…` carries no cookie and no referrer, and is made only while photos
    wait for the trash.
-4. Block `gaborbiro.github.io` (for example in DevTools → Network request blocking) and approve a photo:
+4. Block `photocleaner.org` (for example in DevTools → Network request blocking) and approve a photo:
    it still goes to the trash, and the console warns that the pause switch could not be read.
 
 ## 9. Privacy

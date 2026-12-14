@@ -29,7 +29,7 @@ the two to match, replace `key` with the public key from the dashboard (Package 
   your personal one: it is shown to users as the publisher.
 - GitHub Pages for the privacy policy: repository Settings → Pages → Source: **GitHub Actions**.
   Then the `Publish website` workflow publishes `site/` on each push to master:
-  https://gaborbiro.github.io/google-photos-cleaner/privacy.html
+  https://photocleaner.org/privacy.html
 
 ## Submitting from GitHub
 
@@ -239,7 +239,7 @@ To do in the dashboard with the first submission that has the Clutter tab (writt
 description, the User activity wording above, the `contextMenus` justification if it is missing, and
 the reviewer note. The privacy policy (faces, the Clutter event) is updated on the site.
 
-**Privacy policy URL:** https://gaborbiro.github.io/google-photos-cleaner/privacy.html
+**Privacy policy URL:** https://photocleaner.org/privacy.html
 
 ## Distribution tab
 

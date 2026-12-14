@@ -8,7 +8,7 @@
 
 import { CHANGES_CHANNEL } from '../shared/constants';
 
-export const STATUS_URL = 'https://gaborbiro.github.io/google-photos-cleaner/status.json';
+export const STATUS_URL = 'https://photocleaner.org/status.json';
 /** How long one reading of the file counts, in each page that reads it. */
 export const STATUS_CACHE_MS = 3 * 60_000;
 /** A website that doesn't answer in this time counts as unreachable. */
