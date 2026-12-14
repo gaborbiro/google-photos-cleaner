@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photo Cleaner: launch video</title>
+<!--
+  The launch video (Product Hunt gallery, Chrome Web Store listing), 1920×1080, as a page that render.mjs steps through
+  frame by frame: seek(t) draws the moment t seconds in, nothing moves by itself. Served from the repository's root, so
+  it can embed the website (/site/index.html), whose scroll film tells the problem and the clean-up, and use the store
+  screenshots (/docs/screenshots/) for the real app.
+  Scenes: storage full (the warning flashes) · a click on Photo Cleaner, which looks through every photo · duplicates
+  burst out and go to the trash · Duplicates (screenshot) · Clutter: the list, then a category's page (screenshots) ·
+  space freed · end card. Silent: captions carry it; music and an optional voiceover come later.
+  One cursor, drawn here over every scene (the film's own is hidden), so it looks and moves the same throughout.
+-->
+<style>
+@font-face{font-family:Inter;src:url(/site/fonts/inter.woff2) format("woff2");font-weight:400 600}
+@font-face{font-family:Outfit;src:url(/site/fonts/outfit.woff2) format("woff2");font-weight:500 800}
+@font-face{font-family:"JetBrains Mono";src:url(/site/fonts/jetbrains-mono.woff2) format("woff2");font-weight:500}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#131419}
+body{position:relative;font:400 24px Inter,sans-serif;color:#f2f0fa}
+#bg{position:absolute;inset:0;background:radial-gradient(1100px 650px at 80% 18%,rgba(105,78,240,.30),transparent 70%),radial-gradient(900px 600px at 6% 105%,rgba(105,78,240,.16),transparent 70%),#131419}
+/* The caption above the window: a headline whose words rise into place, and one line under it. */
+#captions{position:absolute;left:312px;right:312px;top:58px;height:160px}
+.cap{position:absolute;left:0;top:0;right:0;opacity:0}
+.cap h1{margin:0;font:800 62px/1.04 Outfit,sans-serif;letter-spacing:-.025em;color:#fff}
+.cap h1 .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.14em;margin-bottom:-.14em}
+.cap h1 .w>span{display:inline-block;will-change:transform}
+.cap h1 .hl{color:#b4a5ff}
+.cap p{margin:14px 0 0;font:500 28px/1.3 Inter,sans-serif;color:#bdb6e0}
+/* The window: the website's film, or a screenshot of the real app in its place. */
+#box{position:absolute;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 50px 100px -40px rgba(90,60,230,.65),0 0 0 1px rgba(255,255,255,.10);will-change:transform}
+#film{position:absolute;inset:0;overflow:hidden}
+#film iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0}
+.shot{position:absolute;inset:0;overflow:hidden;opacity:0;background:#16171b}
+.stage{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0;will-change:transform}
+.stage>img{position:absolute;left:0;top:0;width:1280px;height:800px;display:block}
+.ov{position:absolute;left:0;top:0;pointer-events:none;opacity:0}
+.glow{border-radius:10px}
+.glow.keep{border:5px solid #5ee0a0;box-shadow:0 0 0 6px rgba(94,224,160,.25),0 0 40px 8px rgba(94,224,160,.45)}
+.glow.trash{border:5px solid #ff8a8f;box-shadow:0 0 0 6px rgba(255,138,143,.22),0 0 40px 8px rgba(255,138,143,.40)}
+.patch{background:#16171b}
+.hover{border-radius:8px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.sprite{background-repeat:no-repeat;will-change:transform,opacity}
+/* A photo on the category's page, with the words under it: marked for the trash, or protected with a padlock. */
+.tile{background-repeat:no-repeat;will-change:transform,opacity}
+.tile .mark{position:absolute;left:6px;top:6px;width:115px;height:115px;border:4px solid #ff8a8f;border-radius:5px;background:rgba(255,80,90,.10)}
+.tile .mark b{position:absolute;right:4px;top:4px;padding:2px 7px;border-radius:4px;background:#7a1f26;color:#ffd9db;font:700 12px Inter,sans-serif}
+.tile .lock{position:absolute;left:9px;top:9px;width:22px;height:22px;border-radius:6px;background:rgba(10,11,14,.82);display:grid;place-items:center;opacity:0}
+.tile .lock svg{width:14px;height:14px}
+.tile .ring{position:absolute;left:6px;top:6px;width:115px;height:115px;border-radius:6px;border:4px solid #b4a5ff;box-shadow:0 0 30px 6px rgba(180,165,255,.5);opacity:0}
+.counter{display:flex;align-items:center;gap:6px;padding:0 9px;border:1px solid #c8545c;border-radius:6px;background:#16171b;box-shadow:0 0 0 3px #16171b;color:#ff9096;font:500 12.5px Inter,sans-serif;white-space:nowrap}
+.counter i{font:600 10px "JetBrains Mono",monospace;font-style:normal;color:#ff9096}
+/* The one cursor and its click, over every scene. */
+#pointer{position:absolute;left:0;top:0;width:54px;height:54px;margin:-4px 0 0 -11px;opacity:0;z-index:20;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35));will-change:transform,opacity}
+#click{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:3px solid #b4a5ff;background:rgba(180,165,255,.22);opacity:0;z-index:19}
+/* The end card, over everything. */
+#end{position:absolute;inset:0;opacity:0;background:radial-gradient(1100px 700px at 75% 40%,rgba(105,78,240,.38),transparent 70%),#131419;display:flex;flex-direction:column;justify-content:center;padding-left:250px}
+#end .in{will-change:transform,opacity}
+#end .brand{display:flex;align-items:center;gap:22px;font:700 46px Outfit,sans-serif;color:#fff;margin-bottom:46px}
+#end .brand img{width:84px;height:84px}
+#end h2{margin:0;font:800 190px/.95 Outfit,sans-serif;letter-spacing:-.045em;color:#fff}
+#end h2 .line{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em}
+#end h2 .line>span{display:inline-block;will-change:transform}
+#end h2 .lav{color:#b4a5ff}
+#end p{margin:44px 0 0;font:500 38px/1.3 Inter,sans-serif;color:#d9d4f2}
+#end .row{display:flex;align-items:center;gap:26px;margin-top:52px}
+#end .cta{display:inline-flex;align-items:center;height:84px;padding:0 44px;border-radius:20px;background:#694ef0;color:#fff;font:600 34px Inter,sans-serif;box-shadow:0 18px 40px -16px #694ef0}
+#end .pill{display:inline-flex;align-items:center;height:62px;padding:0 28px;border-radius:999px;background:rgba(180,165,255,.14);color:#e6e0ff;font:600 26px Inter,sans-serif}
+#end .peek{position:absolute;left:1320px;top:250px;width:740px;height:580px;border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,.12);box-shadow:0 50px 100px -40px rgba(90,60,230,.8);background:#16171b}
+#end .peek img{position:absolute;left:30px;top:-232px;width:1280px;height:800px}
+#end small{display:block;margin-top:30px;font:500 24px "JetBrains Mono",monospace;color:#9d97bd}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="captions"></div>
+<div id="box">
+  <div id="film"><iframe id="site" src="/site/index.html" scrolling="no" title="The website's film"></iframe></div>
+  <div class="shot" id="dup"><div class="stage"><img src="/docs/screenshots/duplicates.png" alt=""></div></div>
+  <div class="shot" id="clu"><div class="stage"><img src="/docs/screenshots/clutter.png" alt=""></div></div>
+  <div class="shot" id="cat"><div class="stage"><img src="/docs/screenshots/clutter-category.png" alt=""></div></div>
+  <div id="click"></div>
+  <svg id="pointer" viewBox="0 0 24 24"><path d="M5.5 2.8v16.6l4.1-3.9 2.7 6.1 2.9-1.3-2.7-6h5.9z" fill="#fff" stroke="#111216" stroke-width="1.4" stroke-linejoin="round"/></svg>
+</div>
+<div id="end">
+  <div class="brand in"><img src="/site/icon-256.png" alt="">Photo Cleaner</div>
+  <h2><span class="line"><span>Free.</span></span><span class="line"><span class="lav">No limits.</span></span></h2>
+  <p class="in">Clear duplicates and clutter from Google Photos.</p>
+  <div class="row in"><span class="cta">Add to Chrome</span><span class="pill">Private: your photos never leave your computer</span></div>
+  <small class="in">For Chrome on your computer</small>
+  <div class="peek in"><img src="/docs/screenshots/duplicates.png" alt=""></div>
+</div>
+<script>
+const FPS = 30;
+const DURATION = 37.2;
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+const out = (x) => 1 - (1 - x) ** 3;
+const expo = (x) => (x >= 1 ? 1 : 1 - 2 ** (-10 * x));
+/** A hand on a mouse: a quick start, a long settle. */
+const hand = (x) => 1 - (1 - x ** 1.3) ** 3;
+const lerp = (a, b, x) => a + (b - a) * x;
+const $ = (id) => document.getElementById(id);
+const put = (el, x, y, s = 1, o = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${s})`; el.style.opacity = o; };
+
+// ---- When things happen, in seconds ----
+// The cut to Duplicates is a half-second blend; the others are hard cuts.
+const CUT = { dup: 11.3, clu: 17.5, cat: 22.35, tidy: 28.25, end: 31.55 };
+/** The copies all fly to the bin together, from this second, each a little after the last. */
+const THROW = 9.8;
+
+// ---- Captions: [from, to, headline (*word* in lavender), line under it] ----
+const CAPTIONS = [
+  [0, 4.15, 'Your Google storage is *full.*', 'Backups stop. Your phone keeps asking for space.'],
+  [4.15, 7.2, 'Photo Cleaner looks through *every photo.*', 'The AI runs on your computer. Your photos never leave it.'],
+  [7.2, CUT.dup, '*Duplicates* you’d never miss.', 'Twelve takes of every sunset. The best one stays.'],
+  [CUT.dup, CUT.clu, '*Duplicates* grouped. The best one kept.', 'One key sends the rest to Google Photos’ trash.'],
+  [CUT.clu, CUT.tidy, '*Clutter,* sorted into piles.', 'Click a photo to keep it. Favourites and albums are never touched.'],
+  [CUT.tidy, CUT.end, 'Nothing goes without your *OK.*', 'Anything trashed can come back for 30 days.'],
+];
+const caps = CAPTIONS.map(([a, b, h, p]) => {
+  const el = document.createElement('div');
+  el.className = 'cap';
+  const h1 = document.createElement('h1');
+  let lit = false;
+  const words = h.split(' ').map((word, i) => {
+    const starts = word.startsWith('*'), ends = word.endsWith('*') || word.endsWith('*.') || word.endsWith('*,');
+    if (starts) lit = true;
+    const w = document.createElement('span'); w.className = 'w';
+    const inner = document.createElement('span'); inner.textContent = word.replace(/\*/g, '');
+    if (lit) inner.className = 'hl';
+    if (ends) lit = false;
+    w.append(inner);
+    if (i > 0) h1.append(' ');
+    h1.append(w);
+    return inner;
+  });
+  const line = document.createElement('p'); line.textContent = p;
+  el.append(h1, line);
+  $('captions').append(el);
+  return { el, a, b, words, line };
+});
+
+// ---- Screenshots: a camera onto each (a rectangle of the screenshot, in its pixels) and things drawn over it ----
+const BOX = { w: 1296, h: 799 }; // replaced by the film window's real size once measured
+const FULL = () => ({ x: 0, y: 0, w: 1280, h: 1280 * BOX.h / BOX.w });
+const lerpRect = (a, b, x) => ({ x: lerp(a.x, b.x, x), y: lerp(a.y, b.y, x), w: lerp(a.w, b.w, x), h: lerp(a.h, b.h, x) });
+const rectAt = (x, y, w) => ({ x, y, w, h: w * BOX.h / BOX.w });
+/** The rectangle r, zoomed in by k about its centre: where a cut lands before it settles. */
+const tight = (r, k) => ({ x: r.x + r.w * k / 2, y: r.y + r.h * k / 2, w: r.w * (1 - k), h: r.h * (1 - k) });
+/** Points the camera at r; dx moves the picture sideways by that many of the window's pixels. */
+function camera(stage, r, dx = 0) {
+  const s = BOX.w / r.w;
+  stage.style.transform = `translate(${-r.x * s + dx}px,${-r.y * s}px) scale(${s})`;
+}
+function overlay(shot, cls, x, y, w, h, html = '') {
+  const el = document.createElement('div');
+  el.className = `ov ${cls}`;
+  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  el.innerHTML = html;
+  $(shot).querySelector('.stage').append(el);
+  return el;
+}
+function cropOf(el, src, x, y) {
+  Object.assign(el.style, { backgroundImage: `url(${src})`, backgroundPosition: `${-x}px ${-y}px`, backgroundSize: '1280px 800px' });
+}
+
+// Duplicates: the sunset group; the keeper lights up, then the two copies; D sends them to the trash.
+const DUP = {
+  focus: rectAt(0, 196, 980),
+  keep: [6, 348, 314, 312],
+  trash: [[330, 348, 312, 312], [653, 348, 312, 312]],
+  away: [[328, 344, 318, 436], [651, 344, 318, 436]], // each copy's card with its words under it
+  button: { x: 282, y: 278 },
+};
+const dupCam = (t) => {
+  const u = t - CUT.dup;
+  if (u < .8) return lerpRect(tight(FULL(), .05), FULL(), expo(seg(u, 0, .7)));
+  return lerpRect(FULL(), DUP.focus, ease(seg(u, .8, 1.7)));
+};
+const dupKeep = overlay('dup', 'glow keep', ...DUP.keep);
+const dupTrash = DUP.trash.map((r) => overlay('dup', 'glow trash', ...r));
+const dupGone = DUP.away.map(([x, y, w, h]) => {
+  const patch = overlay('dup', 'patch', x, y, w, h);
+  const sprite = overlay('dup', 'sprite', x, y, w, h);
+  cropOf(sprite, '/docs/screenshots/duplicates.png', x, y);
+  return { patch, sprite };
+});
+
+// Clutter: the list with every category closed. The cursor hovers over a few, opens Memes, then clicks its Review.
+// The screenshot has Memes open, so its closed state is built from it: the page's background over the open fold, the
+// rows below moved up under it, and a closed row for Memes (Products' row with Memes' words on it).
+const CLU = {
+  end: rectAt(14, 10, 1240),
+  shift: 267, // how far the rows below Memes sit higher while it is closed
+  rows: { memes: [10, 256, 1248, 38], products: [10, 300, 1248, 38], stuff: [10, 344, 1248, 38], rooms: [10, 388, 1248, 38] },
+  memes: { x: 330, y: 275 }, openAt: 3.35, review: { x: 74, y: 534 }, reviewAt: 4.75,
+};
+const cluCam = (t) => {
+  const v = t - CUT.clu;
+  if (v < .7) return lerpRect(tight(FULL(), .05), FULL(), expo(seg(v, 0, .7)));
+  return lerpRect(FULL(), CLU.end, ease(seg(v, .7, CUT.cat - CUT.clu)));
+};
+const CLU_SRC = '/docs/screenshots/clutter.png';
+const cluCover = overlay('clu', 'patch', 0, 252, 1280, 548);
+const cluRows = overlay('clu', 'sprite', 0, 563 - CLU.shift, 1280, 222);
+cropOf(cluRows, CLU_SRC, 0, 563);
+const cluMemes = overlay('clu', 'sprite', 0, 252, 1280, 44);
+cropOf(cluMemes, CLU_SRC, 0, 563);
+const memesWords = [[36, 700], [1040, 212]].map(([x, w]) => {
+  const el = document.createElement('div');
+  Object.assign(el.style, { position: 'absolute', left: `${x}px`, top: '11px', width: `${w}px`, height: '24px' });
+  cropOf(el, CLU_SRC, x, 262);
+  cluMemes.append(el);
+  return el;
+});
+const cluHover = Object.fromEntries(Object.entries(CLU.rows).map(([k, r]) => [k, overlay('clu', 'hover', ...r)]));
+const cluReviewHover = overlay('clu', 'hover', 43, 518, 62, 32);
+
+// The category's page (Review opens it as a tab of its own): every photo but the protected ones marked for the trash;
+// two clicks protect two more; D trashes the rest, and the protected ones close up.
+const CAT = {
+  focus: rectAt(0, 122, 1100),
+  cols: [11, 147, 283, 418, 551, 686, 820, 954, 1088], rows: [294, 450, 606, 762], size: 115,
+  locked: ['0,0', '2,7'], // protected in the screenshot already, with their padlocks
+  keep: [['0,5', 1.4], ['1,7', 2.45]], // clicked to keep, at these seconds after the page opens
+  button: { x: 226, y: 246 }, trashAt: 3.5,
+};
+const catCam = (t) => lerpRect(CLU.end, CAT.focus, ease(seg(t - CUT.cat, .25, 1.15)));
+const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="#fff"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="#fff" stroke-width="2.4"/></svg>';
+const catTiles = [];
+CAT.rows.forEach((y, r) => CAT.cols.forEach((x, c) => {
+  const id = `${r},${c}`, locked = CAT.locked.includes(id), kept = CAT.keep.find(([k]) => k === id);
+  const patch = overlay('cat', 'patch', x - 6, y - 6, 127, 150);
+  const el = overlay('cat', 'tile', x - 6, y - 6, 127, 150, locked ? '' : `<div class="mark"><b>Trash</b></div><div class="ring"></div><div class="lock">${LOCK}</div>`);
+  cropOf(el, '/docs/screenshots/clutter-category.png', x - 6, y - 6);
+  catTiles.push({ r, c, x, y, el, patch, locked, keptAt: kept ? kept[1] : null, stays: locked || !!kept });
+}));
+// Where each photo that stays moves once the others are gone: the first places of the first row, in order.
+catTiles.filter((tile) => tile.stays).forEach((tile, n) => { tile.to = { x: CAT.cols[n], y: CAT.rows[0] }; });
+const counter = overlay('cat', 'counter', 162, 230, 146, 33);
+// Opening the page, as the app plays it (review/Categories.tsx): the page slides in from the right (0.28 s), and the new
+// tab drops into the tab row and glows in the accent colour for a moment (1.6 s) while Search makes room for it.
+const CAT_SRC = '/docs/screenshots/clutter-category.png';
+const catCover = overlay('cat', 'patch', 0, 122, 1280, 678);
+const catHead = overlay('cat', 'sprite', 0, 0, 1280, 122);
+cropOf(catHead, CAT_SRC, 0, 0);
+const catRowPatch = overlay('cat', 'patch', 252, 84, 300, 34);
+const catTab = overlay('cat', 'sprite', 252, 84, 192, 34);
+cropOf(catTab, CAT_SRC, 252, 84);
+const catGlow = overlay('cat', '', 264, 88, 179, 27);
+Object.assign(catGlow.style, { borderRadius: '999px', background: 'rgba(140,120,247,.34)', mixBlendMode: 'screen' });
+const catSearch = overlay('cat', 'sprite', 452, 86, 62, 30);
+cropOf(catSearch, CAT_SRC, 452, 86);
+
+// ---- The cursor: where it is (in the window's pixels), when it shows and when it clicks ----
+// The film's window is 1200 × 740 inside, scaled to the box; a screenshot's point depends on its camera at that moment.
+const film = (x, y) => () => ({ x: x * BOX.w / 1200, y: y * BOX.h / 740 });
+const onShot = (cam) => (x, y) => (t) => { const r = cam(t), s = BOX.w / r.w; return { x: (x - r.x) * s, y: (y - r.y) * s }; };
+const dup = onShot(dupCam), clu = onShot(cluCam), cat = onShot(catCam);
+const ICON = film(1141, 60), BTN = film(1030, 326);
+/** [shown from, shown to, moves: [from, to, from point, to point], clicks at] */
+const W = (n) => CUT.clu + n, Y = (n) => CUT.cat + n, U = (n) => CUT.dup + n;
+const POINTER = [
+  [3.0, 4.95, [[3.15, 4.05, film(640, 560), ICON], [4.4, 5.0, ICON, film(990, 230)]], [4.15]],
+  [7.9, 10.4, [[8.45, 9.35, film(700, 640), BTN], [9.8, 10.5, BTN, film(820, 470)]], [9.5]],
+  [U(2.7), U(4.9), [[U(2.8), U(3.6), dup(760, 740), dup(DUP.button.x, DUP.button.y)], [U(4.0), U(5.0), dup(DUP.button.x, DUP.button.y), dup(520, 560)]], [U(3.75)]],
+  [W(.3), Y(4.6), [
+    [W(.35), W(1.0), clu(1000, 700), clu(300, 319)],
+    [W(1.35), W(1.65), clu(300, 319), clu(260, 363)],
+    [W(1.95), W(2.25), clu(260, 363), clu(290, 407)],
+    [W(2.6), W(3.2), clu(290, 407), clu(CLU.memes.x, CLU.memes.y)],
+    [W(3.95), W(4.6), clu(CLU.memes.x, CLU.memes.y), clu(CLU.review.x, CLU.review.y)],
+    // The page opens under the cursor: the same point, now on the category's page, until it moves.
+    [Y(0), Y(.5), cat(CLU.review.x, CLU.review.y), cat(CLU.review.x, CLU.review.y)],
+    [Y(.5), Y(1.3), cat(CLU.review.x, CLU.review.y), cat(742, 351)],
+    [Y(1.6), Y(2.3), cat(742, 351), cat(1010, 507)],
+    [Y(2.6), Y(3.35), cat(1010, 507), cat(CAT.button.x, CAT.button.y)],
+    [Y(3.8), Y(4.7), cat(CAT.button.x, CAT.button.y), cat(640, 560)],
+  ], [W(CLU.openAt), W(CLU.reviewAt), Y(1.4), Y(2.45), Y(CAT.trashAt)]],
+];
+function pointerAt(t) {
+  for (const [a, b, moves, clicks] of POINTER) {
+    if (t < a - .25 || t > b + .05) continue;
+    let at = moves[0][2](t);
+    for (const [ma, mb, p0, p1] of moves) {
+      if (t < ma) break;
+      const q = hand(seg(t, ma, mb)), from = p0(t), to = p1(t);
+      // A slight arc, as a wrist draws it.
+      const dx = to.x - from.x, dy = to.y - from.y, bow = .1 * Math.sin(Math.PI * q);
+      at = { x: lerp(from.x, to.x, q) + dy * bow, y: lerp(from.y, to.y, q) - dx * bow };
+    }
+    const o = seg(t, a - .2, a) * (1 - seg(t, b - .25, b));
+    const press = clicks.some((c) => t >= c && t < c + .12);
+    const click = clicks.find((c) => t >= c && t < c + .4);
+    return { ...at, o, press, click: click === undefined ? null : seg(t, click, click + .4) };
+  }
+  return null;
+}
+
+// ---- The website's film, embedded: its progress follows the scroll position ----
+let site, story, fdoc;
+/** The film's progress at t: [t, p] pairs, straight between them. */
+const FILM = [
+  [0, .05], [3.1, .09], [4.15, .12], [4.5, .17], [7.0, .215], [7.2, .23], [8.3, .30], [9.5, .336], [9.75, .36], [10.9, .488], [11.2, .498],
+  // Hidden behind the screenshots, it waits at the tidy library, so it comes back with the photos already there.
+  [CUT.dup + .55, .498], [CUT.dup + .6, .845], [CUT.tidy + .3, .845], [CUT.tidy + 2.1, .93], [CUT.end, 1],
+];
+// The copies the film throws at the bin, worked out as the website does (same seeded numbers, same order), so the video
+// can throw them all at once instead of one after another.
+const CLONES = (() => {
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const list = [];
+  for (const i of [9, 21, 27]) {
+    const c = { x: 16 + (i % 8) * 108, y: 168 + (i / 8 | 0) * 104 };
+    for (let j = 0; j < 12; j++) {
+      const a = (j / 12) * Math.PI * 2 + rnd() * .4, rad = 110 + rnd() * 80;
+      list.push({ x: clamp((c.x + Math.cos(a) * rad * 1.3) / 770) * 770, y: Math.max(165, Math.min(650, c.y + Math.sin(a) * rad)), r: (rnd() - .5) * 34 });
+    }
+  }
+  return list;
+})();
+const bez = (a, m, b, q) => (1 - q) ** 2 * a + 2 * (1 - q) * q * m + q * q * b;
+function filmProgress(t) {
+  if (t <= FILM[0][0]) return FILM[0][1];
+  for (let i = 1; i < FILM.length; i++) {
+    const [ta, pa] = FILM[i - 1], [tb, pb] = FILM[i];
+    if (t <= tb) return lerp(pa, pb, seg(t, ta, tb));
+  }
+  return 1;
+}
+function scrollFilm(p) {
+  const w = site.contentWindow, range = story.offsetHeight - w.innerHeight + 64;
+  const top = story.getBoundingClientRect().top + w.scrollY;
+  // Whole pixels: a scroll position between two pixels makes the pinned window wobble by one from frame to frame.
+  w.scrollTo({ top: Math.round(top - 64 + p * range), behavior: 'instant' });
+}
+/** The warning's flashes: two pairs of quick, hard blinks. */
+const FLASHES = [.85, 1.12, 2.05, 2.32];
+/** What the video changes in the film after it has drawn itself: the warning flashes, the panel snaps open, the scan
+ *  stands out, the copies are called duplicates and fly to the bin together, and the tidy library is there at once. */
+function touchFilm(t, p) {
+  const banner = fdoc.getElementById('banner');
+  if (t < 3.6) {
+    // Each blink: a snap to bright in 50 ms, a fall over 250 ms, and a ring thrown out from the banner.
+    const flash = Math.max(0, ...FLASHES.map((at) => (t < at ? 0 : t < at + .05 ? seg(t, at, at + .05) : 1 - out(seg(t, at + .05, at + .3)))));
+    const ring = Math.max(0, ...FLASHES.map((at) => seg(t, at, at + .45)).filter((x) => x > 0 && x < 1));
+    banner.style.background = `rgb(${lerp(229, 255, flash)},${lerp(72, 150, flash)},${lerp(77, 150, flash)})`;
+    banner.style.boxShadow = ring > 0 ? `0 0 0 ${34 * out(ring)}px rgba(255,90,96,${.6 * (1 - ring)}),0 0 ${40 * flash}px ${10 * flash}px rgba(255,80,86,${.55 * flash})` : 'none';
+    banner.style.transform = `scale(${1 + .03 * flash})`;
+  } else {
+    banner.style.boxShadow = 'none'; banner.style.transform = 'none';
+  }
+  fdoc.getElementById('panel').style.transform = `translateX(${(1 - expo(seg(t, 4.15, 4.5))) * 330}px)`;
+  // The scan: a bright beam with a wash behind it, and the photos it passes light up.
+  const scan = seg(p, .165, .215), scanY = 168 + scan * 520;
+  if (scan > 0 && scan < 1) {
+    [...fdoc.querySelectorAll('#layer > .t')].slice(0, 40).forEach((el, i) => {
+      const y = 168 + (i / 8 | 0) * 104 + 37, lit = clamp(1 - Math.abs(y - scanY) / 80), seen = y < scanY - 40;
+      el.style.boxShadow = lit > 0 ? `0 0 0 ${4 * lit}px #8b74ff,0 0 ${34 * lit}px ${6 * lit}px rgba(105,78,240,${.65 * lit})` : seen ? '0 0 0 2px rgba(139,116,255,.55)' : 'none';
+    });
+  }
+  if (p >= .22 && p < .5) {
+    fdoc.getElementById('pstatus').textContent = 'Duplicates, grouped by moment';
+    fdoc.getElementById('psub').textContent = 'duplicates · the best shot of each kept';
+    fdoc.getElementById('pbtn').textContent = 'Trash 12,904 duplicates';
+  }
+  // All three bursts go to the bin at once (BIN as on the website).
+  if (p >= .355 && p < .5) {
+    const els = [...fdoc.querySelectorAll('#layer > .t')].slice(40, 40 + CLONES.length);
+    let thrown = 0;
+    CLONES.forEach((c, g) => {
+      const at = THROW + ((g * 7) % CLONES.length) / CLONES.length * .3, tt = seg(t, at, at + .6);
+      if (tt >= 1) { els[g].style.opacity = 0; thrown++; return; }
+      let x = c.x, y = c.y, s = .9, r = c.r;
+      if (tt > 0) {
+        const q = tt * tt;
+        x = bez(c.x, (c.x + 988) / 2, 988, q); y = bez(c.y, Math.min(c.y, 566) - 230, 566, q);
+        s *= lerp(1, .3, q); r += 420 * q;
+      }
+      els[g].style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
+      els[g].style.opacity = tt > .85 ? 1 - (tt - .85) / .15 : 1;
+      els[g].style.zIndex = tt > 0 ? 25 : 4;
+    });
+    fdoc.getElementById('binl').textContent = `In the trash: ${Math.round(12904 * thrown / CLONES.length).toLocaleString('en-GB')}`;
+  }
+  // The bin's lid shuts once the last copy is in (the film would shut it only as the clutter starts).
+  if (p >= .488 && p < .5) fdoc.getElementById('lid').style.transform = `rotate(${-38 * (1 - ease(seg(t, 10.95, 11.25)))}deg)`;
+  // The tidy library: all eight photos in place from the first frame.
+  if (p >= .8) {
+    [...fdoc.querySelectorAll('#layer > .t.big')].forEach((el, i) => {
+      el.style.transform = `translate(${36 + (i % 4) * 212}px,${248 + (i / 4 | 0) * 170}px) rotate(0deg) scale(1)`;
+      el.style.opacity = 1;
+    });
+    fdoc.getElementById('tidyhead').style.opacity = 1;
+  }
+}
+const frames = (w, n) => new Promise((done) => { const step = (k) => (k === 0 ? done() : w.requestAnimationFrame(() => step(k - 1))); step(n); });
+
+window.ready = (async () => {
+  site = $('site');
+  // Until the website has loaded, the frame holds an empty page that already says it is complete.
+  const loaded = () => site.contentDocument?.querySelector('.story') && site.contentDocument.readyState === 'complete';
+  while (!loaded()) await new Promise((r) => setTimeout(r, 50));
+  fdoc = site.contentDocument;
+  // Only the film's browser window: no captions, header or other sections, nothing moving by itself, and not its own
+  // cursor (the video draws one over every scene).
+  const style = fdoc.createElement('style');
+  style.textContent = 'nav,.hero,.cap,.dots,.story~*{display:none!important}*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}'
+    + '#cur,#rip{display:none!important}'
+    + '.scanline{height:5px!important;background:linear-gradient(90deg,transparent,#8b74ff 12%,#fff 50%,#8b74ff 88%,transparent)!important;box-shadow:0 0 26px 9px rgba(105,78,240,.6)!important;z-index:20}'
+    + '.scanline::before{content:"";position:absolute;left:0;right:0;bottom:4px;height:170px;background:linear-gradient(to top,rgba(105,78,240,.30),rgba(105,78,240,0))}';
+  fdoc.head.append(style);
+  story = fdoc.querySelector('.story');
+  site.contentWindow.dispatchEvent(new Event('resize'));
+  await Promise.all([document.fonts.ready, fdoc.fonts.ready]);
+  const images = [...document.images, ...fdoc.images];
+  await Promise.all(images.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; }))));
+  await Promise.all(images.map((im) => im.decode().catch(() => {})));
+  site.contentWindow.dispatchEvent(new Event('resize'));
+  scrollFilm(.5);
+  await frames(site.contentWindow, 3);
+  const win = fdoc.getElementById('win').getBoundingClientRect();
+  BOX.w = Math.round(win.width); BOX.h = Math.round(win.height);
+  Object.assign($('box').style, { width: `${BOX.w}px`, height: `${BOX.h}px`, left: `${(1920 - BOX.w) / 2}px`, top: `${1080 - BOX.h - 44}px`, borderRadius: `${14 * BOX.w / 1200}px` });
+  Object.assign(site.style, { left: `${-win.left}px`, top: `${-win.top}px` });
+  return true;
+})();
+
+async function seek(t) {
+  await window.ready;
+
+  // Captions: the headline's words rise into place one after another, the line follows; out quickly before the next.
+  for (const c of caps) {
+    const at = c.a === 0 ? .2 : c.a + .08;
+    c.el.style.opacity = t < c.a || t > c.b ? 0 : 1 - seg(t, c.b - .18, c.b);
+    c.el.style.transform = `translateY(${-10 * seg(t, c.b - .18, c.b)}px)`;
+    c.words.forEach((w, i) => { w.style.transform = `translateY(${(1 - expo(seg(t, at + i * .045, at + i * .045 + .55))) * 105}%)`; });
+    const l = expo(seg(t, at + .25, at + .85));
+    c.line.style.opacity = l; c.line.style.transform = `translateY(${(1 - l) * 12}px)`;
+  }
+
+  // Which picture shows: a half-second blend into Duplicates, hard cuts after it. (The window itself stays still: any
+  // scaling of the embedded film makes it shimmer.)
+  const showing = t < CUT.dup ? 'film' : t < CUT.clu ? 'dup' : t < CUT.cat ? 'clu' : t < CUT.tidy ? 'cat' : 'film';
+  $('film').style.opacity = showing === 'film' || (showing === 'dup' && t < CUT.dup + .5) ? 1 : 0;
+  for (const id of ['clu', 'cat']) $(id).style.opacity = showing === id ? 1 : 0;
+  $('dup').style.opacity = showing === 'dup' ? ease(seg(t, CUT.dup, CUT.dup + .5)) : 0;
+
+  // Duplicates.
+  const u = t - CUT.dup;
+  camera($('dup').querySelector('.stage'), dupCam(t));
+  dupKeep.style.opacity = seg(u, 2.2, 2.45);
+  dupTrash.forEach((el, i) => { el.style.opacity = seg(u, 2.55 + i * .1, 2.8 + i * .1) * (1 - seg(u, 3.9, 4.0)); });
+  dupGone.forEach(({ patch, sprite }, i) => {
+    const g = seg(u, 3.9 + i * .08, 4.45 + i * .08);
+    patch.style.opacity = g > 0 ? 1 : 0;
+    sprite.style.opacity = g > 0 ? 1 - g ** 3 : 0;
+    sprite.style.transform = `translate(${30 * g}px,${190 * g * g}px) scale(${lerp(1, .6, g)}) rotate(${10 * g}deg)`;
+  });
+
+  // Clutter: the list, hovering.
+  const v = t - CUT.clu;
+  camera($('clu').querySelector('.stage'), cluCam(t));
+  cluHover.products.style.opacity = seg(v, .85, .95) * (1 - seg(v, 1.4, 1.5));
+  cluHover.stuff.style.opacity = seg(v, 1.55, 1.65) * (1 - seg(v, 2.0, 2.1));
+  cluHover.rooms.style.opacity = seg(v, 2.15, 2.25) * (1 - seg(v, 2.65, 2.75));
+  cluHover.memes.style.opacity = seg(v, 3.0, 3.1) * (1 - seg(v, CLU.openAt + .05, CLU.openAt + .2));
+  // Memes opens: the rows below slide down to where they are in the screenshot, uncovering its photos.
+  const open = expo(seg(v, CLU.openAt + .05, CLU.openAt + .5));
+  cluCover.style.opacity = 1; cluCover.style.transform = `translateY(${311 * open}px)`;
+  cluRows.style.opacity = 1; cluRows.style.transform = `translateY(${CLU.shift * open}px)`;
+  cluMemes.style.opacity = 1 - seg(v, CLU.openAt + .05, CLU.openAt + .2);
+  cluReviewHover.style.opacity = seg(v, 4.5, 4.6);
+
+  // Clutter: the category's page, arriving as the app plays it.
+  const w = t - CUT.cat, catR = catCam(t), catS = BOX.w / catR.w;
+  const slide = expo(seg(w, 0, .28)), dx = 32 * catS * (1 - slide);
+  camera($('cat').querySelector('.stage'), catR, dx);
+  catCover.style.opacity = 1 - slide;
+  for (const el of [catHead, catRowPatch]) { el.style.opacity = 1; el.style.transform = `translateX(${-dx / catS}px)`; }
+  const drop = expo(seg(w, 0, .32));
+  put(catTab, -dx / catS, -12 * (1 - drop), lerp(.8, 1, drop), drop);
+  put(catGlow, -dx / catS, -12 * (1 - drop), lerp(.8, 1, drop), drop * (1 - seg(w, .88, 1.6)));
+  put(catSearch, -dx / catS - 189 * (1 - ease(seg(w, 0, .26))), 0);
+  const kept = CAT.keep.filter(([, at]) => w >= at).length;
+  counter.style.opacity = 1;
+  counter.innerHTML = `<i>D</i>· Trash marked (${w < CAT.trashAt ? 50 - kept : 0})`;
+  counter.style.transform = w >= CAT.trashAt && w < CAT.trashAt + .12 ? 'scale(.95)' : 'none';
+  let n = 0;
+  for (const tile of catTiles) {
+    tile.patch.style.opacity = 1;
+    if (tile.stays) {
+      const m = ease(seg(w, CAT.trashAt + .7 + n * .06, CAT.trashAt + 1.3 + n * .06)); n++;
+      put(tile.el, lerp(0, tile.to.x - tile.x, m), lerp(0, tile.to.y - tile.y, m));
+      if (tile.keptAt !== null) {
+        const k = seg(w, tile.keptAt + .03, tile.keptAt + .18);
+        tile.el.querySelector('.mark').style.opacity = 1 - k;
+        const lock = tile.el.querySelector('.lock');
+        lock.style.opacity = k; lock.style.transform = `scale(${lerp(1.6, 1, expo(k))})`;
+        tile.el.querySelector('.ring').style.opacity = Math.sin(Math.PI * seg(w, tile.keptAt, tile.keptAt + .7));
+      }
+      continue;
+    }
+    const at = CAT.trashAt + .1 + (tile.r * 9 + tile.c) * .011, g = seg(w, at, at + .28);
+    put(tile.el, 0, 0, lerp(1, .78, out(g)), 1 - g);
+    tile.el.querySelector('.mark').style.opacity = 1;
+  }
+
+  // The cursor.
+  const ptr = pointerAt(t);
+  if (ptr) {
+    put($('pointer'), ptr.x, ptr.y, ptr.press ? .86 : 1, ptr.o);
+    if (ptr.click !== null) put($('click'), ptr.x, ptr.y, .35 + 1.3 * out(ptr.click), 1 - ptr.click); else $('click').style.opacity = 0;
+  } else { $('pointer').style.opacity = 0; $('click').style.opacity = 0; }
+
+  // The end card: its parts arrive one after another.
+  const e = t - CUT.end;
+  $('end').style.opacity = seg(e, 0, .2);
+  const parts = [...$('end').querySelectorAll('.in, h2 .line>span')];
+  const order = ['brand', 'Free.', 'No limits.', 'p', 'row', 'small', 'peek'];
+  parts.forEach((el) => {
+    const key = el.classList.contains('brand') ? 'brand' : el.classList.contains('row') ? 'row' : el.classList.contains('peek') ? 'peek' : el.tagName === 'P' ? 'p' : el.tagName === 'SMALL' ? 'small' : el.textContent;
+    const k = expo(seg(e, .1 + order.indexOf(key) * .09, .1 + order.indexOf(key) * .09 + .8));
+    if (key === 'Free.' || key === 'No limits.') el.style.transform = `translateY(${(1 - k) * 105}%)`;
+    else if (key === 'peek') { el.style.opacity = k; el.style.transform = `translateX(${(1 - k) * 160}px)`; }
+    else { el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 28}px)`; }
+  });
+
+  const p = filmProgress(t);
+  scrollFilm(p);
+  await frames(site.contentWindow, 2);
+  touchFilm(t, p);
+  await frames(site.contentWindow, 1);
+  await frames(window, 1);
+  return t;
+}
+</script>
+</body>
+</html>
