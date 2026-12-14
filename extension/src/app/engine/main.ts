@@ -169,8 +169,8 @@ async function pace(jobKey: string, lastPhotoMs: number, show: (waiting: string 
   for (;;) {
     const job = await jobs.get(jobKey);
     if (job?.kind !== 'analysis' || job.status !== 'running') return; // paused meanwhile: the analysis stops itself
-    // The analysis after Photo Cleaner's own check always goes at full speed (it is only ever a few photos).
-    const decision = decidePace({ fullSpeed: job.fullSpeed || job.automatic === true, onBattery: await onBattery(), userActive: await userActive() }, lastPhotoMs);
+    // The user's Full speed choice holds for every analysis, the one after Photo Cleaner's own check too (2026-12-14).
+    const decision = decidePace({ fullSpeed: job.fullSpeed, onBattery: await onBattery(), userActive: await userActive() }, lastPhotoMs);
     switch (decision.kind) {
       case 'go':
         return show(null);

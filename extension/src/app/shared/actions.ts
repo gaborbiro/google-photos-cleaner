@@ -69,7 +69,7 @@ export async function checkForNewPhotosOnOpen(store: JobStore, account: string, 
  * [scan] finished: the analysis follows, so one Scan does both. After Photo Cleaner's own check ([ScanJob.automatic])
  * only when [left] photos to analyse are at most the user's [limit], and not over an analysis the user paused: a
  * large batch would keep the graphics card busy unasked, so Check for new photos on the Scan tab analyses it instead
- * (Duplicates and Clutter say photos aren't analysed yet). That analysis runs at full speed ([AnalysisJob.automatic]).
+ * (Duplicates and Clutter say photos aren't analysed yet). That analysis ([AnalysisJob.automatic]) keeps the user's Full speed choice.
  */
 export async function analyseAfterScan(store: JobStore, scan: ScanJob, left: () => Promise<number>, limit: () => Promise<number>, nowMs: number): Promise<void> {
   const automatic = scan.automatic === true;

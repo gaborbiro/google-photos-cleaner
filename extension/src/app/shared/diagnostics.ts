@@ -64,7 +64,7 @@ function analysisLines(analysis: AnalysisJob | null): string[] {
   const p = analysis.progress;
   const counts = `${n(p.analysed)} of ${n(p.photos)} photos analysed · this run ${n(p.newAnalysed)} of ${p.newPhotos === null ? '?' : n(p.newPhotos)} · ${n(p.failed)} could not be fetched`;
   return [
-    `Step 2, analyse photos: ${analysis.status}${p.stage ? ` at ${p.stage}` : ''}${analysis.resumeWhenPhotosOpen ? ', waiting for Google Photos' : ''} · ${counts} · detail ${p.detail ?? '?'}${analysis.fullSpeed ? ' · full speed' : ''}${analysis.automatic ? ' · after the check on opening, at full speed' : ''}`,
+    `Step 2, analyse photos: ${analysis.status}${p.stage ? ` at ${p.stage}` : ''}${analysis.resumeWhenPhotosOpen ? ', waiting for Google Photos' : ''} · ${counts} · detail ${p.detail ?? '?'}${analysis.fullSpeed ? ' · full speed' : ''}${analysis.automatic ? ' · after the check on opening' : ''}`,
     ...(p.notice ? [`  ${p.notice}`] : []),
   ];
 }

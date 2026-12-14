@@ -149,7 +149,8 @@ describe('the background page', () => {
   }, 10_000);
 
   describe("Photo Cleaner's own check for new photos on opening (2026-12-10)", () => {
-    const items = [fakeItem(0), fakeItem(1)];
+    // More than the speed check's photos, so the analysis goes on past it.
+    const items = Array.from({ length: 15 }, (_, i) => fakeItem(i));
     /** Google Photos through the page script's operations: [items] in the library, nothing else. */
     function googleWith(message: { kind: string; op?: PageOp }): OpResult | undefined {
       if (message.kind !== 'app-run-op') return undefined;
@@ -160,6 +161,7 @@ describe('the background page', () => {
         case 'listFavouritesPage': case 'listArchivePage': return { ok: true, data: { items: [], nextPageToken: null, ...account } };
         case 'listDocumentAlbums': return { ok: true, data: { albums: [], ...account } };
         case 'listAlbumsPage': return { ok: true, data: { albums: [], nextPageToken: null, ...account } };
+        case 'fetchPreview': return { ok: true, data: { contentType: 'image/jpeg', base64: btoa(String.fromCharCode(1, 7)) } };
         default: return { ok: false, error: { kind: 'PROTOCOL', message: `not faked: ${message.op}` } };
       }
     }
@@ -193,6 +195,29 @@ describe('the background page', () => {
       expect(run.basisRunId ?? null).toBeNull();
       await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({ automatic: true }), { timeout: 5_000 });
       await settled();
+    }, 10_000);
+
+    it("the analysis after it keeps the user's Full speed choice: gentle waits on battery (2026-12-14)", async () => {
+      Object.defineProperty(navigator, 'getBattery', { value: async () => ({ charging: false }), configurable: true });
+      // The AI, as it is on a computer with a graphics card.
+      vi.doMock('../../src/app/ai/embedder', () => ({
+        TransformersEmbedder: class {
+          async load() {}
+          async embed() { return new Float32Array(32); }
+        },
+        decodePreview: async () => ({ data: Uint8ClampedArray.from([0, 100, 100, 255]), width: 1, height: 1 }),
+      }));
+      vi.doMock('../../src/app/ai/faceWorkerClient', () => ({ faceWorker: () => ({ find: async () => [] }) }));
+      try {
+        const { jobs } = await checkOnOpening(null);
+        await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({
+          automatic: true, fullSpeed: false, status: 'running', progress: { waiting: expect.stringContaining('on battery') as unknown },
+        }), { timeout: 5_000 });
+        // Stop it, so it doesn't wait on past the test.
+        await jobs.update(jobId('analysis', 'account-a'), (job) => (job ? { ...job, status: 'paused' } : job));
+      } finally {
+        delete (navigator as { getBattery?: unknown }).getBattery;
+      }
     }, 10_000);
 
     it('leaves more new photos than the limit for Check for new photos', async () => {

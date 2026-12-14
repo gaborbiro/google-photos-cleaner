@@ -133,10 +133,10 @@ and copy the console (right-click the page → Inspect → Console).
    and its Protection section has an "Album issue" line with the numbers but no album name.
 11. Check for new photos on opening. With a finished scan, set the computer's clock 18 hours past its
    last full read (Copy diagnostics: the run's "Full read"), Google Photos open. Open the popup: the
-   Scan card shows a scan running that nobody pressed, without its Full speed switch; Copy diagnostics
-   says "started by itself on opening". It reads every album (its run says "Full read"). With a few
-   new photos, the analysis follows by itself at full speed, even on battery, and the switch comes back
-   once it is done, still as you left it. Open the popup again at once: nothing new starts. With the
+   Scan card shows a scan running that nobody pressed, with its Full speed switch as you left it; Copy
+   diagnostics says "started by itself on opening". It reads every album (its run says "Full read"). With
+   a few new photos, the analysis follows by itself at the speed the switch says: with Full speed off it
+   waits on battery and slows down while you use the computer; ticking it there speeds it up. Open the popup again at once: nothing new starts. With the
    clock only 17 hours on, nothing starts. Close the Google Photos tab, then open the review tab:
    nothing starts until Google Photos is open again. In Settings, set **Checking for new photos** to
    1, add 2 photos to Google Photos and repeat: the scan finishes and step 2 stays as it was; Clutter

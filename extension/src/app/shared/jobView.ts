@@ -142,7 +142,7 @@ export function scanView(scan: ScanJob | null, analysis: AnalysisJob | null, now
 
 function scanSummary(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: number, surface: ScanSurface): ScanSummary {
   if (scan === null) return { ...NONE, title: 'Not scanned yet', action: 'start', actionLabel: 'Scan library', target: 'library-scan', tabStatus: 'needed' };
-  if (scan.status !== 'finished') return readingView(scan, automaticRun(scan, analysis) ? null : analysis?.fullSpeed ?? false, nowMs);
+  if (scan.status !== 'finished') return readingView(scan, analysis?.fullSpeed ?? false, nowMs);
   const summary: ScanSummary = analysis === null
     ? { ...NONE, title: 'Photos not analysed yet', stage: 'Stage 2 of 2 · Analysing photos', action: 'start', actionLabel: 'Analyse photos', target: 'analysis', tabStatus: 'needed', protectionKnown: true, fullSpeed: false }
     : analysingView(scan, analysis, nowMs, surface);
@@ -150,14 +150,6 @@ function scanSummary(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: 
   return staleMidAnalysis(scan, analysis, nowMs)
     ? { ...summary, tone: 'caution', action: 'restart', actionLabel: CHECK_FOR_NEW_PHOTOS, target: 'library-scan', tabStatus: 'out of date' }
     : summary;
-}
-
-/**
- * Photo Cleaner's own check for new photos, or the analysis after it, is under way ([ScanJob.automatic]): it runs at
- * full speed whatever the Full speed switch says, so the switch isn't shown until it is done.
- */
-function automaticRun(scan: ScanJob | null, analysis: AnalysisJob | null): boolean {
-  return (scan?.automatic === true && scan.status !== 'finished') || (analysis?.automatic === true && analysis.status !== 'finished');
 }
 
 /** The albums were read in full more than a day ago: the scan no longer proves what is protected. */
@@ -275,7 +267,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
     lines,
     notice: p.notice,
     target: 'analysis' as const,
-    fullSpeed: automaticRun(scan, job) ? null : job.fullSpeed,
+    fullSpeed: job.fullSpeed,
   };
   switch (job.status) {
     case 'running':
@@ -356,7 +348,7 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       waiting: analysisReady ? summary.waiting : 'Starts automatically after step 1.',
       notice: analysisStalled ? NOT_RESPONDING_TEXT : analysisReady ? analysis.progress.notice : null,
       noticeAction: summary.target === 'analysis' && analysisReady && analysis.resumeWhenPhotosOpen === true ? summaryAction : null,
-      fullSpeed: automaticRun(scan, analysis) ? null : analysis?.fullSpeed ?? false,
+      fullSpeed: analysis?.fullSpeed ?? false,
     },
   ];
 }

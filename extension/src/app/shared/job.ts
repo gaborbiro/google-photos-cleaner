@@ -77,8 +77,8 @@ export interface AnalysisJob extends JobBase {
   /** Off: gentle (slower while the computer is in use, waits on battery). On: as fast as it goes. */
   fullSpeed: boolean;
   /**
-   * Followed an automatic check ([ScanJob.automatic]): it runs at full speed whatever [fullSpeed] says, and that
-   * choice is kept for the next analysis the user starts. Absent otherwise.
+   * Followed an automatic check ([ScanJob.automatic]). It goes at the speed [fullSpeed] says, like any other
+   * analysis (until 2026-12-14 it always went at full speed). Absent otherwise.
    */
   automatic?: boolean;
 }

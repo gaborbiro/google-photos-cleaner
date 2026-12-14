@@ -265,8 +265,9 @@ credentials are kept in the repository or typed by automation.
       a Google Photos tab signed in to the account, and the albums were last read in full 18 hours ago or
       more, a check starts by itself: over a finished scan only, never the first scan, never over one
       paused or failed, not while an analysis runs. It reads every album (a quick refresh wouldn't renew
-      the one-day limit), so the scan stays good for a day. The analysis follows by itself, at full speed,
-      only for up to 300 new photos (Settings, "Checking for new photos"; 0 never), and not over an
+      the one-day limit), so the scan stays good for a day. The analysis follows by itself (at the
+      user's Full speed choice, shown and changeable throughout: the user, 2026-12-14; it first always went
+      at full speed with the switch hidden), only for up to 300 new photos (Settings, "Checking for new photos"; 0 never), and not over an
       analysis the user paused; with more, Duplicates and Clutter say photos aren't analysed yet and Check
       for new photos analyses them. No new state on the Scan card. 18 hours rather than 24: a session that
       starts near the limit would otherwise run into it. The trash queue's own check stays as the backstop

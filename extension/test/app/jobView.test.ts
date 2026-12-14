@@ -96,21 +96,20 @@ describe('one Scan in two stages', () => {
     }
   });
 
-  it("Photo Cleaner's own check on opening and the analysis after it go at full speed: the switch is hidden until they are done (2026-12-10)", () => {
+  it("Photo Cleaner's own check on opening and the analysis after it show the user's Full speed choice, gentle or not (2026-12-14)", () => {
     const automaticReading = { ...reading, automatic: true };
-    const gentle = endJob(analysing, 'completed', null, NOW);
-    expect(scanView(automaticReading, gentle, NOW, 'tab').fullSpeed).toBeNull();
-    expect(scanView(automaticReading, gentle, NOW, 'tab').steps[1].fullSpeed).toBeNull();
-    expect(scanView(pauseJob(automaticReading, NOW), gentle, NOW, 'tab').fullSpeed).toBeNull();
-    const automaticAnalysis = { ...analysing, automatic: true };
-    const automaticScanned = endJob(automaticReading, 'completed', null, NOW);
-    expect(scanView(automaticScanned, automaticAnalysis, NOW, 'tab').fullSpeed).toBeNull();
-    expect(scanView(automaticScanned, automaticAnalysis, NOW, 'tab').steps[1].fullSpeed).toBeNull();
-    expect(scanView(automaticScanned, pauseJob(automaticAnalysis, NOW), NOW, 'tab').fullSpeed).toBeNull();
-    // Done: the user's own choice shows again.
-    expect(scanView(automaticScanned, endJob(automaticAnalysis, 'completed', null, NOW), NOW, 'tab').steps[1].fullSpeed).toBe(false);
-    // Too many new photos to analyse by itself: the scan is done and the previous analysis stands.
-    expect(scanView(automaticScanned, gentle, NOW, 'tab').steps[1].fullSpeed).toBe(false);
+    for (const chosen of [false, true]) {
+      const previous = endJob(setFullSpeed(analysing, chosen, NOW), 'completed', null, NOW);
+      expect(scanView(automaticReading, previous, NOW, 'tab').fullSpeed).toBe(chosen);
+      expect(scanView(automaticReading, previous, NOW, 'tab').steps[1].fullSpeed).toBe(chosen);
+      expect(scanView(pauseJob(automaticReading, NOW), previous, NOW, 'tab').fullSpeed).toBe(chosen);
+      const automaticAnalysis = { ...setFullSpeed(analysing, chosen, NOW), automatic: true };
+      const automaticScanned = endJob(automaticReading, 'completed', null, NOW);
+      expect(scanView(automaticScanned, automaticAnalysis, NOW, 'tab').fullSpeed).toBe(chosen);
+      expect(scanView(automaticScanned, automaticAnalysis, NOW, 'tab').steps[1].fullSpeed).toBe(chosen);
+      expect(scanView(automaticScanned, pauseJob(automaticAnalysis, NOW), NOW, 'tab').fullSpeed).toBe(chosen);
+      expect(scanView(automaticScanned, endJob(automaticAnalysis, 'completed', null, NOW), NOW, 'tab').steps[1].fullSpeed).toBe(chosen);
+    }
   });
 
   it("Google's details behind a stop go to step 1's protection details and its copied report, for a support request", () => {

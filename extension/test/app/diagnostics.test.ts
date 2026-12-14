@@ -89,7 +89,7 @@ describe('the diagnostics text', () => {
     const analysis = { ...startAnalysisJob('acc1', NOW, null, NO_ANALYSIS, true), progress: { ...NO_ANALYSIS, detail: 140 as const } };
     const text = diagnosticsText({ version: '0.4.13', nowMs: NOW, scan: { ...stopped, automatic: true }, analysis, problems: [], runs: [], freezes: [], previews: [], report: null, usageAnswer: 'unknown', usageConfigured: true });
     expect(text).toContain('Step 1, read your library: failed at ALBUM_LIST, started by itself on opening · library 18,432');
-    expect(text).toContain('Step 2, analyse photos: running · 0 of 0 photos analysed · this run 0 of ? · 0 could not be fetched · detail 140 · after the check on opening, at full speed');
+    expect(text).toContain('Step 2, analyse photos: running · 0 of 0 photos analysed · this run 0 of ? · 0 could not be fetched · detail 140 · after the check on opening');
   });
 
   it('with nothing logged and nothing scanned, says so', () => {

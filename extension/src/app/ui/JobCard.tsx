@@ -183,7 +183,7 @@ export function AutoCheckCard({ account, limit }: { account: string; limit: numb
         so trashing doesn't have to wait for a check.
       </p>
       <label className="setting">
-        Analyse the new photos by itself, at full speed, when there are at most{' '}
+        Analyse the new photos by itself when there are at most{' '}
         <input
           className="auto-analysis-limit" type="text" inputMode="numeric" aria-label="Most new photos to analyse by itself"
           value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}

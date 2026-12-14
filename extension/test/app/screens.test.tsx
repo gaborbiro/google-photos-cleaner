@@ -1063,7 +1063,7 @@ describe('clicks and keys reach what they should', () => {
   it('Settings: how many new photos the check on opening analyses by itself is saved on Enter or leaving the field; anything else puts it back (2026-12-10)', async () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a#settings');
-    await shows(root, 'Checking for new photos', 'Analyse the new photos by itself, at full speed, when there are at most');
+    await shows(root, 'Checking for new photos', 'Analyse the new photos by itself when there are at most');
     const field = await vi.waitFor(() => {
       const input = root.querySelector<HTMLInputElement>('.settings-tab:not([hidden]) .auto-check-card input');
       expect(input).not.toBeNull();
