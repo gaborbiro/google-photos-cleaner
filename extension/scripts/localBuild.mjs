@@ -1,4 +1,4 @@
-// A local build (`npm run build`, loaded unpacked) shows that it is one: it has the red icons of
+// A local build (`npm run build`, loaded unpacked) shows that it is one: it has the black icons of
 // local-icons/ (copied to dist-app/local/), in Chrome's extensions page, on its toolbar button and on
 // its own tabs (the review tab); Chrome's extensions page lists it as "… (local build)" and its toolbar
 // button's tooltip says the same, so it can't be mistaken for the store version installed beside it.

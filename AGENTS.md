@@ -54,7 +54,7 @@ say so, run `npm run kotlin` (or `npm run full`, which does it).
 | `extension/src/app/` | The extension. `background/` service worker, `engine/` hidden background page (scans and AI), `content/` + `page/` scripts in photos.google.com, `popup/`, `panel/` (Chrome's side panel beside Google Photos), `review/` (the review tab: Scan, Duplicates, Categories (shown to users as Clutter), Search, Settings) |
 | `extension/src/app/{scan,ai,duplicates,categories,search,shared}` | The logic: models and stores. Screens only draw what these work out |
 | `extension/test/` | The extension's tests (vitest, fake-indexeddb, fakes in `test/app/fakes.ts`) |
-| `extension/local-icons/` | The red icons of a local build (`npm run build`), so it can be told from the store version (`scripts/localBuild.mjs`) |
+| `extension/local-icons/` | The black icons of a local build (`npm run build`), so it can be told from the store version (`scripts/localBuild.mjs`) |
 | `extension/generated/` | Built from Kotlin by `npm run kotlin`. Git-ignored. Never edit |
 | `extension/vendor/gptk/` | Copied verbatim from an MIT project. Never edit (see `UPSTREAM.md`) |
 | `extension/src/page/`, `extension/src/content/relay.ts`, `extension/src/shared/` | The page script's operations on Google Photos (`trashOps.ts` holds the only writes), its relay, and their messages |
