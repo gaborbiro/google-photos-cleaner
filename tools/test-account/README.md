@@ -83,6 +83,19 @@ $action = New-ScheduledTaskAction -Execute 'node' -Argument 'check.mjs' -Working
 Register-ScheduledTask -TaskName 'Photo Cleaner test check' -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2))
 ```
 
+**The release gate** (`release.mjs`, `docs/test-account-gate.md`): a check of a committed build marks that commit on
+GitHub ("Photo Cleaner test account": passed or failed), and Submit to Chrome Web Store won't release a commit
+without a pass, unless told to skip it with a reason. It says which commit it counts for, or why none (uncommitted
+changes, a build older than the sources). Checked before pushing: push, then `npm run certify`. `npm run check --
+--local` marks nothing.
+
+**Speed** (`speed.mjs`): this laptop is the benchmark. Each result keeps Step 1's timings by part, whether the laptop
+was plugged in (at the start and the end) and Edge's version. Photo Cleaner's own share of the read (its pauses and
+the time not spent waiting for Google's answers) is compared with the median of the last 5 passed, plugged-in checks of
+the same kind (full read or quick refresh). Half again as long and at least 30 s more is "SLOWER" and exit code 1.
+Google's own time is shown but not judged: it varies from day to day. On battery, or with fewer than 3 such checks yet,
+the speed isn't compared. Analysis speed (Step 2) is for the release run (`docs/roadmap.md`, M7).
+
 It runs only while you are signed in to Windows (Edge needs the desktop). It tells nobody yet: read the latest
 result in `checks/`, or ask Claude to.
 

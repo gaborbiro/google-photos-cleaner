@@ -244,6 +244,17 @@ No real user's credentials are ever kept (the user, 2026-12-14).
 - [ ] Daily read-only sentinel: open Google Photos, confirm the expected account without logging
       it, read the library, favourites, archive and albums, fetch a few previews, and compare the
       results with the fixture. A changed answer or count stops the run and raises an alert
+- [ ] Speed benchmark on the same laptop (the user, 2026-12-18: the checks run there anyway, so it is
+      the benchmark). Each check keeps Step 1's timings by part, whether the laptop was plugged in and
+      Edge's version, and compares Photo Cleaner's own share of the time (its pauses and the time not
+      spent waiting for Google) with the last few plugged-in checks of the same kind (full read or
+      quick refresh). Google's own speed varies from day to day, so it isn't what is compared. Battery
+      runs still check the counts but aren't compared for speed
+- [x] Release gate (the user, 2026-12-18): a check of a committed build marks the commit on GitHub, and
+      Submit to Chrome Web Store refuses a commit without a passing mark unless skipped with a reason
+      (`docs/test-account-gate.md`)
+- [ ] Analysis speed: the release run erases the test browser's Photo Cleaner data and scans and
+      analyses the whole test library, timing both steps against earlier release runs
 - [ ] Write canary, daily or weekly: with exact preconditions, approve one known eligible test
       photo, confirm it by reading Google's trash, restore it, and confirm it is back. Any mismatch
       stops before another write; nothing in the account is personal or irreplaceable

@@ -1,4 +1,6 @@
 # Started by hand: releases master and sends it to the Chrome Web Store for review.
+# 0. prepare first checks that the test account check passed on master's exact commit, as marked on GitHub by
+#    tools/test-account (npm run check / certify), unless skipped with a reason (docs/test-account-gate.md).
 # 1. prepare: master's manifest version is a local build version (0.6.14.23), so it commits the next
 #    release version (0.6.15, or 0.7.0 when asked) to master. A three-part version is used as it is.
 # 2. build: Build and Package checks that commit and publishes its GitHub Release, unless published.
@@ -23,6 +25,14 @@ on:
           - publish straight away
           - wait for me to publish it in the dashboard
         default: publish straight away
+      skip-test-account-check:
+        description: 'Release without the test account check passing on this commit'
+        type: boolean
+        default: false
+      skip-reason:
+        description: 'Why skip it (required to skip; kept in the run summary and the release commit)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -39,16 +49,27 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # the commit that sets the release version
+      statuses: read # the test account check's mark on the commit
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
       build: ${{ steps.version.outputs.build }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2 # the commit before a "Release x.y.z" commit, for the test account check
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+
+      - name: Check the test account check
+        working-directory: extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIP: ${{ inputs.skip-test-account-check }}
+          SKIP_REASON: ${{ inputs.skip-reason }}
+        run: node scripts/testAccountGate.mjs
 
       - name: Set the release version on master
         id: version
@@ -56,7 +77,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LEVEL: ${{ inputs.release == 'the next minor version' && 'minor' || 'patch' }}
+          SKIP: ${{ inputs.skip-test-account-check }}
+          SKIP_REASON: ${{ inputs.skip-reason }}
         run: |
+          SKIPPED=()
+          if [ "$SKIP" = "true" ]; then SKIPPED=(-m "Released without the test account check: $SKIP_REASON"); fi
           tags="$RUNNER_TEMP/published-release-tags.txt"
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft | not) | .tag_name' > "$tags"
           BEFORE="$(node -p "require('./static-app/manifest.json').version")"
@@ -66,7 +91,7 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add static-app/manifest.json
-            git commit -m "Release $VERSION" -m "Set by Submit to Chrome Web Store: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            git commit -m "Release $VERSION" -m "Set by Submit to Chrome Web Store: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "${SKIPPED[@]}"
             # Pushed with the workflow's own token, which starts no other workflow; this one builds it.
             if ! git push origin HEAD:refs/heads/master; then
               echo "::error title=Master changed::Someone pushed to master while this run was choosing the version, so nothing was released or submitted. Run it again."

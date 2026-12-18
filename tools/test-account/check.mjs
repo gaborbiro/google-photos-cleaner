@@ -9,14 +9,20 @@
 // diagnostics text beside it. Exit code 0 = as expected, 1 = something differs, 2 = the check couldn't run (a
 // person must sign in, the build is missing, the browser didn't answer).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserDir, closeBrowser, localDir, openTestBrowser } from './browser.mjs';
+import { BUILD_DIR, browserDir, closeBrowser, localDir, openTestBrowser } from './browser.mjs';
+import { buildState, markOnGitHub, testedCommit } from './release.mjs';
 import { connect, extensionId } from './cdp.mjs';
 import { compareWithBaseline, readDiagnostics } from './diagnostics.mjs';
+import { compareSpeed } from './speed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, '..', '..');
+/** --local: don't mark the tested commit on GitHub (release.mjs). */
+const LOCAL = process.argv.includes('--local');
 const ACCOUNT = 'test1';
 const PORT = 9333;
 /** How long the library read may take: about 6 minutes on 2026-12-14; slow days took 8 times as long for others. */
@@ -29,6 +35,17 @@ const stamp = () => new Date().toLocaleTimeString('en-GB');
 const say = (text) => console.log(`${stamp()} ${text}`);
 
 class CouldNotRun extends Error {}
+
+/**
+ * Whether the laptop runs on its power adapter (Win32_Battery's BatteryStatus: 1 is on battery, 2 on the adapter,
+ * 3 full, 6 to 9 charging). No battery at all is a desktop: plugged in. Asked at the start and end of a check.
+ */
+function pluggedIn() {
+  const answer = spawnSync('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Battery | Select-Object -First 1).BatteryStatus'], { encoding: 'utf8' });
+  if (answer.status !== 0) throw new Error(`Couldn't read whether the laptop is plugged in: ${answer.stderr.trim()}`);
+  const status = answer.stdout.trim();
+  return status === '' || ['2', '3', '6', '7', '8', '9'].includes(status);
+}
 
 /**
  * The diagnostics text from the review tab's Settings ("What it copies"), as a user would copy it. A page just opened
@@ -63,12 +80,14 @@ async function readDiagnosticsBox(page) {
 async function run() {
   const baseline = JSON.parse(readFileSync(join(HERE, 'by-hand.json'), 'utf8')).firstScan;
   const startMs = Date.now();
+  const pluggedAtStart = pluggedIn();
   // Seconds are dropped in the diagnostics' times, so a read the check starts can begin a moment "before" it.
   const sinceMs = startMs - 2000;
   const { version, sourceVersion, copyDir } = await openTestBrowser(ACCOUNT, 'https://photos.google.com/', [`--remote-debugging-port=${PORT}`]);
   say(`Opened ${ACCOUNT}'s Edge with Photo Cleaner ${version}${version === sourceVersion ? '' : ` (the source says ${sourceVersion}: not built)`}.`);
   const browser = await connect(PORT).catch((e) => { throw new CouldNotRun(e.message); });
   try {
+    const edge = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).Browser;
     const id = extensionId(copyDir);
     // Google Photos must open signed in; a sign-in page means a person has to sign in (not a product failure).
     await pause(15_000);
@@ -100,7 +119,8 @@ async function run() {
         pressed = true;
       }
     }
-    return { version, diagnostics, result: compareWithBaseline(diagnostics.read, baseline, sinceMs), startMs };
+    const plugged = pluggedAtStart && pluggedIn();
+    return { version, edge, plugged, diagnostics, result: compareWithBaseline(diagnostics.read, baseline, sinceMs), startMs };
   } finally {
     browser.close();
     await closeBrowser(browserDir(ACCOUNT));
@@ -109,20 +129,45 @@ async function run() {
 
 const checksDir = join(localDir(), 'checks');
 mkdirSync(checksDir, { recursive: true });
+/** The earlier checks' results, oldest first (their names are their start times). */
+const earlier = readdirSync(checksDir).filter((f) => /^\d{4}-.*\d\.json$/.test(f)).sort()
+  .map((f) => JSON.parse(readFileSync(join(checksDir, f), 'utf8')));
 const name = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 let exitCode;
+let saved;
+// Which commit the check tests: the build's sources and the build itself, before and after (release.mjs).
+const before = buildState(REPO, BUILD_DIR);
+const tested = () => testedCommit(before, buildState(REPO, BUILD_DIR));
 try {
-  const { version, diagnostics, result, startMs } = await run();
-  writeFileSync(join(checksDir, `${name}-diagnostics.txt`), diagnostics.text);
-  writeFileSync(join(checksDir, `${name}.json`), JSON.stringify({ account: ACCOUNT, version, startedAt: new Date(startMs).toISOString(), ok: result.ok, differences: result.differences, read: result.read }, null, 2));
+  const { version, edge, plugged, diagnostics, result, startMs } = await run();
+  const { commit, why } = tested();
   const read = result.read;
+  const speed = result.ok && read?.status === 'completed' ? compareSpeed({ read, plugged }, earlier) : null;
+  const ok = result.ok && !speed?.slower;
+  writeFileSync(join(checksDir, `${name}-diagnostics.txt`), diagnostics.text);
+  saved = { account: ACCOUNT, version, edge, plugged, commit, notForCommit: why ?? undefined, startedAt: new Date(startMs).toISOString(), ok, differences: result.differences, read, speed };
   say(read ? `Library read: ${read.full ? 'every album' : 'quick refresh'}, ${Math.round(read.seconds)} s, ${read.status}.` : 'No library read.');
   say(result.ok ? 'As expected.' : `DIFFERENT:\n  ${result.differences.join('\n  ')}`);
-  exitCode = result.ok ? 0 : 1;
+  if (speed) {
+    say(!speed.compared ? `Speed: ${speed.reason}.`
+      : `Speed: Photo Cleaner's own time ${speed.times.ours} s, usually ${speed.usual.ours} s (Google's answers ${speed.times.google} s, usually ${speed.usual.google} s; the last ${speed.runs} plugged-in ${speed.kind}s).${speed.slower ? ' SLOWER.' : ''}`);
+  }
+  exitCode = ok ? 0 : 1;
 } catch (e) {
-  writeFileSync(join(checksDir, `${name}.json`), JSON.stringify({ account: ACCOUNT, ok: false, couldNotRun: e instanceof CouldNotRun, error: e.message }, null, 2));
-  say(`${e instanceof CouldNotRun ? 'COULD NOT RUN' : 'FAILED'}: ${e.message}`);
-  exitCode = e instanceof CouldNotRun ? 2 : 1;
+  const couldNotRun = e instanceof CouldNotRun;
+  const { commit, why } = couldNotRun ? { commit: null, why: 'the check could not run' } : tested();
+  saved = { account: ACCOUNT, version: before.version, commit, notForCommit: why ?? undefined, startedAt: new Date().toISOString(), ok: false, couldNotRun, error: e.message };
+  say(`${couldNotRun ? 'COULD NOT RUN' : 'FAILED'}: ${e.message}`);
+  exitCode = couldNotRun ? 2 : 1;
+}
+writeFileSync(join(checksDir, `${name}.json`), JSON.stringify(saved, null, 2));
+say(saved.commit ? `It counts for commit ${saved.commit.slice(0, 7)}.` : `It counts for no commit: ${saved.notForCommit}.`);
+if (!LOCAL) {
+  try {
+    say(markOnGitHub(REPO, saved));
+  } catch (e) {
+    say(`NOT MARKED ON GITHUB: ${e.message} Run npm run certify to try again.`);
+  }
 }
 say(`Result in ${join(checksDir, `${name}.json`)}`);
 process.exit(exitCode);
