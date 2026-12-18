@@ -9,6 +9,25 @@ Add `?utm_source=<channel>` to the store link in every post (for example `utm_so
 `utm_source=hn`, `utm_source=reddit-googlephotos`). The store's developer dashboard shows installs by
 source, so you can see which channel works.
 
+## Seeing where installs come from
+
+A `utm_source` goes with the visitor to the store listing, whether the post links to the store or to the website: the
+website copies `utm_source`, `utm_medium` and `utm_campaign` (or Product Hunt's `?ref=`) from its own address onto its
+"Add to Chrome" links, sending and storing nothing (`site/index.html`). So the sources are counted at the store:
+
+- **Chrome Web Store developer dashboard → Analytics.** Listing views and installs by UTM source and campaign. Works
+  as it is.
+- **Google Analytics, optionally.** The developer dashboard can take a GA4 measurement ID for the store listing; visits
+  to the listing then show in GA under Session source / medium. Check in the dashboard whether installs are recorded
+  there or only views. Give it a property (or data stream) of its own, not the extension's usage property
+  (`docs/usage-events-setup.md` keeps the two apart).
+
+The extension's own GA property can't show sources: its events are sent from inside Chrome with no page address or
+referrer, so they all read "(direct) / (not set)". Nor can a source be joined to what that installation later does:
+the store doesn't tell the extension where it was installed from, and usage keeps store installs a separate report
+(`docs/usage-events.md`). The website deliberately has no analytics tag; adding one would need cookies, consent and
+a change to the privacy policy, for numbers the store already counts.
+
 ## What we lead with
 
 Each channel cares about a different one of these. Pick the one that fits; don't list all of them.
