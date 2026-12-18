@@ -59,6 +59,33 @@ mixes two builds when something rebuilds the checkout during a scan (it happened
 same until the next `npm run open`. The manifest's fixed key keeps the extension's ID, so its data carries over.
 Build first (`npm run build` in `extension/`) to test the latest code.
 
+## The daily check
+
+```
+cd tools/test-account
+npm run check
+```
+
+Read-only: it opens test1's Edge on a fresh copy of the build with a debugging port on 127.0.0.1 (`cdp.mjs`),
+checks Google Photos opened signed in, and lets Photo Cleaner read the library: its own check on opening when the
+albums were read 18 hours ago or more, else it presses "Check for new photos". It reads the diagnostics from
+Settings ("What it copies", `diagnostics.mjs`), compares them with `by-hand.json`'s `firstScan` and closes Edge.
+It never presses anything that trashes and never touches the Google Photos page.
+
+The result goes to `~/PhotoCleaner-test/checks/<time>.json` (counts, Step 1's timings by part, differences) with the
+diagnostics text beside it. Exit code 0: as expected; 1: something differs or failed; 2: it couldn't run, usually
+because a person must sign in again (`npm run open`, sign in, close).
+
+To run it every morning at 07:00 (once; a standing change on this computer, so the user runs it):
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'node' -Argument 'check.mjs' -WorkingDirectory 'C:\Work\PhotoCleaner\tools\test-account'
+Register-ScheduledTask -TaskName 'Photo Cleaner test check' -Action $action -Trigger (New-ScheduledTaskTrigger -Daily -At 7am) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2))
+```
+
+It runs only while you are signed in to Windows (Edge needs the desktop). It tells nobody yet: read the latest
+result in `checks/`, or ask Claude to.
+
 ## By hand, afterwards
 
 The API can't mark favourites, archive or share. In the test account's Edge, on photos.google.com:

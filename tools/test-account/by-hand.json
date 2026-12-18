@@ -20,6 +20,8 @@
     "library": 2010,
     "albums": 400,
     "albumPages": 462,
+    "favourites": 20,
+    "archived": 23,
     "eligiblePhotos": 682,
     "eligibleVideos": 9,
     "unknown": 0,

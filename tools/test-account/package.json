@@ -6,6 +6,7 @@
   "scripts": {
     "fill": "node fill.mjs",
     "open": "node open.mjs",
+    "check": "node check.mjs",
     "media": "node fill.mjs --media",
     "expected": "node fill.mjs --expected",
     "test": "node --test"

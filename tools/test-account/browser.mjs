@@ -71,12 +71,14 @@ function mainProcess(dataDir) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Closes the Edge on [dataDir], asking first and ending it after 10 s; true if one was open. */
-async function closeBrowser(dataDir) {
+export async function closeBrowser(dataDir) {
   const pid = mainProcess(dataDir);
   if (pid == null) return false;
   spawnSync('taskkill', ['/PID', String(pid)], { stdio: 'ignore' });
   for (let i = 0; i < 20 && mainProcess(dataDir) != null; i++) await pause(500);
   if (mainProcess(dataDir) != null) {
+    // Forced: Edge may then start next time as after a crash. Said, so a check's odd start can be traced to it.
+    console.log(`The test browser on ${dataDir} didn't close within 10 s; ending it.`);
     spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' });
     for (let i = 0; i < 10 && mainProcess(dataDir) != null; i++) await pause(500);
     if (mainProcess(dataDir) != null) throw new Error(`The test browser on ${dataDir} didn't close; close it by hand and run again.`);
@@ -98,13 +100,13 @@ export function edgePath() {
  * Opens [account]'s Edge on Google Photos with a fresh copy of the build loaded, closing it first if it is open
  * (an open Edge keeps the extension it started with). Returns { version, sourceVersion, closed }.
  */
-export async function openTestBrowser(account, url = 'https://photos.google.com/') {
+export async function openTestBrowser(account, url = 'https://photos.google.com/', extraArgs = []) {
   const dataDir = browserDir(account);
   if (!existsSync(dataDir)) throw new Error(`No test browser at ${dataDir}: open Edge there once and sign in to the test account.`);
   const closed = await closeBrowser(dataDir);
   const copyDir = join(localDir(), `extension-${account}`);
   const version = copyBuild(BUILD_DIR, copyDir);
   const sourceVersion = JSON.parse(readFileSync(SOURCE_MANIFEST, 'utf8')).version;
-  spawn(edgePath(), [`--user-data-dir=${dataDir}`, `--load-extension=${copyDir}`, '--no-first-run', '--no-default-browser-check', url], { detached: true, stdio: 'ignore' }).unref();
-  return { version, sourceVersion, closed };
+  spawn(edgePath(), [`--user-data-dir=${dataDir}`, `--load-extension=${copyDir}`, '--no-first-run', '--no-default-browser-check', ...extraArgs, url], { detached: true, stdio: 'ignore' }).unref();
+  return { version, sourceVersion, closed, copyDir };
 }
