@@ -8,13 +8,14 @@ import { copyButtonText, diagnosticsCopyText, protectionBoxes, scanCardView, wit
 import type { ReportView } from '../scan/report';
 import { parseAutoAnalysisLimit, type ProtectionChoices } from '../shared/preferences';
 import { USAGE_CONFIG } from '../shared/usage';
-import { extensionVersion, logFailure, openPhotos, send, setAutoAnalysisLimit, setProtectionChoices, store, useClock, useProblems, useStorageProblem, useUsageAnswer } from './hooks';
+import { allowSiteAccess, extensionVersion, logFailure, openPhotos, send, setAutoAnalysisLimit, setProtectionChoices, store, useClock, useProblems, useStorageProblem, useUsageAnswer } from './hooks';
 
 /** One Scan in two stages: reading the photo list, then analysing the new photos. */
 export function ScanCard({ account, scan, analysis, report, surface }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface }) {
   const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion());
   const act = (action: ScanAction, target: typeof view.target, actionLabel: string) => {
     if (action === 'open-photos') void openPhotos();
+    else if (action === 'allow-access') void allowSiteAccess();
     else void scanButton({ action, target }, store, send, account, Date.now()).catch(logFailure(actionLabel));
   };
   return (

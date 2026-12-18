@@ -165,6 +165,7 @@ diagnostics. Since 0.6.17.5; before, anything but Google's problems and the AI m
 | Reason | What failed | Where to look |
 |---|---|---|
 | `photos_closed`, `signed_out`, `unclear_sign_in` | No Google Photos tab, signed out, or the page's sign-in values missing | Usually the user's doing; many users with `unclear_sign_in` means Google changed its page |
+| `no_site_access` | The person took away Photo Cleaner's access to photos.google.com (the browser's Site access: off, or "On click"), since 0.6.19.3 (`shared/siteAccess.ts`) | The person's choice; many users with it means the store listing or the first screens don't explain why the access is needed |
 | `rate_limit`, `google_error`, `preview_unavailable` | Google limited requests, answered with an error code, or had no preview | `google_problem`'s `status_code` |
 | `google_changed` | Google's answer doesn't fit what Photo Cleaner reads | `google_problem`, the same day; pause trashing if unsafe |
 | `network`, `timeout` | No connection, or a request took too long | Only worth chasing if many users at once |

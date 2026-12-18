@@ -4,6 +4,7 @@
 // diagnostics) and give it a reason of its own here (docs/usage-events.md, "Failure reasons").
 import { ERROR_KINDS, type ErrorKind } from '../../shared/protocol';
 import { recordUnexpected } from './problemLog';
+import { isNoSiteAccess } from './siteAccess';
 import type { FailureReason, UsageFeature } from './usage';
 import { emitUsage } from './usageClient';
 
@@ -19,7 +20,8 @@ const GOOGLE_REASONS: Record<ErrorKind, FailureReason> = {
 };
 
 /** What Google Photos' page script said went wrong (shared/protocol.ts' ErrorKind). */
-export function googleFailureReason(error: { kind: ErrorKind; maybeGoogleChange?: boolean }): FailureReason {
+export function googleFailureReason(error: { kind: ErrorKind; message?: string; maybeGoogleChange?: boolean }): FailureReason {
+  if (typeof error.message === 'string' && isNoSiteAccess({ kind: error.kind, message: error.message })) return 'no_site_access';
   return error.kind === 'SESSION' && error.maybeGoogleChange ? 'unclear_sign_in' : GOOGLE_REASONS[error.kind];
 }
 
@@ -28,7 +30,7 @@ const STORAGE_ERRORS = new Set(['TransactionInactiveError', 'VersionError', 'Rea
 /** JavaScript's own errors: a mistake in Photo Cleaner's code, or in a library it uses. */
 const CODE_ERRORS = new Set(['TypeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError']);
 
-function isGoogleError(error: object): error is { kind: ErrorKind; maybeGoogleChange?: boolean } {
+function isGoogleError(error: object): error is { kind: ErrorKind; message?: string; maybeGoogleChange?: boolean } {
   return 'kind' in error && (ERROR_KINDS as readonly unknown[]).includes(error.kind);
 }
 

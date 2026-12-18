@@ -4,12 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { UsageCard, useUsageSurface } from '../ui/UsageCard';
 import { openPhotos, send, showPanel, usePageWatch, useSignedInScan, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
+import { ALLOW_ACCESS_LABEL } from '../shared/siteAccess';
 
 function Popup() {
   useUsageSurface('popup');
   usePageWatch('popup');
   useStartOverWhenErased();
-  const { view, scan, analysis, report, launch } = useSignedInScan();
+  const { view, scan, analysis, report, launch, allowAccess } = useSignedInScan();
   const { panelTab } = view;
   return (
     <main className="popup">
@@ -22,6 +23,7 @@ function Popup() {
       {view.state === 'no-photos' && <p>Photo Cleaner works inside Google Photos. Open it to scan your library.</p>}
       {view.state === 'problem' && <p className="warn">{view.problemText}</p>}
       {view.offerPhotos && <button className="primary" onClick={() => void openPhotos()}>Open Google Photos</button>}
+      {view.offerAccess && <button className="primary" onClick={allowAccess}>{ALLOW_ACCESS_LABEL}</button>}
       {view.account && scan !== undefined && analysis !== undefined && <ScanCard account={view.account} scan={scan} analysis={analysis} report={report} surface="popup" />}
       {view.state !== 'looking' && <UsageCard place="surface" />}
       {view.account && (

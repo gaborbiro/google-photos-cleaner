@@ -14,6 +14,7 @@
 // library, which is read (read-only) at the photo's taken time ([GoogleTrash.inLibrary]). A photo in neither place is
 // "gone" ([TrashOutcome.gone]).
 
+import { isNoSiteAccess, NO_SITE_ACCESS_TRASH_TEXT } from '../shared/siteAccess';
 import { MAX_TRASH_BATCH, type OpError, type OpResult, type PageOp } from '../../shared/protocol';
 import { INCOMPATIBLE_TEXT, isIncompatible, logGoogleProblem, trashWhere } from '../shared/googleProblems';
 import { DELETED_FOR_GOOD_TEXT, StopTrashQueue, type TrashOutcome, type TrashService, type TrashTarget } from './trash';
@@ -236,7 +237,8 @@ export class GoogleTrash implements TrashService {
   private noteProblem(problem: OpError, request: Parameters<typeof trashWhere>[0]): void {
     if (isIncompatible(problem.kind)) logGoogleProblem(trashWhere(request), problem);
     if (problem.kind === 'RATE_LIMIT') this.rest(REST_AFTER_RATE_LIMIT_MS, 'Waiting: Google is limiting requests; trying again in a minute.');
-    if (problem.kind === 'NO_PHOTOS_TAB' || problem.kind === 'SESSION') this.rest(REST_WITHOUT_PHOTOS_MS, 'Waiting: open Google Photos, signed in to this account.');
+    if (isNoSiteAccess(problem)) this.rest(REST_WITHOUT_PHOTOS_MS, NO_SITE_ACCESS_TRASH_TEXT);
+    else if (problem.kind === 'NO_PHOTOS_TAB' || problem.kind === 'SESSION') this.rest(REST_WITHOUT_PHOTOS_MS, 'Waiting: open Google Photos, signed in to this account.');
   }
 
   private rest(ms: number, reason: string): void {

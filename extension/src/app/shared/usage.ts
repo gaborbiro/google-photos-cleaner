@@ -28,6 +28,8 @@ export const CATEGORY_IDS = [
 export const FAILURE_REASONS = [
   // Google Photos (the page script's ErrorKind)
   'photos_closed', 'signed_out', 'unclear_sign_in', 'rate_limit', 'google_error', 'google_changed', 'preview_unavailable',
+  // Photo Cleaner's access to photos.google.com was taken away (shared/siteAccess.ts; since 0.6.19.3)
+  'no_site_access',
   // The connection
   'network', 'timeout',
   // The browser

@@ -5,6 +5,7 @@
 import type { AlbumDto, AlbumItemsPageDto, AlbumsPageDto, DocumentAlbumsDto, LibraryPageDto } from '../../page/normalize';
 import type { ErrorKind, OpError, OpResult, ReadOp } from '../../shared/protocol';
 import { requestDetails, type RequestDetails } from '../shared/problemLog';
+import { isNoSiteAccess, NO_SITE_ACCESS_WAITING_TEXT } from '../shared/siteAccess';
 import type { AlbumRecord, EntryRef, InventoryItem } from './model';
 import type { MediaKey } from '../../shared/ids';
 
@@ -33,6 +34,7 @@ export const TAB_NOT_RESPONDING: OpError = { kind: 'NO_PHOTOS_TAB', message: 'Th
 /** What the user reads while it waits. */
 export function waitingForPhotosText(error: SourceError): string {
   if (error.kind === 'SESSION' && error.maybeGoogleChange) return `${SIGNED_OUT_OR_CHANGED_TEXT} The scan continues by itself once it can.`;
+  if (isNoSiteAccess(error)) return NO_SITE_ACCESS_WAITING_TEXT;
   if (error.kind === 'NO_PHOTOS_TAB' && error.message === TAB_NOT_RESPONDING.message) {
     return 'The Google Photos tab is not responding. Reload it, or close it and open photos.google.com again; the scan continues by itself.';
   }

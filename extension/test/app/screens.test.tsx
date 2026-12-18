@@ -6,6 +6,7 @@
 // the way (no error is logged). What each action does is tested in the models' tests; these check
 // that the buttons and keys are connected to it.
 
+import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import type { Root } from 'react-dom/client';
@@ -67,6 +68,7 @@ vi.mock('../../src/app/categories/shipped', async () => {
 const PHOTOS_TAB = 42;
 const SIGNED_IN: AccountAnswer = { account: { fingerprint: 'account-a', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: PHOTOS_TAB };
 const NO_TAB: AccountAnswer = { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null };
+const NO_ACCESS: AccountAnswer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
 
 /** The background's answer to which account is signed in: as it is, or one at a time, when each is asked. */
 let account: AccountAnswer | { error: string } | (() => Promise<AccountAnswer>);
@@ -79,6 +81,9 @@ let ports: { name: string; posted: unknown[]; disconnected: boolean }[];
 /** What the pages asked of Chrome's side panel, in order. */
 let sidePanelCalls: [string, unknown][];
 let runtimeListeners: Set<(message: unknown, sender: chrome.runtime.MessageSender) => void>;
+/** What the pages asked of Chrome's permissions (access to photos.google.com), and whether the person allows it. */
+let accessRequests: unknown[];
+let accessAllowed: boolean;
 /** Google Photos' trash. */
 let google: FakeGoogle;
 /** Photo Cleaner's website, for the pause switch (site/status.json): the tabs read it while photos wait for the trash. */
@@ -127,6 +132,13 @@ function pretendExtension() {
       open: async (options: unknown) => { sidePanelCalls.push(['open', options]); },
     },
     tabs: { getCurrent: async () => ({ id: 99 }) },
+    permissions: {
+      request: async (permissions: unknown) => {
+        accessRequests.push(permissions);
+        if (accessAllowed) account = SIGNED_IN;
+        return accessAllowed;
+      },
+    },
   });
 }
 
@@ -231,6 +243,8 @@ beforeEach(() => {
   ports = [];
   eraseAnswer = { ok: true };
   sidePanelCalls = [];
+  accessRequests = [];
+  accessAllowed = true;
   runtimeListeners = new Set();
   google = new FakeGoogle();
   website = new FakeWebsite();
@@ -375,6 +389,30 @@ describe('the pages draw', () => {
     account = NO_TAB;
     const root = await open('popup');
     await shows(root, 'Photo Cleaner works inside Google Photos', 'Open Google Photos');
+  });
+
+  for (const page of ['popup', 'panel'] as const) {
+    it(`${page} without access to photos.google.com says so, and Allow access asks for it, then shows the account`, async () => {
+      account = NO_ACCESS;
+      await scannedAndAnalysed(indexedDB);
+      const root = await open(page);
+      await shows(root, NO_SITE_ACCESS_TEXT, ALLOW_ACCESS_LABEL);
+      // Opening Google Photos would not help: Chrome would not let Photo Cleaner in.
+      expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Open Google Photos');
+      await click(root, ALLOW_ACCESS_LABEL);
+      await vi.waitFor(() => expect(accessRequests).toEqual([{ origins: ['https://photos.google.com/*'] }]));
+      await shows(root, 'someone@example.com');
+      expect(root.textContent).not.toContain(NO_SITE_ACCESS_TEXT);
+    });
+  }
+
+  it('popup: access refused in the browser’s dialog keeps offering it', async () => {
+    account = NO_ACCESS;
+    accessAllowed = false;
+    const root = await open('popup');
+    await click(root, ALLOW_ACCESS_LABEL);
+    await vi.waitFor(() => expect(accessRequests).toHaveLength(1));
+    await shows(root, NO_SITE_ACCESS_TEXT, ALLOW_ACCESS_LABEL);
   });
 
   it('panel: the account and its Scan', async () => {
@@ -1358,6 +1396,21 @@ describe('clicks and keys reach what they should', () => {
     expect(noticeButton?.textContent).toBe('Open Google Photos');
     noticeButton!.click();
     await photosOpenedWithPanel();
+    expect(await jobs.get(waiting.id)).toMatchObject({ status: 'paused', resumeWhenPhotosOpen: true });
+  });
+
+  it('scan paused for want of access to photos.google.com offers to allow it, which asks the browser', async () => {
+    const jobs = new IndexedDbJobStore(indexedDB);
+    const waiting = endJob(startScanJob('account-a', NOW), 'paused', NO_SITE_ACCESS_WAITING_TEXT, NOW, true);
+    await jobs.update(waiting.id, () => waiting);
+    const root = await open('review', '?account=account-a');
+    await shows(root, NO_SITE_ACCESS_WAITING_TEXT);
+    const noticeButton = root.querySelector<HTMLButtonElement>('.scan-step .scan-notice button');
+    expect(noticeButton?.textContent).toBe(ALLOW_ACCESS_LABEL);
+    noticeButton!.click();
+    await vi.waitFor(() => expect(accessRequests).toEqual([{ origins: ['https://photos.google.com/*'] }]));
+    // Nothing else: the service worker hears the access come back and sets up the Photos tabs, so the scan carries on.
+    expect(requests('app-open-photos')).toEqual([]);
     expect(await jobs.get(waiting.id)).toMatchObject({ status: 'paused', resumeWhenPhotosOpen: true });
   });
 

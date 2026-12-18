@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT } from '../../src/app/shared/siteAccess';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { endJob, ENGINE_FAILED_TEXT, jobId, NO_PROGRESS, pauseJob, reportProgress, startScanJob } from '../../src/app/shared/job';
@@ -33,6 +34,13 @@ let tabs: {
   reload: ReturnType<typeof vi.fn>;
 };
 let executeScript: ReturnType<typeof vi.fn>;
+/** Chrome's permissions: whether Photo Cleaner may use photos.google.com (Site access), and its events. */
+let permissions: {
+  allowed: boolean;
+  contains: ReturnType<typeof vi.fn>;
+  onAdded: ReturnType<typeof event<[chrome.permissions.Permissions]>>;
+  onRemoved: ReturnType<typeof event<[chrome.permissions.Permissions]>>;
+};
 let focusWindow: ReturnType<typeof vi.fn>;
 let runtimeSend: ReturnType<typeof vi.fn>;
 let contextCreate: ReturnType<typeof vi.fn>;
@@ -61,6 +69,12 @@ beforeEach(async () => {
     reload: vi.fn(async (tabId: number) => { updated.emit(tabId, { status: 'complete' }, { ...tab, id: tabId }); }),
   };
   executeScript = vi.fn().mockResolvedValue([]);
+  permissions = {
+    allowed: true,
+    contains: vi.fn(async () => permissions.allowed),
+    onAdded: event(),
+    onRemoved: event(),
+  };
   focusWindow = vi.fn().mockResolvedValue(undefined);
   runtimeSend = vi.fn().mockResolvedValue(undefined);
   contextCreate = vi.fn();
@@ -93,6 +107,7 @@ beforeEach(async () => {
     tabs: { ...tabs, onUpdated: updated, onRemoved: removed },
     windows: { update: focusWindow },
     scripting: { executeScript },
+    permissions,
     sidePanel,
     contextMenus: { create: contextCreate, onClicked: contextClicked },
     offscreen,
@@ -618,6 +633,47 @@ describe('running a request in a Google Photos tab', () => {
       expect(await send(read)).toEqual(done);
       expect(keptAwake()).toEqual([42, 42]);
     });
+  });
+});
+
+describe('access to photos.google.com taken away (Site access off, or "On click")', () => {
+  const read = { kind: 'app-run-op', account: 'acc1', op: 'listLibraryPage', params: {} } as const;
+  const trash = { kind: 'app-run-op', account: 'acc1', op: 'moveToTrash', params: { account: 'acc1', dedupKeys: ['d1'] } } as const;
+
+  beforeEach(() => {
+    permissions.allowed = false;
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+  });
+
+  it('the popup and panel are told so, and offered to allow it, not that no Google Photos tab is open', async () => {
+    // Without the access Chrome hides which tabs are Google Photos: the query finds none.
+    tabs.query.mockResolvedValue([]);
+    const answer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
+    expect(await send({ kind: 'app-account' })).toEqual(answer);
+    expect(await send({ kind: 'app-account', tabId: 42 })).toEqual(answer);
+    expect(tabs.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a read or a trash request is not sent, and answers that it waits for the access', async () => {
+    expect(await send(read)).toEqual({ ok: false, error: NO_SITE_ACCESS });
+    expect(await send(trash)).toEqual({ ok: false, error: NO_SITE_ACCESS });
+    expect(tabs.sendMessage).not.toHaveBeenCalled();
+    expect(executeScript).not.toHaveBeenCalled();
+  });
+
+  it('once allowed again, every open Photos tab gets the panel and the page script, which says it is ready, so waiting work carries on', async () => {
+    tabs.query.mockResolvedValue([{ ...tab, id: 1 }, { ...tab, id: 2, discarded: true }]);
+    permissions.allowed = true;
+    permissions.onAdded.emit({ origins: ['https://photos.google.com/*'] });
+    await vi.waitFor(() => expect([...sidePanel.options.keys()].sort()).toEqual([1, 2]));
+    await vi.waitFor(() => expect(executeScript.mock.calls.map(([{ target }]) => target.tabId)).toEqual([1, 1]));
+  });
+
+  it('other permissions changing set nothing up', async () => {
+    permissions.onAdded.emit({ origins: ['https://example.com/*'] });
+    permissions.onAdded.emit({ permissions: ['idle'] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(tabs.query).not.toHaveBeenCalled();
   });
 });
 

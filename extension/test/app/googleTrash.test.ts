@@ -1,6 +1,7 @@
 // The real trash, against a pretend Google Photos that keeps its own trash and can be told to fail:
 // what counts is where each photo is afterwards, and passing failures are tried again, not lost.
 
+import { NO_SITE_ACCESS, NO_SITE_ACCESS_TRASH_TEXT } from '../../src/app/shared/siteAccess';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
@@ -141,6 +142,13 @@ describe('the real trash', () => {
       expect(trash.waitingReason(), kind).toMatch(reason);
       now += REST_AFTER_RATE_LIMIT_MS;
     }
+  });
+
+  it('without access to photos.google.com, rests saying so, and the photo is tried again later, not failed', async () => {
+    const now = 0;
+    const trash = new GoogleTrash(async () => ({ ok: false, error: { ...NO_SITE_ACCESS } }), () => now);
+    expect(await trash.moveToTrash('acc', [target(1)])).toMatchObject([{ succeeded: false, uncertain: true }]);
+    expect(trash.waitingReason()).toBe(NO_SITE_ACCESS_TRASH_TEXT);
   });
 
   it('Google answering yes while the photo stays where it was is a failure at once, saying so', async () => {

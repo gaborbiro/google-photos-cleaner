@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
+import { SourceError, waitingForPhotosText } from '../../src/app/scan/source';
 import { NO_ANALYSIS } from '../../src/app/ai/analysis';
 import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportProgress, setFullSpeed, startAnalysisJob, startScanJob } from '../../src/app/shared/job';
 import type { ReportView } from '../../src/app/scan/report';
@@ -207,6 +209,15 @@ describe('one Scan in two stages', () => {
       .toEqual({ action: 'open-photos', actionLabel: 'Open Google Photos', target: 'library-scan' });
     expect(scanView(scanned, endJob(analysing, 'paused', waitingForPhotos, 2_000, true), NOW, 'tab').steps[1].noticeAction)
       .toEqual({ action: 'open-photos', actionLabel: 'Open Google Photos', target: 'analysis' });
+  });
+
+  it('offers to allow access, not to open Google Photos, when either stage waits for access to photos.google.com', () => {
+    const waiting = waitingForPhotosText(new SourceError(NO_SITE_ACCESS.kind, NO_SITE_ACCESS.message));
+    expect(waiting).toBe(NO_SITE_ACCESS_WAITING_TEXT);
+    expect(scanView(endJob(reading, 'paused', waiting, 2_000, true), null, NOW, 'tab'))
+      .toMatchObject({ title: 'Scan paused', action: 'allow-access', actionLabel: ALLOW_ACCESS_LABEL, target: 'library-scan', notice: waiting });
+    expect(scanView(scanned, endJob(analysing, 'paused', waiting, 2_000, true), NOW, 'tab').steps[1].noticeAction)
+      .toEqual({ action: 'allow-access', actionLabel: ALLOW_ACCESS_LABEL, target: 'analysis' });
   });
 
   it('says "1 entry", not "1 entries"', () => {
@@ -583,9 +594,16 @@ describe('the popup and the panel', () => {
     expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 3 }))
       .toMatchObject({ state: 'problem', problemText: 'Google Photos is signed out in this tab.', offerPhotos: true });
     expect(surfaceView({ account: { fingerprint: 'acc1', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: 3 }))
-      .toEqual({ state: 'account', problemText: null, account: 'acc1', accountName: 'someone@example.com', offerPhotos: false, panelTab: 3 });
+      .toEqual({ state: 'account', problemText: null, account: 'acc1', accountName: 'someone@example.com', offerPhotos: false, offerAccess: false, panelTab: 3 });
     // The panel is offered only with an account: a signed-out tab's panel would have nothing to show.
     expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 3 })).toMatchObject({ panelTab: null });
+  });
+
+  it('offer to allow access, not to open Google Photos, when Photo Cleaner may no longer use photos.google.com', () => {
+    expect(surfaceView({ account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true }))
+      .toEqual({ state: 'problem', problemText: NO_SITE_ACCESS_TEXT, account: null, accountName: null, offerPhotos: false, offerAccess: true, panelTab: null });
+    // Every other answer without an account offers Google Photos instead.
+    expect(surfaceView({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null })).toMatchObject({ offerAccess: false });
   });
 
   it('say why when the extension itself failed, not that no Google Photos tab is open', () => {

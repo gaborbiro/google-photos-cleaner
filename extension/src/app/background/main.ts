@@ -20,6 +20,7 @@ import { SIGNED_OUT_OR_CHANGED_TEXT, TAB_NOT_RESPONDING } from '../scan/source';
 import { ENGINE_FAILED_TEXT } from '../shared/job';
 import { keepProblemsHere, problemsSaved, recordFreeze, recordUnexpectedReport } from '../shared/problemLog';
 import { HEARTBEAT_PORT, libraryPhotosFrom } from '../shared/pageWatch';
+import { aboutPhotos, hasSiteAccess, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT } from '../shared/siteAccess';
 import { checkedBeat, FreezeWatch, TICK_MS, type HeartbeatFreeze } from './freezeWatch';
 import { IndexedDbJobStore } from '../shared/store';
 import { isAppRequest, isMalformedAppRequest, markScanning, panelOptions, reviewUrl, SHOW_EMBEDDING_STATS, type AccountAnswer, type AppRequest, type ReviewTab } from '../shared/messages';
@@ -157,6 +158,8 @@ async function askAccount(tab: chrome.tabs.Tab): Promise<{ answer: AccountAnswer
  * (signed out…), before one that is asleep or not responding.
  */
 async function accountOf(tab: chrome.tabs.Tab | undefined): Promise<AccountAnswer> {
+  // Without the access Chrome hides which tabs are Google Photos, so this comes first: not "no tab is open".
+  if (!(await hasSiteAccess())) return { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
   const tabs = tab?.url?.startsWith(PHOTOS_URL) ? [tab] : await photosTabs();
   if (tabs.length === 0) return { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null };
   const asked = tabs.map(askAccount);
@@ -312,6 +315,7 @@ async function statusOf(tab: chrome.tabs.Tab): Promise<{ fingerprint: string } |
  * out, rather than asking for a Google Photos tab that is already open.
  */
 async function tabFor(account: string): Promise<{ tabId: number } | { failure: OpError }> {
+  if (!(await hasSiteAccess())) return { failure: NO_SITE_ACCESS };
   const tabs = await photosTabs();
   const known = tabs.find((t) => t.id !== undefined && tabAccounts.get(t.id) === account);
   const failures: OpError[] = [];
@@ -706,6 +710,17 @@ function carryOnSavedWork(): void {
   wakeEngineIfWorkLeft().catch((error: unknown) => console.error('Photo Cleaner: could not start the saved work again', error));
 }
 chrome.runtime.onStartup.addListener(carryOnSavedWork);
+/**
+ * Photos tabs open before Photo Cleaner could use them (opened before an install, or while its access to
+ * photos.google.com was taken away) get the panel, and the page script once awake. The page script announces itself
+ * (app-photos-ready), so a scan waiting for Google Photos carries on.
+ */
+function setUpOpenPhotosTabs(after: string): void {
+  photosTabs().then((tabs) => tabs.forEach((tab) => {
+    offerPanel(tab).catch((e: unknown) => console.warn('Photo Cleaner: could not offer the panel in a Photos tab', e));
+    if (tab.id !== undefined && !tab.discarded) injectInto(tab.id).catch((e: unknown) => console.warn('Photo Cleaner: could not put the page script into a Photos tab', e));
+  }), (error: unknown) => console.warn(`Photo Cleaner: could not list the Google Photos tabs after ${after}`, error));
+}
 chrome.runtime.onInstalled.addListener(() => {
   carryOnSavedWork();
   chrome.contextMenus.create({
@@ -714,11 +729,17 @@ chrome.runtime.onInstalled.addListener(() => {
     contexts: ['image'],
     documentUrlPatterns: [`${chrome.runtime.getURL('review.html')}*`],
   });
-  // Photos tabs opened before the install get the panel, and the page script once awake.
-  photosTabs().then((tabs) => tabs.forEach((tab) => {
-    offerPanel(tab).catch((e: unknown) => console.warn('Photo Cleaner: could not offer the panel in a Photos tab', e));
-    if (tab.id !== undefined && !tab.discarded) injectInto(tab.id).catch((e: unknown) => console.warn('Photo Cleaner: could not put the page script into a Photos tab', e));
-  }), (error: unknown) => console.warn('Photo Cleaner: could not list the Google Photos tabs after an install', error));
+  setUpOpenPhotosTabs('an install');
+});
+// The person allowed Photo Cleaner to use photos.google.com again (its button, or the browser's Site access).
+chrome.permissions.onAdded.addListener((permissions) => {
+  if (!aboutPhotos(permissions.origins)) return;
+  console.info('Photo Cleaner: allowed to use photos.google.com again');
+  setUpOpenPhotosTabs('access was allowed');
+});
+// Taken away: said where it shows (the popup, panel and review tab ask every few seconds), and the work waits.
+chrome.permissions.onRemoved.addListener((permissions) => {
+  if (aboutPhotos(permissions.origins)) console.info('Photo Cleaner: no longer allowed to use photos.google.com');
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== STATS_MENU_ID || tab?.id === undefined) return;

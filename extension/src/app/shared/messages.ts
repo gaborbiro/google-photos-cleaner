@@ -100,6 +100,8 @@ export interface AccountAnswer {
   photosTabOpen: boolean | null;
   /** The Photos tab this answer is about (the popup opens its panel); null when none. */
   tabId: number | null;
+  /** True when Photo Cleaner isn't allowed to use photos.google.com (shared/siteAccess.ts): the pages offer to allow it. */
+  noSiteAccess?: boolean;
 }
 
 /**

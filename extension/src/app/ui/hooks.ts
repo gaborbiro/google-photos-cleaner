@@ -1,6 +1,7 @@
 // State the surfaces watch. The saved jobs come straight from the browser database and are
 // re-read whenever any surface or the background page saves a change.
 
+import { requestSiteAccess } from '../shared/siteAccess';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emitUsage } from '../shared/usageClient';
 import { jobId, type AnalysisJob, type Job, type JobKind, type ScanJob } from '../shared/job';
@@ -249,6 +250,15 @@ export async function openPhotos(): Promise<void> {
   await showPanel(tabId);
 }
 
+/**
+ * Asks the person to let Photo Cleaner use photos.google.com again (the browser's own dialog); only from a click.
+ * The service worker hears when it is given and sets up the open Photos tabs, so waiting work carries on.
+ */
+export async function allowSiteAccess(): Promise<void> {
+  const allowed = await requestSiteAccess();
+  if (!allowed) console.info('Photo Cleaner: access to photos.google.com was not given');
+}
+
 /** The extension's version, as its manifest says: "0.4.14". */
 export function extensionVersion(): string {
   return chrome.runtime.getManifest().version;
@@ -261,14 +271,18 @@ export function extensionVersion(): string {
  */
 export function useSignedInScan(tabId?: number): {
   view: SurfaceView; scan: ScanJob | null | undefined; analysis: AnalysisJob | null | undefined; report: ReportView | null | undefined; launch: LaunchButton;
+  /** Asks for access to photos.google.com again (from a click), then checks the account at once. */
+  allowAccess: () => void;
 } {
-  const view = surfaceView(useAccount(tabId).answer);
+  const { answer, refresh } = useAccount(tabId);
+  const view = surfaceView(answer);
+  const allowAccess = useCallback(() => void allowSiteAccess().then(refresh), [refresh]);
   const scan = useScanJob(view.account);
   const analysis = useAnalysisJob(view.account);
   const choices = useProtectionChoices(view.account);
   const report = useReport(view.account, scan, choices);
   const launch = launchButton(useReviewSummary(view.account), scan, analysis, choices, Date.now());
-  return { view, scan, analysis, report, launch };
+  return { view, scan, analysis, report, launch, allowAccess };
 }
 
 /** How many duplicate groups [account] has waiting, as last worked out, kept up to date; null when unknown. */

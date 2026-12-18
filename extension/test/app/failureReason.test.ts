@@ -6,6 +6,7 @@ import { keepProblems, problemsSaved, type ProblemEntry } from '../../src/app/sh
 import * as usage from '../../src/app/shared/usageClient';
 import { SourceError } from '../../src/app/scan/source';
 import { ERROR_KINDS } from '../../src/shared/protocol';
+import { NO_SITE_ACCESS } from '../../src/app/shared/siteAccess';
 
 const named = (name: string, message: string) => Object.assign(new Error(message), { name });
 
@@ -16,6 +17,8 @@ const named = (name: string, message: string) => Object.assign(new Error(message
 const EXAMPLES: Record<FailureReason, unknown[]> = {
   photos_closed: [new SourceError('NO_PHOTOS_TAB', 'no tab'), { kind: 'NO_PHOTOS_TAB', message: 'no tab' }],
   signed_out: [new SourceError('SESSION', 'signed out')],
+  // The browser's Site access for Photo Cleaner turned off, or "On click" (shared/siteAccess.ts).
+  no_site_access: [new SourceError(NO_SITE_ACCESS.kind, NO_SITE_ACCESS.message), { ...NO_SITE_ACCESS }],
   unclear_sign_in: [new SourceError('SESSION', 'no tokens', null, null, null, null, true)],
   rate_limit: [new SourceError('RATE_LIMIT', '429', 429)],
   google_error: [new SourceError('RPC_ERROR', 'error code 3', null, 3)],

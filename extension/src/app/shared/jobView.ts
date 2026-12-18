@@ -14,6 +14,7 @@ import type { AccountAnswer, ReviewTab } from './messages';
 import type { ReviewSummary } from '../duplicates/reviewStore';
 import type { ProtectionChoices } from './preferences';
 import type { FreezeEntry, PreviewEntry, ProblemEntry, RunEntry } from './problemLog';
+import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS_WAITING_TEXT } from './siteAccess';
 import type { UsageAnswer } from './usage';
 
 /**
@@ -24,7 +25,7 @@ export function accountLabel(fingerprint: string, email: string | null): string 
   return email ?? `account ${fingerprint.slice(0, 8)}…`;
 }
 
-export type ScanAction = 'start' | 'pause' | 'resume' | 'restart' | 'restart-engine' | 'open-photos';
+export type ScanAction = 'start' | 'pause' | 'resume' | 'restart' | 'restart-engine' | 'open-photos' | 'allow-access';
 
 interface ScanSummary {
   /** "Not scanned yet", "Scanning", "Scan paused", "Scan stopped", "Scan complete" or "Scan out of date". */
@@ -183,6 +184,16 @@ function staleMidAnalysis(scan: ScanJob | null, analysis: AnalysisJob | null, no
 const STALE_MID_ANALYSIS_TEXT =
   `Out of date, so nothing can be trashed yet: ${ALBUMS_READ_TOO_LONG_AGO}. The “Check for new photos” button reads your photos and every album again; the analysis then carries on where it was.`;
 
+/**
+ * The button of a stage that waits for Google Photos: Allow access when Photo Cleaner may no longer use
+ * photos.google.com (its [notice] says so), else Open Google Photos.
+ */
+function waitingForPhotos(notice: string | null): { action: ScanAction; actionLabel: string } {
+  return notice === NO_SITE_ACCESS_WAITING_TEXT
+    ? { action: 'allow-access', actionLabel: ALLOW_ACCESS_LABEL }
+    : { action: 'open-photos', actionLabel: 'Open Google Photos' };
+}
+
 /** Stage 1: reading the photo list (the library scan). */
 function readingView(scan: ScanJob, fullSpeed: boolean | null, nowMs: number): ScanSummary {
   const p = scan.progress;
@@ -207,9 +218,7 @@ function readingView(scan: ScanJob, fullSpeed: boolean | null, nowMs: number): S
       if (notResponding(scan, nowMs)) return { ...base, ...NOT_RESPONDING };
       return { ...base, title: 'Scanning', indeterminate: true, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
     case 'paused':
-      if (scan.resumeWhenPhotosOpen === true) {
-        return { ...base, title: 'Scan paused', tone: 'caution', action: 'open-photos', actionLabel: 'Open Google Photos', tabStatus: 'needed' };
-      }
+      if (scan.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
       return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Start a new scan', tabStatus: 'needed' };
@@ -273,9 +282,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
       if (notResponding(job, nowMs)) return { ...base, ...NOT_RESPONDING };
       return { ...base, title: 'Scanning', waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
     case 'paused':
-      if (job.resumeWhenPhotosOpen === true) {
-        return { ...base, title: 'Scan paused', tone: 'caution', action: 'open-photos', actionLabel: 'Open Google Photos', tabStatus: 'needed' };
-      }
+      if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
       return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Try again', tabStatus: 'needed' };
@@ -661,17 +668,23 @@ export interface SurfaceView {
    * doesn't flash up each time the popup opens.
    */
   offerPhotos: boolean;
+  /**
+   * The popup and panel offer Allow access to Google Photos, in place of Open Google Photos: Photo Cleaner may no longer
+   * use photos.google.com (shared/siteAccess.ts), so opening it would not help.
+   */
+  offerAccess: boolean;
   /** The popup offers Open panel in Google Photos, on this Photos tab: the one signed in to [account]. */
   panelTab: number | null;
 }
 
 export function surfaceView(answer: AccountAnswer | undefined): SurfaceView {
-  const none = { problemText: null, account: null, accountName: null, panelTab: null };
+  const none = { problemText: null, account: null, accountName: null, panelTab: null, offerAccess: false };
   if (answer === undefined) return { ...none, state: 'looking', offerPhotos: false };
   if (answer.account) {
     const { fingerprint, email } = answer.account;
-    return { state: 'account', problemText: null, account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false, panelTab: answer.tabId };
+    return { ...none, state: 'account', account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false, panelTab: answer.tabId };
   }
+  if (answer.noSiteAccess === true) return { ...none, state: 'problem', problemText: answer.problem, offerPhotos: false, offerAccess: true };
   return { ...none, state: answer.photosTabOpen === false ? 'no-photos' : 'problem', problemText: answer.problem, offerPhotos: true };
 }
 

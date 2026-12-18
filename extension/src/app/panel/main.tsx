@@ -8,6 +8,7 @@ import { panelTab } from '../shared/messages';
 import { LOCAL_BUILD, WORKTREE } from '../shared/version';
 import { extensionVersion, send, usePageWatch, useSignedInScan, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
+import { ALLOW_ACCESS_LABEL } from '../shared/siteAccess';
 
 const TAB_ID = panelTab(location.search);
 const VERSION_LABEL = versionLabel(extensionVersion(), LOCAL_BUILD, WORKTREE);
@@ -16,7 +17,7 @@ function Panel() {
   useUsageSurface('panel', 'panel');
   usePageWatch('panel');
   useStartOverWhenErased();
-  const { view, scan, analysis, report, launch } = useSignedInScan(TAB_ID);
+  const { view, scan, analysis, report, launch, allowAccess } = useSignedInScan(TAB_ID);
   return (
     <main className="panel">
       <header className="surface-header">
@@ -29,6 +30,7 @@ function Panel() {
       <UsageCard place="surface" />
       {view.state === 'looking' && <p className="muted">Checking which account is signed in…</p>}
       {view.problemText && <p className="warn">{view.problemText}</p>}
+      {view.offerAccess && <button className="primary" onClick={allowAccess}>{ALLOW_ACCESS_LABEL}</button>}
       {view.account && scan !== undefined && analysis !== undefined && <ScanCard account={view.account} scan={scan} analysis={analysis} report={report} surface="panel" />}
       <div className="explanation">
         <p>

@@ -356,6 +356,19 @@ running.
    `__photoCleanerEngineStarted = false; setTimeout(() => { throw new Error('test') })`. The scan
    pauses with "Photo Cleaner's background work couldn't start…", the background page closes, and
    Copy diagnostics lists "background page: could not start" with "Error: test". Resume carries on.
+6. Access to photos.google.com taken away (`shared/siteAccess.ts`). Install a packed or store build if you
+   can: an unpacked one never shows the install dialog, but its Site access works the same.
+   - During a scan, `chrome://extensions` → Photo Cleaner → Details → **Site access** → "On click", then
+     reload the Photos tab. The scan pauses with "Photo Cleaner isn’t allowed to use photos.google.com…" and an
+     **Allow access to Google Photos** button; the popup and the panel say the same with the same button, never
+     "No Google Photos tab is open" or "not responding", and offer no Open Google Photos.
+   - Click **Allow access to Google Photos** in the popup: the browser asks; allow. (The popup may close as the
+     browser's dialog opens; that's the browser's doing.) Without reloading anything, within a few seconds the
+     Photos tab gets the page script and the scan carries on by itself; Site access says "On all sites" or
+     "On photos.google.com".
+   - Do it again, but refuse in the browser's dialog: nothing changes, and the button is still offered.
+   - With photos queued for the trash, take the access away: the trash queue waits, saying so, and sends nothing;
+     allowed again, it carries on. Nothing is trashed twice.
 
 ## 7a. Freezes and slow previews
 

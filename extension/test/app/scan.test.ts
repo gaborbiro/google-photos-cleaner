@@ -2,6 +2,7 @@
 // ScanInventoryUseCaseTest, against the real IndexedDB store (in memory) and the shared
 // Kotlin protection rules.
 
+import { NO_SITE_ACCESS, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
 import { describe, expect, it, vi } from 'vitest';
 import { latestReport, reportKey, reportView } from '../../src/app/scan/report';
@@ -450,6 +451,14 @@ describe('library scan', () => {
     expect(paused.outcome).toEqual({
       kind: 'paused', reason: 'Google Photos was closed. Open photos.google.com, signed in to this account; the scan continues by itself.', untilPhotosOpen: true, why: 'photos_closed',
     });
+  });
+
+  it('access to photos.google.com taken away pauses until it is allowed again, saying so', async () => {
+    const store = newStore();
+    const source = standardAccount();
+    source.failure = (op, call) => (op === 'library' && call === 3 ? new SourceError(NO_SITE_ACCESS.kind, NO_SITE_ACCESS.message) : null);
+    const paused = await scan(source, store);
+    expect(paused.outcome).toEqual({ kind: 'paused', reason: NO_SITE_ACCESS_WAITING_TEXT, untilPhotosOpen: true, why: 'no_site_access' });
   });
 
   it('after a lost session a new scan resumes from the saved page', async () => {
