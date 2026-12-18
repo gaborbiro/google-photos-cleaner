@@ -59,7 +59,10 @@ export function wakeTrashQueue(): void {
   });
 }
 
-async function loadQueue(stores: DuplicatesStores, account: string, nowMs: number, decided = true): Promise<LoadedQueue> {
+/** What [loadQueue] reads: the Clutter tab, with stores of its own, reads the moments too. */
+type QueueStores = Pick<DuplicatesStores, 'inventory' | 'analysis' | 'review' | 'preferences' | 'choices'>;
+
+async function loadQueue(stores: QueueStores, account: string, nowMs: number, decided = true): Promise<LoadedQueue> {
   const { inventory, analysis, review, preferences } = stores;
   // The last finished scan, even while a newer one is being read: approvals from it wait for that one (trash.ts).
   const run = await inventory.shownRun(account);
@@ -127,10 +130,10 @@ export function reviewDeps(account: string, stores: DuplicatesStores = sharedSto
 
 /**
  * Every moment of near-duplicates in [account]'s library, by the shared grouping rules, decided ones too (as
- * media keys): the developer clutter page copies a label to a photo's near-duplicates. Empty while the groups
- * can't be built (no finished scan).
+ * media keys): the Clutter tab keeps each moment's photos together, and the developer clutter page copies a label to a
+ * photo's near-duplicates. Empty while the groups can't be built (no finished scan).
  */
-export async function duplicateMoments(account: string, stores: DuplicatesStores = sharedStores(), now: () => number = Date.now): Promise<string[][]> {
+export async function duplicateMoments(account: string, stores: QueueStores = sharedStores(), now: () => number = Date.now): Promise<MediaKey[][]> {
   const queue = await loadQueue(stores, account, now(), false);
   return queue.blocked ? [] : queue.pending.map((g) => g.members.map((m) => m.mediaKey));
 }

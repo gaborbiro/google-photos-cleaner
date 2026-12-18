@@ -388,6 +388,14 @@ describe('the moments of near-duplicates, for copying labels on the developer cl
   it('lists none before a scan', async () => {
     expect(await duplicateMoments('account-a', duplicatesStores(new IDBFactory()), () => NOW)).toEqual([]);
   });
+
+  it('the Clutter tab reads the same moments through its own stores, decided ones too, to keep their photos together', async () => {
+    const lib = await library();
+    const queue = await lib.review.loadQueue();
+    await lib.stores.review.recordDecision('account-a', queue.pending[0]!.id, 'KEPT', [], queue.pending[0]!.members.map((m) => m.mediaKey), NOW);
+    const categories = categoriesDeps('account-a', { ...lib.stores, choices: new IndexedDbChoicesStore(lib.factory) }, { list: AXIS_LIST, settings: STARTING_AXIS_SETTINGS.raw, fingerprints: async () => new Map() }, () => NOW);
+    expect((await categories.moments()).map((m) => [...m].sort())).toEqual([['lib-0', 'lib-1', 'lib-2']]);
+  });
 });
 
 describe('protection choices reach every check', () => {

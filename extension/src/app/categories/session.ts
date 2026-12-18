@@ -7,7 +7,7 @@ import { FACE_MODEL } from '../ai/faces';
 import { IndexedDbReviewStore } from '../duplicates/reviewStore';
 import { loadLatestScan } from '../duplicates/latestScan';
 import { queueForTrash } from '../duplicates/queueForTrash';
-import { wakeTrashQueue } from '../duplicates/session';
+import { duplicateMoments, wakeTrashQueue } from '../duplicates/session';
 import { IndexedDbInventoryStore } from '../scan/inventoryStore';
 import { classify } from '../scan/report';
 import { ALL_PROTECTED, IndexedDbPreferences } from '../shared/preferences';
@@ -207,6 +207,7 @@ export function categoriesDeps(account: string, stores: CategoriesStores = (shar
       const fingerprints = await fingerprintsFor(shipped, embedQuery, say);
       return sortLibrary(photos, shipped.list, shipped.settings, fingerprints, (done, of) => say(`Sorting your photos into categories: ${n(done)} of ${n(of)}…`));
     },
+    moments: () => duplicateMoments(account, stores, now),
     recordChoices: (choices) => stores.choices.record(account, choices),
     trash: (place, mediaKeys) => trash(stores, account, place, mediaKeys, version, now(), wake),
     undoBatch: async (decisionId) => {

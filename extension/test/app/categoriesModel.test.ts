@@ -52,6 +52,9 @@ class FakeCategories {
   /** No Google Photos tab: every thumbnail fails as it does then. */
   noPhotosTab = false;
   sorts = 0;
+  /** The moments of near-duplicates, and how often they were read. */
+  moments: string[][] = [];
+  momentReads = 0;
   /** How often the library was read. */
   loads = 0;
   trashCalls: { place: string; keys: string[] }[] = [];
@@ -103,6 +106,10 @@ class FakeCategories {
         this.sorts++;
         const keys = new Set(photos.map((p) => p.mediaKey));
         return this.places.filter((p) => keys.has(p.mediaKey));
+      },
+      moments: async () => {
+        this.momentReads++;
+        return this.moments.map((m) => m.map(mk));
       },
       recordChoices: async (choices: NewChoice[]) => {
         if (this.failChoices) throw new Error('disk full');
@@ -836,6 +843,45 @@ describe('order and moving around', () => {
     // Vectors are [i, 1] against [1, 0]: the larger i, the more like.
     expect(view().page).toMatchObject({ sort: 'like', likeStatus: 'Most like “a big bowl” first; nothing is hidden.', count: 4 });
     expect(order()).toEqual(['f-3', 'f-2', 'f-1', 'f-0']);
+  });
+
+  it('the photos of a moment of near-duplicates are together, where the first of them is in each order (the user, 2026-12-18)', async () => {
+    const fake = new FakeCategories();
+    // r-3, r-9 and r-20 are near-duplicates, with p-4 (People: never brought onto the receipts' page); r-6 and r-7 another.
+    fake.moments = [['r-20', 'p-4', 'r-3', 'r-9'], ['r-7', 'r-6']];
+    const model = new CategoriesModel(fake.deps());
+    model.start();
+    await settle();
+    model.openReview('receipts');
+    const order = () => tiles(model).map((t) => t.mediaKey);
+    const rest = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `r-${from + i}`);
+    const best = ['r-0', 'r-1', 'r-2', 'r-3', 'r-9', 'r-20', 'r-4', 'r-5', 'r-6', 'r-7', 'r-8', ...rest(10, 19), ...rest(21, 29)];
+    expect(order()).toEqual(best);
+    model.setSort('least');
+    const least = [...rest(21, 29).reverse(), 'r-20', 'r-9', 'r-3', ...rest(10, 19).reverse(), 'r-8', 'r-7', 'r-6', 'r-5', 'r-4', 'r-2', 'r-1', 'r-0'];
+    expect(order()).toEqual(least);
+    // Each photo is taken a day after the one before: Newest is Least sure's order here, Oldest Best's.
+    model.setSort('newest');
+    expect(order()).toEqual(least);
+    model.setSort('oldest');
+    expect(order()).toEqual(best);
+    model.setLikeText('a receipt');
+    model.sortLike();
+    await settle();
+    expect(order()).toEqual(least);
+    // Read with the places, once: a trashing elsewhere moves nothing and reads them not again.
+    fake.approved.add(mk('r-9'));
+    model.libraryChanged();
+    await settle();
+    expect(order()).toEqual(least.filter((k) => k !== 'r-9'));
+    expect(fake.momentReads).toBe(1);
+    // The list's previews are about how sure it is: the surest and least sure photos, whatever their moments.
+    model.closePage('receipts');
+    model.toggleFold('receipts');
+    expect(model.getView().clutter!.folds[0]!.previews.map((r) => r.tiles.map((t) => t.mediaKey))).toEqual([
+      ['r-0', 'r-1', 'r-2', 'r-3', 'r-4', 'r-5', 'r-6', 'r-7'],
+      ['r-29', 'r-28', 'r-27', 'r-26', 'r-25', 'r-24', 'r-23', 'r-22', 'r-21', 'r-20'],
+    ]);
   });
 
   it('a new order fetches the thumbnails of the photos it brings on screen, without waiting for a scroll', async () => {

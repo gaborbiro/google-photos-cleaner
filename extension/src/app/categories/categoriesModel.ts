@@ -109,6 +109,11 @@ export interface CategoriesDeps {
   loadLibrary(): Promise<CategoriesLibrary>;
   /** Each photo's category and tags ([sortLibrary]); [say] tells what it is doing. */
   sort(photos: CategoriesPhoto[], say: (text: string) => void): Promise<Place[]>;
+  /**
+   * The library's moments of near-duplicates, by the shared grouping rules (duplicates/session.ts' duplicateMoments):
+   * a page shows each moment's photos together, not spread over it (the user, 2026-12-18).
+   */
+  moments(): Promise<MediaKey[][]>;
   /** Saves Keep and Stop keeping (the choices store), which every tab reads as the kept photos. */
   recordChoices(choices: NewChoice[]): Promise<void>;
   /** Checks each photo again against a fresh scan and queues those still trashable, as one batch of [place]; throws with the reason if it can't. */
@@ -452,6 +457,29 @@ interface Viewer {
   place: string;
 }
 
+/**
+ * [order] with the photos of each moment of near-duplicates ([momentOf]) together, where the first of them in [order]
+ * is, and in [order] among themselves: 16 shots of one receipt are looked at once, not spread over the page (the user,
+ * 2026-12-18). It only moves photos: none is added or left out.
+ */
+export function momentsTogether<T extends { mediaKey: MediaKey }>(order: readonly T[], momentOf: ReadonlyMap<MediaKey, number>): T[] {
+  const members = new Map<number, T[]>();
+  for (const e of order) {
+    const moment = momentOf.get(e.mediaKey);
+    if (moment === undefined) continue;
+    const list = members.get(moment);
+    if (list) list.push(e);
+    else members.set(moment, [e]);
+  }
+  return order.flatMap((e) => {
+    const moment = momentOf.get(e.mediaKey);
+    if (moment === undefined) return [e];
+    const list = members.get(moment);
+    members.delete(moment);
+    return list ?? [];
+  });
+}
+
 export class CategoriesModel {
   private readonly listeners = new Set<() => void>();
   private readonly decisionListeners = new Set<() => void>();
@@ -460,6 +488,8 @@ export class CategoriesModel {
 
   private library: CategoriesLibrary | null = null;
   private places = new Map<string, Place>();
+  /** Each photo in a moment of near-duplicates, with its moment's number ([CategoriesDeps.moments]): read with the places. */
+  private momentOf = new Map<MediaKey, number>();
   /** The photo keys the categories were last worked out for: they are worked out again when these change. */
   private sortedFor: string | null = null;
   /** The photos kept now, in any tab: as read with the library, and changed at once by K here. */
@@ -679,7 +709,9 @@ export class CategoriesModel {
             this.loadingText = text;
             this.publish();
           });
+          const moments = await this.deps.moments();
           this.places = new Map(places.map((p) => [p.mediaKey, p]));
+          this.momentOf = new Map(moments.flatMap((keys, i) => keys.map((k) => [k, i] as const)));
           this.sortedFor = keys;
         }
       }
@@ -983,6 +1015,7 @@ export class CategoriesModel {
       const score = new Map(base.map((e) => [e.mediaKey, dot(photo(e).vector, like)]));
       page.order = [...base].sort((a, b) => score.get(b.mediaKey)! - score.get(a.mediaKey)!);
     }
+    page.order = momentsTogether(page.order, this.momentOf);
     // After Show, the kept photos it brought are together, first, in the chosen order among themselves.
     if (page.showKept) page.order = [...page.order.filter((e) => page.keptFirst.has(e.mediaKey)), ...page.order.filter((e) => !page.keptFirst.has(e.mediaKey))];
     page.grid.focus = Math.min(page.grid.focus, Math.max(0, page.order.length - 1));
