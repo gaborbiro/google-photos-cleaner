@@ -7,7 +7,7 @@ name: Publish website
 on:
   push:
     branches: [master]
-    paths: ['site/**', 'docs/design/branding-v1/icon-32.png', 'docs/design/branding-v1/icon-128.png', 'docs/design/branding-v1/icon-256.png', '.github/workflows/publish-website.yml']
+    paths: ['site/**', 'docs/design/branding-v1/favicon.ico', 'docs/design/branding-v1/icon-192.png', 'docs/design/branding-v1/icon-128.png', 'docs/design/branding-v1/icon-256.png', '.github/workflows/publish-website.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,9 +27,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # favicon.ico (48, 32, 16) sits at the root, where Google and browsers look by default. Google Search shows a
+      # site's icon only if it is square and at least 48px, ideally a multiple of 48: hence icon-192.png too.
       - name: Site with the brand icons
         run: |
-          cp docs/design/branding-v1/icon-32.png docs/design/branding-v1/icon-128.png docs/design/branding-v1/icon-256.png site/
+          cp docs/design/branding-v1/favicon.ico docs/design/branding-v1/icon-192.png docs/design/branding-v1/icon-128.png docs/design/branding-v1/icon-256.png site/
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
