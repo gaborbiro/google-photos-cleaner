@@ -4,14 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import { calibrationReport, decisionItems, groupingSettings, reviewQueue, type ActiveDecision, type AnalysedPhoto } from '../../src/app/duplicates/rules';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
+import type { Face } from '../../src/app/ai/faces';
 import { fakeDedupKey, fakeItem, FakePhotos, newStore, NOW, scan, mk } from './fakes';
 
 /** A unit vector at [degrees]: photos 3° apart are 99.9% similar, 60° apart 50%. */
 const at = (degrees: number) => Float32Array.from([Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]);
 
-const photo = (index: number, sharpness = 100): AnalysedPhoto => ({
-  mediaKey: mk(`lib-${index}`), sharpness, clipped: 0, analysedAtMs: NOW, uploadedAtMs: null, width: 4000, height: 3000,
+const photo = (index: number, sharpness = 100, faces: Face[] | null = null): AnalysedPhoto => ({
+  mediaKey: mk(`lib-${index}`), sharpness, clipped: 0, analysedAtMs: NOW, uploadedAtMs: null, width: 4000, height: 3000, faces,
 });
+
+/** A face as the analysis keeps it (ai/faces.ts), its nose [noseX] across: 0.5 is between the eyes, 0.55 under the left one. */
+const face = (noseX: number): Face => ({ x: 0.4, y: 0.3, w: 0.2, h: 0.3, score: 0.9, cut: 0, marks: [0.45, 0.4, 0.55, 0.4, noseX, 0.45, 0.46, 0.5, 0.54, 0.5] });
 
 async function library() {
   // Photos 0–2 are a burst (1 s apart, near-identical); 3 is a favourite of the same moment; 4 is different.
@@ -22,6 +26,19 @@ async function library() {
 }
 
 describe('duplicate rules from Kotlin', () => {
+  it('hands each photo\'s faces over: one facing the camera is kept over a sharper one turned away', async () => {
+    const snapshot = await library();
+    const photos = [photo(0, 900, [face(0.55)]), photo(1, 100, [face(0.5)]), photo(2, 50, null), photo(3), photo(4)];
+    const vectors = [at(0), at(2), at(4), at(60), at(120)];
+    const group = reviewQueue(snapshot, NOW, photos, vectors, [], groupingSettings(140), ALL_PROTECTED, new Map()).pending[0]!;
+    expect([group.members[0]!.mediaKey, group.members[0]!.role, group.members[0]!.reasons[0]]).toEqual(['lib-1', 'KEEPER', 'Facing the camera']);
+    // Both 2° from the keeper: in either order. lib-2's faces weren't looked for: judged without them.
+    expect(group.members.slice(1).map((m) => [m.mediaKey, m.role, m.reasons[0]]).sort()).toEqual([
+      ['lib-0', 'PROPOSED', 'Turned away from the camera'],
+      ['lib-2', 'PROPOSED', 'Blurrier than the keeper'],
+    ]);
+  });
+
   it('groups a burst behind its favourite and proposes the rest for the trash', async () => {
     const snapshot = await library();
     const photos = [photo(0, 50), photo(1, 400), photo(2), photo(3), photo(4)];

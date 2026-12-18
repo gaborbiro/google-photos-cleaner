@@ -4,6 +4,7 @@
 
 import { calibrationReportJson, decisionItemsJson, defaultMaxAgeMs, reviewQueueJson } from '../../../generated/kotlin/PhotoCleaner-features-shared-duplicates.mjs';
 import { DUPLICATE_THRESHOLD, type Detail } from '../ai/model';
+import type { Face } from '../ai/faces';
 import type { Eligibility } from '../scan/report';
 import type { InventorySnapshot } from '../scan/model';
 import type { ProtectionChoices } from '../shared/preferences';
@@ -81,6 +82,8 @@ export interface AnalysedPhoto {
   uploadedAtMs: number | null;
   width: number | null;
   height: number | null;
+  /** The faces the analysis found (ai/faces.ts); null when it hasn't looked for them yet. The keeper choice reads them. */
+  faces: readonly Face[] | null;
 }
 
 /** A decision that hasn't been undone. */

@@ -6,6 +6,7 @@ import dev.photocleaner.features.shared.duplicates.calibration.BudgetReport
 import dev.photocleaner.features.shared.duplicates.calibration.CalibrationReports
 import dev.photocleaner.features.shared.duplicates.calibration.LabelledScore
 import dev.photocleaner.features.shared.duplicates.model.DuplicateGroup
+import dev.photocleaner.features.shared.duplicates.model.FaceSighting
 import dev.photocleaner.features.shared.duplicates.model.GroupingSettings
 import dev.photocleaner.features.shared.duplicates.model.PhotoAnalysis
 import dev.photocleaner.features.shared.protection.InventoryClassifier
@@ -48,7 +49,8 @@ fun decisionItemsJson(membersJson: String, kind: String, selectedJson: String): 
  *
  * - [snapshotJson]: the latest library scan (as for classifyInventoryJson), or null before any scan.
  * - [photosJson]: one entry per analysed photo, `{mediaKey, sharpness, clipped, analysedAtMs,
- *   uploadedAtMs, width, height}`, in the same order as [vectors] (their fingerprints).
+ *   uploadedAtMs, width, height, faces}`, in the same order as [vectors] (their fingerprints). `faces` is
+ *   null when they haven't been looked for, else `[{x, y, w, h, cut, marks}]` as ai/faces.ts keeps them.
  * - [decisionsJson]: the decisions not undone, newest first, `{id, groupId, kind, items: [{mediaKey,
  *   dedupKey}], members: [mediaKey], createdAtMs}`.
  * - [settingsJson]: `{threshold, windowMs, maxGroupSize, tokenBudget}`.
@@ -85,6 +87,7 @@ fun reviewQueueJson(
             uploadedAtMs = JsJson.longOrNull(p, "uploadedAtMs"),
             width = JsJson.intOrNull(p, "width"),
             height = JsJson.intOrNull(p, "height"),
+            faces = facesOf(p),
         )
     }
     val decisions = JsJson.list(JSON.parse(decisionsJson), "decisions").map { d ->
@@ -131,6 +134,22 @@ fun calibrationReportJson(labelledJson: String, tokenBudget: Int): String {
         LabelledScore(PairLabel.valueOf(JsJson.string(p, "label")), JsJson.double(p, "score"))
     }
     return JSON.stringify(reportToJs(CalibrationReports.report(tokenBudget, labelled)))
+}
+
+/** A photo's faces ([FaceSighting]), or null when they haven't been looked for. */
+private fun facesOf(photo: dynamic): List<FaceSighting>? {
+    if ((JsJson.field(photo, "faces") as Any?) == null) return null
+    return JsJson.array(photo, "faces").map { f ->
+        val marks = JsJson.array(f, "marks").map { (it as Any?) as? Number ?: throw IllegalArgumentException("a face's marks must be numbers") }
+        FaceSighting(
+            x = JsJson.double(f, "x"),
+            y = JsJson.double(f, "y"),
+            w = JsJson.double(f, "w"),
+            h = JsJson.double(f, "h"),
+            cut = JsJson.double(f, "cut"),
+            marks = marks.map { it.toDouble() }.toDoubleArray(),
+        )
+    }
 }
 
 private fun groupToJs(group: DuplicateGroup): dynamic {

@@ -47,6 +47,7 @@ object DuplicateGrouper {
                     clipped = analysis.clipped,
                     pixels = if (width != null && height != null) width.toLong() * height else null,
                     uploadedAtMs = analysis.uploadedAtMs,
+                    faces = analysis.faces?.let { KeeperFaces.facts(it, width, height) },
                 ),
                 vector = analysis.vector,
             )
@@ -120,7 +121,8 @@ object DuplicateGrouper {
         /**
          * Keeper preference: a protected photo (kept anyway), then an unknown one (also
          * kept anyway), then the latest edited copy of the same instant, then the best
-         * quality. Ties go to the photo matching the most others.
+         * quality, among the photos whose faces don't rule them out (KeeperFaces.kt).
+         * Ties go to the photo matching the most others.
          */
         private fun chooseKeeper(nodes: List<Int>): Int {
             fun degree(n: Int) = nodes.count { it != n && score(n, it) != null }
@@ -130,10 +132,11 @@ object DuplicateGrouper {
             if (unknown.isNotEmpty()) return unknown.maxBy(::degree)
             val edits = nodes.filter { n -> nodes.any { o -> o != n && isEditedCopyOf(candidates[n].facts, candidates[o].facts, score(n, o)) } }
             if (edits.isNotEmpty()) return edits.maxBy { candidates[it].facts.uploadedAtMs ?: 0 }
-            val sharpnessRank = rank(nodes) { candidates[it].facts.sharpness }
-            val pixelRank = rank(nodes) { (candidates[it].facts.pixels ?: 0).toDouble() }
-            val exposureRank = rank(nodes) { -candidates[it].facts.clipped }
-            return nodes.maxWith(compareBy<Int> { 0.5 * sharpnessRank.getValue(it) + 0.3 * pixelRank.getValue(it) + 0.2 * exposureRank.getValue(it) }.thenBy(::degree))
+            val pool = KeeperFaces.group(nodes.map { candidates[it].facts })?.eligibleForKeeper()?.map { nodes[it] } ?: nodes
+            val sharpnessRank = rank(pool) { candidates[it].facts.sharpness }
+            val pixelRank = rank(pool) { (candidates[it].facts.pixels ?: 0).toDouble() }
+            val exposureRank = rank(pool) { -candidates[it].facts.clipped }
+            return pool.maxWith(compareBy<Int> { 0.5 * sharpnessRank.getValue(it) + 0.3 * pixelRank.getValue(it) + 0.2 * exposureRank.getValue(it) }.thenBy(::degree))
         }
 
         private fun isEditedCopyOf(candidate: PhotoFacts, original: PhotoFacts, similarity: Double?): Boolean {
@@ -155,11 +158,15 @@ object DuplicateGrouper {
             val proposals = members.count { it.first.facts.eligibility == Eligibility.ELIGIBLE }
             if (proposals == 0) return null
             val keeperFacts = keeper.facts
-            val all = listOf(GroupMember(keeperFacts, MemberRole.KEEPER, 1.0, keeperReasons(keeperFacts, members.map { it.first.facts to it.second }))) +
-                members.map { (candidate, similarity) ->
+            // The keeper first, then the members in order, as the faces are compared.
+            val faces = KeeperFaces.group(listOf(keeperFacts) + members.map { it.first.facts })
+            val facesChose = faces?.decided(0) == true
+            val all = listOf(GroupMember(keeperFacts, MemberRole.KEEPER, 1.0, keeperReasons(keeperFacts, members.map { it.first.facts to it.second }, faces.takeIf { facesChose }))) +
+                members.mapIndexed { i, (candidate, similarity) ->
                     val f = candidate.facts
                     if (f.eligibility == Eligibility.ELIGIBLE) {
-                        GroupMember(f, MemberRole.PROPOSED, similarity, deletionReasons(f, keeperFacts, similarity))
+                        val faceReasons = if (facesChose) KeeperFaces.reasons(faces!!.checks[i + 1].issues, faces.usual) else emptyList()
+                        GroupMember(f, MemberRole.PROPOSED, similarity, faceReasons + deletionReasons(f, keeperFacts, similarity))
                     } else {
                         GroupMember(f, MemberRole.REFERENCE, similarity, referenceReasons(f))
                     }
@@ -172,11 +179,13 @@ object DuplicateGrouper {
             )
         }
 
-        private fun keeperReasons(keeper: PhotoFacts, matches: List<Pair<PhotoFacts, Double>>): List<String> = buildList {
+        /** [faces]: the group's faces, when they chose the keeper. */
+        private fun keeperReasons(keeper: PhotoFacts, matches: List<Pair<PhotoFacts, Double>>, faces: KeeperFaces.Group?): List<String> = buildList {
             val others = matches.map { it.first }
             if (keeper.eligibility == Eligibility.PROTECTED) add(protectionText(keeper.protectionReasons))
             if (keeper.eligibility == Eligibility.UNKNOWN) add("Status unknown, so it is kept")
             if (matches.any { (other, similarity) -> isEditedCopyOf(keeper, other, similarity) }) add("Edited or cropped copy, uploaded later")
+            if (faces != null) add(KeeperFaces.keeperReason(faces.usual))
             if (others.all { keeper.sharpness >= it.sharpness }) add("Sharpest")
             val pixels = keeper.pixels
             if (pixels != null && others.all { (it.pixels ?: 0) <= pixels }) add("Highest resolution")

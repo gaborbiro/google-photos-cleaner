@@ -177,6 +177,10 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    not offered). Keep a photo in Clutter that is also in a Duplicates group: there it is **KEEP · kept by you** with
    **Protected: kept by you**; click it: "You kept this photo, so it is never trashed." with **Stop keeping**, which
    makes it selectable again (not selected) in this tab and offered again in Clutter and Search.
+4b. **Faces.** In a burst of people where someone turns away in some photos, the keeper is one with everyone facing
+   the camera, saying **Facing the camera** (one person) or **Everyone facing the camera**; the others say **Turned
+   away from the camera**, **Fewer faces found…** or **A face is cut off at the edge**. A group of landscapes or
+   receipts is chosen as before.
 5. In a long group scrolled down, the next long group brings its top row into view without opening
    the folded toolbars.
 6. Switch to Scan and back: the groups are still there, not rebuilt.

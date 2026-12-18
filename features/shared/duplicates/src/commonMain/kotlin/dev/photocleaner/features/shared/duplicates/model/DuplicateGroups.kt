@@ -29,6 +29,40 @@ class PhotoAnalysis(
     /** The original's size; null when the listing didn't say. */
     val width: Int?,
     val height: Int?,
+    /** The faces the analysis found in it; null when it hasn't looked for them yet. */
+    val faces: List<FaceSighting>? = null,
+)
+
+/**
+ * A face the analysis found, in the photo's own proportions: where its box starts (0–1 from the top left) and how big
+ * it is (0–1 of the photo's width and height).
+ */
+class FaceSighting(
+    val x: Double,
+    val y: Double,
+    val w: Double,
+    val h: Double,
+    /** How much of its box lies outside the photo: 0 (all of it inside) to 1. */
+    val cut: Double,
+    /** Five marks, x then y each, in the same proportions: right eye, left eye, nose tip, right and left corner of the mouth. */
+    val marks: DoubleArray,
+) {
+    init {
+        require(marks.size == 10) { "a face has five marks, x then y (got ${marks.size} numbers)" }
+    }
+}
+
+/** What the keeper choice reads of one face (KeeperFaces.kt). */
+data class FaceFacts(
+    /** Its width, as a share of the photo's. */
+    val width: Double,
+    /** How much of it lies outside the photo, 0–1. */
+    val cut: Double,
+    /**
+     * How far the head is turned to one side: the nose tip's distance from the point between the eyes, along the line
+     * of the eyes, over the eyes' distance apart. 0 when it faces the camera; about 0.5 and more in profile.
+     */
+    val turn: Double,
 )
 
 data class PhotoFacts(
@@ -39,6 +73,8 @@ data class PhotoFacts(
     val clipped: Double,
     val pixels: Long?,
     val uploadedAtMs: Long?,
+    /** Its faces; null when they haven't been looked for yet. */
+    val faces: List<FaceFacts>? = null,
 )
 
 enum class MemberRole {

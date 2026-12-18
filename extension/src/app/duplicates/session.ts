@@ -2,6 +2,7 @@
 // analysis (fingerprints, quality, photo facts), the decisions and Google Photos' trash.
 
 import { IndexedDbAnalysisStore } from '../ai/analysisStore';
+import { FACE_MODEL } from '../ai/faces';
 import { PREFERRED_DETAIL, SIMILARITY_BREAKS } from '../ai/model';
 import { IndexedDbInventoryStore } from '../scan/inventoryStore';
 import { LatestClassification } from '../scan/latestClassification';
@@ -70,6 +71,8 @@ async function loadQueue(stores: QueueStores, account: string, nowMs: number, de
   const settings = await analysis.settings(account);
   const embeddings = settings ? await analysis.embeddings(settings.modelKey, account) : [];
   const info = new Map((await analysis.photoInfo(account)).map((i) => [i.mediaKey, i]));
+  // The faces, for the keeper choice: a photo whose faces haven't been looked for yet is judged without them.
+  const facesOf = new Map((await analysis.faces(FACE_MODEL, account)).map((f) => [f.mediaKey, f.faces]));
   const photos: AnalysedPhoto[] = embeddings.map((e) => {
     const facts = info.get(e.mediaKey);
     return {
@@ -80,6 +83,7 @@ async function loadQueue(stores: QueueStores, account: string, nowMs: number, de
       uploadedAtMs: facts?.uploadedAtMs ?? null,
       width: facts?.width ?? null,
       height: facts?.height ?? null,
+      faces: facesOf.get(e.mediaKey) ?? null,
     };
   });
   // [decided] false: as if nothing were decided or kept, so every group is listed.

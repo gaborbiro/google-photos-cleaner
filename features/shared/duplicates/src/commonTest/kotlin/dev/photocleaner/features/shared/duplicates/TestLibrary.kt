@@ -1,5 +1,6 @@
 package dev.photocleaner.features.shared.duplicates
 
+import dev.photocleaner.features.shared.duplicates.model.FaceSighting
 import dev.photocleaner.features.shared.duplicates.model.PhotoAnalysis
 import dev.photocleaner.features.shared.protection.InventoryClassifier
 import dev.photocleaner.features.shared.protection.model.InventoryClassification
@@ -32,6 +33,8 @@ internal data class Spec(
     val height: Int = 3000,
     val uploadedAtMs: Long = 1_000,
     val mediaType: StoredMediaType = StoredMediaType.PHOTO,
+    /** Null: its faces haven't been looked for yet. */
+    val faces: List<FaceSighting>? = null,
 )
 
 internal fun unit(angleDeg: Double): FloatArray = (angleDeg * PI / 180).let { floatArrayOf(cos(it).toFloat(), sin(it).toFloat()) }
@@ -68,5 +71,5 @@ internal fun librarySnapshot(specs: List<Spec>, run: ScanRun): InventorySnapshot
 }
 
 internal fun analyses(specs: List<Spec>): Map<String, PhotoAnalysis> = specs.associate {
-    it.key to PhotoAnalysis(unit(it.angleDeg), it.sharpness, 0.0, NOW, it.uploadedAtMs, it.width, it.height)
+    it.key to PhotoAnalysis(unit(it.angleDeg), it.sharpness, 0.0, NOW, it.uploadedAtMs, it.width, it.height, it.faces)
 }

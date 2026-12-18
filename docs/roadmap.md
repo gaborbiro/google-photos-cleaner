@@ -152,6 +152,11 @@ packaged app: out of scope.
       same photo; the lowest band was nearly all other shots of the moment, just above where different
       photos begin. Rests on 161 labelled pairs (34 above the threshold at 140): more labels in
       0.90–0.97 would firm it up
+- [x] Faces in the keeper choice (2026-12-18, on a branch to try): in a group with people, a photo where someone
+      turned away, is missing (fewer faces than most of the group's photos) or is cut off at the edge is no longer the
+      keeper when another photo has everyone facing the camera; otherwise quality decides as before
+      (features/shared/duplicates' KeeperFaces.kt, its limits there). Not yet: closed eyes (needs another model), the
+      sharpness of each face, looking down. Its limits are guesses, to check against real groups
 - [x] Kinds of clutter: the Clutter tab ([categories-tab.md](categories-tab.md)), tuned on the developer
       page `dev-clutter.html`. Next steps and later milestones in [cleanup-roadmap.md](cleanup-roadmap.md)
 - [ ] "Add to album…" for search results (a new album or an existing one). A write request, like
