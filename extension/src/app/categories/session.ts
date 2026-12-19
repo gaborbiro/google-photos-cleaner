@@ -2,7 +2,7 @@
 // protection rules, the analysis's fingerprints and faces, the shipped list and its description fingerprints, the trash queue
 // and the choices store.
 
-import { IndexedDbAnalysisStore } from '../ai/analysisStore';
+import { IndexedDbAnalysisStore, type StoredEmbedding, type StoredFaces } from '../ai/analysisStore';
 import { FACE_MODEL } from '../ai/faces';
 import { IndexedDbReviewStore } from '../duplicates/reviewStore';
 import { loadLatestScan } from '../duplicates/latestScan';
@@ -75,16 +75,27 @@ export function listVersion(shipped: Pick<ShippedList, 'list' | 'settings'>): st
   return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
 }
 
-async function loadLibrary(stores: CategoriesStores, account: string, nowMs: number): Promise<CategoriesLibrary> {
-  const latest = await loadLatestScan(stores, account, nowMs);
-  if (latest.blocked) return { blocked: latest.blocked, scanOutOfDate: false, photos: new Map(), photosInLibrary: 0, protection: latest.protection, kept: new Map() };
-  const { analysis } = stores;
-  const { snapshot, classification } = latest;
-  // With every protection on, at the same time: what would protect the photos a switched-off protection lets through.
-  const allOn = classify(snapshot, latest.classifiedAtMs, ALL_PROTECTED, latest.kept);
+/** An account's analysed photos: each one's fingerprint (with its quality) and faces, by media key. */
+interface AnalysedPhotos {
+  analysed: ReadonlyMap<MediaKey, StoredEmbedding>;
+  facesOf: ReadonlyMap<MediaKey, StoredFaces['faces']>;
+}
+
+async function readAnalysed({ analysis }: CategoriesStores, account: string): Promise<AnalysedPhotos> {
   const settings = await analysis.settings(account);
   const analysed = new Map((settings ? await analysis.embeddings(settings.modelKey, account) : []).map((e) => [e.mediaKey, e]));
   const facesOf = new Map((await analysis.faces(FACE_MODEL, account)).map((f) => [f.mediaKey, f.faces]));
+  return { analysed, facesOf };
+}
+
+/** [analysedPhotos]: read only once the scan is usable, as a blocked library needs none. */
+async function loadLibrary(stores: CategoriesStores, account: string, nowMs: number, analysedPhotos: () => Promise<AnalysedPhotos>): Promise<CategoriesLibrary> {
+  const latest = await loadLatestScan(stores, account, nowMs);
+  if (latest.blocked) return { blocked: latest.blocked, scanOutOfDate: false, photos: new Map(), photosInLibrary: 0, protection: latest.protection, kept: new Map() };
+  const { snapshot, classification } = latest;
+  // With every protection on, at the same time: what would protect the photos a switched-off protection lets through.
+  const allOn = classify(snapshot, latest.classifiedAtMs, ALL_PROTECTED, latest.kept);
+  const { analysed, facesOf } = await analysedPhotos();
   const classified = new Map(classification.items.map((i) => [i.mediaKey, i]));
   const wouldProtect = new Map(allOn.items.map((i) => [i.mediaKey, i.protectionReasons as ProtectionReason[]]));
   const googleScreenshots = new Set(snapshot.googleScreenshotMediaKeys);
@@ -199,10 +210,13 @@ let shared: CategoriesStores | null = null;
 export function categoriesDeps(account: string, stores: CategoriesStores = (shared ??= categoriesStores()), shipped: ShippedList = SHIPPED, now: () => number = Date.now, wake: () => void = wakeTrashQueue): CategoriesDeps {
   const places = placesOf(shipped.list);
   const version = listVersion(shipped);
+  // The analysed photos as last read, for a read after decisions only (CategoriesDeps.loadLibrary).
+  let lastAnalysed: AnalysedPhotos | null = null;
+  const analysedPhotos = async (reuse: boolean) => (reuse && lastAnalysed) || (lastAnalysed = await readAnalysed(stores, account));
   return {
     places,
     listVersion: version,
-    loadLibrary: () => loadLibrary(stores, account, now()),
+    loadLibrary: (reuseAnalysis = false) => loadLibrary(stores, account, now(), () => analysedPhotos(reuseAnalysis)),
     sort: async (photos, say): Promise<Place[]> => {
       const fingerprints = await fingerprintsFor(shipped, embedQuery, say);
       return sortLibrary(photos, shipped.list, shipped.settings, fingerprints, (done, of) => say(`Sorting your photos into categories: ${n(done)} of ${n(of)}…`));

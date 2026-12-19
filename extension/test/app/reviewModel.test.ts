@@ -40,6 +40,8 @@ class Fakes implements ReviewDeps {
   notAnalysed = 0;
   decisions: StoredDecision[] = [];
   loads = 0;
+  /** Each build's [reuseAnalysis]: whether it used the fingerprints read before. */
+  reuses: boolean[] = [];
   /** When set, undo waits for it, so the screen can be checked meanwhile. */
   undoGate: Promise<void> | null = null;
   /** Every "groups left" the review reported, oldest first. */
@@ -64,8 +66,9 @@ class Fakes implements ReviewDeps {
     this.groupsLeftReported.push(count);
   }
 
-  async loadQueue(): Promise<LoadedQueue> {
+  async loadQueue(reuseAnalysis = false): Promise<LoadedQueue> {
     this.loads++;
+    this.reuses.push(reuseAnalysis);
     const decided = new Set(this.decisions.filter((d) => d.kind !== 'DEFERRED').map((d) => d.groupId));
     const pending = this.blocked ? [] : this.pending.filter((g) => !decided.has(g.id));
     return {
@@ -228,6 +231,33 @@ describe('the Duplicates review', () => {
     await settle();
     expect(fakes.loads).toBe(2);
     expect(review.getView().group!.tiles[0]!.mediaKey).toBe('d');
+  });
+
+  it('decisions elsewhere rebuild with the fingerprints read before; a finished scan or analysis reads them again (2026-12-18)', async () => {
+    const { review, fakes } = await opened();
+    review.decisionsChangedElsewhere();
+    await settle();
+    review.show();
+    await settle();
+    expect(fakes.reuses).toEqual([false, true, false]);
+  });
+
+  it('after a build that failed, the next one reads the fingerprints again', async () => {
+    const { review, fakes } = await opened();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const load = fakes.loadQueue.bind(fakes);
+    let fail = true;
+    vi.spyOn(fakes, 'loadQueue').mockImplementation(async (reuse) => {
+      if (!fail) return load(reuse);
+      fail = false;
+      fakes.reuses.push(reuse ?? false);
+      throw new Error('database blocked');
+    });
+    review.decisionsChangedElsewhere();
+    await settle();
+    review.decisionsChangedElsewhere();
+    await settle();
+    expect(fakes.reuses).toEqual([false, true, false]);
   });
 
   it('tells Search when it decides or undoes, not when there was nothing to undo', async () => {

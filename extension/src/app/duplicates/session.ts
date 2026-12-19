@@ -1,7 +1,7 @@
 // Connects the Duplicates review to the saved data of one account: the latest library scan, the
 // analysis (fingerprints, quality, photo facts), the decisions and Google Photos' trash.
 
-import { IndexedDbAnalysisStore } from '../ai/analysisStore';
+import { IndexedDbAnalysisStore, type AnalysisSettings } from '../ai/analysisStore';
 import { PREFERRED_DETAIL, SIMILARITY_BREAKS } from '../ai/model';
 import { IndexedDbInventoryStore } from '../scan/inventoryStore';
 import { LatestClassification } from '../scan/latestClassification';
@@ -62,11 +62,14 @@ export function wakeTrashQueue(): void {
 /** What [loadQueue] reads: the Clutter tab, with stores of its own, reads the moments too. */
 type QueueStores = Pick<DuplicatesStores, 'inventory' | 'analysis' | 'review' | 'preferences' | 'choices'>;
 
-async function loadQueue(stores: QueueStores, account: string, nowMs: number, decided = true): Promise<LoadedQueue> {
-  const { inventory, analysis, review, preferences } = stores;
-  // The last finished scan, even while a newer one is being read: approvals from it wait for that one (trash.ts).
-  const run = await inventory.shownRun(account);
-  const snapshot = run ? await inventory.snapshot(run.id) : null;
+/** An account's analysis as the groups are built from it: its settings, and each analysed photo with its fingerprint. */
+interface AnalysedLibrary {
+  settings: AnalysisSettings | null;
+  photos: AnalysedPhoto[];
+  vectors: Float32Array[];
+}
+
+async function readAnalysed({ analysis }: QueueStores, account: string): Promise<AnalysedLibrary> {
   const settings = await analysis.settings(account);
   const embeddings = settings ? await analysis.embeddings(settings.modelKey, account) : [];
   const info = new Map((await analysis.photoInfo(account)).map((i) => [i.mediaKey, i]));
@@ -82,6 +85,16 @@ async function loadQueue(stores: QueueStores, account: string, nowMs: number, de
       height: facts?.height ?? null,
     };
   });
+  return { settings, photos, vectors: embeddings.map((e) => e.vector) };
+}
+
+/** [analysed]: the analysis to build from, read now or as read for the last build. */
+async function loadQueue(stores: QueueStores, account: string, nowMs: number, analysed: () => Promise<AnalysedLibrary>, decided = true): Promise<LoadedQueue> {
+  const { inventory, review, preferences } = stores;
+  // The last finished scan, even while a newer one is being read: approvals from it wait for that one (trash.ts).
+  const run = await inventory.shownRun(account);
+  const snapshot = run ? await inventory.snapshot(run.id) : null;
+  const { settings, photos, vectors } = await analysed();
   // [decided] false: as if nothing were decided or kept, so every group is listed.
   const decisions = !decided ? [] : (await review.activeDecisions(account)).map(({ id, groupId, kind, items, members, createdAtMs }) => ({ id, groupId, kind, items, members, createdAtMs }));
   const kept: ReadonlyMap<MediaKey, KeptBy> = !decided ? new Map() : await loadKept(stores, account);
@@ -90,7 +103,7 @@ async function loadQueue(stores: QueueStores, account: string, nowMs: number, de
   // Where the words for "how close to the keeper" change, at the detail the threshold is for.
   const similarityBreaks = SIMILARITY_BREAKS[detail];
   const queueAt = (atMs: number, maxAgeMs?: number): ReviewQueue =>
-    reviewQueue(snapshot, atMs, photos, embeddings.map((e) => e.vector), decisions, groupingSettings(detail), choices, kept, maxAgeMs);
+    reviewQueue(snapshot, atMs, photos, vectors, decisions, groupingSettings(detail), choices, kept, maxAgeMs);
   const queue = queueAt(nowMs);
   if (queue.blocked !== 'SCAN_STALE') return { ...queue, blocked: queue.blocked, scanOutOfDate: false, similarityBreaks, kept };
   // An old scan proves nothing now, so every photo would be unknown. It is grouped as it was when it
@@ -103,8 +116,11 @@ async function loadQueue(stores: QueueStores, account: string, nowMs: number, de
 }
 
 export function reviewDeps(account: string, stores: DuplicatesStores = sharedStores(), now: () => number = Date.now, wake: () => void = wakeTrashQueue): ReviewDeps {
+  // The analysis as read for the last build, for a build after decisions only (ReviewDeps.loadQueue).
+  let lastAnalysed: AnalysedLibrary | null = null;
+  const analysed = async (reuse: boolean) => (reuse && lastAnalysed) || (lastAnalysed = await readAnalysed(stores, account));
   return {
-    loadQueue: () => loadQueue(stores, account, now()),
+    loadQueue: (reuseAnalysis = false) => loadQueue(stores, account, now(), () => analysed(reuseAnalysis)),
     record: async (group, kind, items) => {
       // Each photo's taken time goes with its trash job, to find it in the library after a restore (googleTrash.ts).
       const takenAt = new Map(group.members.map((m) => [m.mediaKey, m.takenAtMs]));
@@ -134,7 +150,7 @@ export function reviewDeps(account: string, stores: DuplicatesStores = sharedSto
  * photo's near-duplicates. Empty while the groups can't be built (no finished scan).
  */
 export async function duplicateMoments(account: string, stores: QueueStores = sharedStores(), now: () => number = Date.now): Promise<MediaKey[][]> {
-  const queue = await loadQueue(stores, account, now(), false);
+  const queue = await loadQueue(stores, account, now(), () => readAnalysed(stores, account), false);
   return queue.blocked ? [] : queue.pending.map((g) => g.members.map((m) => m.mediaKey));
 }
 
@@ -144,7 +160,7 @@ export async function duplicateMoments(account: string, stores: QueueStores = sh
  * while the groups can't be built (no finished scan).
  */
 export async function refreshReviewSummary(account: string, stores: DuplicatesStores = sharedStores(), now: () => number = Date.now): Promise<void> {
-  const queue = await loadQueue(stores, account, now());
+  const queue = await loadQueue(stores, account, now(), () => readAnalysed(stores, account));
   if (queue.blocked) return;
   await stores.review.saveSummary({ account, groupsToReview: queue.pending.length, atMs: now(), protection: await stores.preferences.protection(account) });
 }

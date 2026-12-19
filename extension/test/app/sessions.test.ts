@@ -205,6 +205,20 @@ describe('the Categories tab trashes a batch: checked again just before anything
     expect(photos.get(mk('lib-3'))!.quality).toEqual(quality);
   });
 
+  it('a read after decisions only sees the trashings and keeps, with the fingerprints read last; a full read reads them again', async () => {
+    // Reading a large library's fingerprints at each decision froze the review tab for seconds (2026-12-18).
+    const { categories, stores } = await withCategories();
+    const before = (await categories.loadLibrary()).photos.get(mk('lib-4'))!.vector;
+    await stores.analysis.saveEmbedding({ modelKey: modelKey(140), mediaKey: mk('lib-4'), account: 'account-a', vector: at(120), quality, createdAtMs: NOW });
+    await categories.trash(RECEIPTS, [mk('lib-3')]);
+    await stores.choices.record('account-a', [{ mediaKey: mk('lib-2'), kind: 'keep', atMs: NOW, context: { tab: 'duplicates', groupId: 'g' } }]);
+    const decided = (await categories.loadLibrary(true)).photos;
+    expect(decided.get(mk('lib-3'))).toMatchObject({ approved: true });
+    expect(decided.get(mk('lib-2'))).toMatchObject({ status: 'protected', protectedBy: ['KEPT_BY_YOU'] });
+    expect(decided.get(mk('lib-4'))!.vector).toEqual(before);
+    expect((await categories.loadLibrary()).photos.get(mk('lib-4'))!.vector).toEqual(at(120));
+  });
+
   it('a protected photo is never queued: favourites, and one favourited since the categories were shown', async () => {
     const { categories, stores, source, rescan } = await withCategories();
     expect((await categories.loadLibrary()).photos.get(mk('lib-0'))).toMatchObject({ status: 'protected', protectedBy: ['FAVOURITE'] });
@@ -372,6 +386,22 @@ describe('after a quick refresh, trashing rests on the full read its albums come
     const after = await trashQueuePass('account-a', duplicates, () => DAY_AFTER_FULL_READ + 60_000);
     expect(after.waitingReason).toBeNull();
     expect([...google.trash]).toEqual([fakeDedupKey(3)]);
+  });
+});
+
+describe('building the groups again after decisions', () => {
+  it('sees the decisions with the fingerprints read last; a full build reads them again', async () => {
+    // Reading a large library's fingerprints at each trashing in Clutter or Search froze the review tab for seconds (2026-12-18).
+    const { review, stores } = await library();
+    const members = async (reuse?: boolean) => (await review.loadQueue(reuse)).pending.map((g) => g.members.map((m) => m.mediaKey).sort());
+    expect(await members()).toEqual([['lib-0', 'lib-1', 'lib-2']]);
+    // lib-2 analysed again, far from the burst.
+    await stores.analysis.saveEmbedding({ modelKey: modelKey(140), mediaKey: mk('lib-2'), account: 'account-a', vector: at(90), quality, createdAtMs: NOW });
+    expect(await members(true)).toEqual([['lib-0', 'lib-1', 'lib-2']]);
+    expect(await members()).toEqual([['lib-0', 'lib-1']]);
+    const group = (await review.loadQueue(true)).pending[0]!;
+    await stores.review.recordDecision('account-a', group.id, 'KEPT', [], group.members.map((m) => m.mediaKey), NOW);
+    expect(await members(true)).toEqual([]);
   });
 });
 

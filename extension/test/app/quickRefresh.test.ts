@@ -7,6 +7,7 @@ import { canCarryAlbum, FULL_READ_EVERY_MS, refreshBasis } from '../../src/app/s
 import { reportView, SCAN_MAX_AGE_MS } from '../../src/app/scan/report';
 import type { AlbumStatus, ScanRun } from '../../src/app/scan/model';
 import { ScanStats } from '../../src/app/shared/runStats';
+import { ALL_PROTECTED } from '../../src/app/shared/preferences';
 import { SourceError } from '../../src/app/scan/source';
 import { classifyLatest, eligibleIndexes, fakeAlbum, newStore, NOW, scan, standardAccount } from './fakes';
 
@@ -133,11 +134,11 @@ describe('the full read behind quick refreshes', () => {
     expect(eligibleIndexes(classification)).toEqual([0, 6, 7, 8, 9]);
     // A day after the full read, 13 hours after the check: out of date, so nothing is eligible.
     const carried = /^Unchanged albums carried over from the full read started /;
-    expect(reportView(classification).coverageLines.filter((l) => carried.test(l))).toHaveLength(1);
+    expect(reportView(classification, ALL_PROTECTED).coverageLines.filter((l) => carried.test(l))).toHaveLength(1);
     const later = await classifyLatest(store, NOW + DAY + 1);
     expect(later.report.coverage.isStale).toBe(true);
     // Reworded on 2026-12-12: the trash queue checks for new photos by itself (trash.ts), so the user needn't.
-    expect(reportView(later).title).toBe('The scan is out of date: your albums were last read in full more than a day ago. Shown as it was then; photos are trashed only after a check for new photos, which starts by itself');
+    expect(reportView(later, ALL_PROTECTED).title).toBe('The scan is out of date: your albums were last read in full more than a day ago. Shown as it was then; photos are trashed only after a check for new photos, which starts by itself');
     expect(eligibleIndexes(later)).toEqual([]);
     expect(later.items.filter((i) => i.eligibility === 'UNKNOWN').every((i) => i.unknownReasons.includes('INVENTORY_STALE'))).toBe(true);
     // The next check is a full read, after which the photos can be trashed again.
@@ -148,7 +149,7 @@ describe('the full read behind quick refreshes', () => {
     expect(albumReads(photos.calls).sort()).toEqual(['album:A', 'album:B']);
     const afterFullRead = await classifyLatest(store, NOW + DAY + 2);
     expect(eligibleIndexes(afterFullRead)).toEqual([0, 6, 7, 8, 9]);
-    expect(reportView(afterFullRead).coverageLines.filter((l) => carried.test(l))).toEqual([]);
+    expect(reportView(afterFullRead, ALL_PROTECTED).coverageLines.filter((l) => carried.test(l))).toEqual([]);
   });
 
   it("is Photo Cleaner's own check on opening, 18 hours after the last full read, so the scan it leaves is good for a day again (2026-12-10)", async () => {

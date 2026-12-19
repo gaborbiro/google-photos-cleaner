@@ -106,7 +106,12 @@ export interface CategoriesDeps {
   places: PlaceInfo[];
   /** The shipped list's version, kept with each choice. */
   listVersion: string;
-  loadLibrary(): Promise<CategoriesLibrary>;
+  /**
+   * The library as the latest scan, the decisions and the kept photos have it. [reuseAnalysis]: only decisions or kept
+   * photos changed since the last read, so its fingerprints and faces are used again: reading a large library's takes
+   * seconds and froze the review tab at every decision (a 48,000-photo library on Linux, 2026-12-18).
+   */
+  loadLibrary(reuseAnalysis?: boolean): Promise<CategoriesLibrary>;
   /** Each photo's category and tags ([sortLibrary]); [say] tells what it is doing. */
   sort(photos: CategoriesPhoto[], say: (text: string) => void): Promise<Place[]>;
   /**
@@ -507,6 +512,11 @@ export class CategoriesModel {
   private failure: string | null = null;
   private reloadWanted = false;
   private loadingNow = false;
+  /**
+   * The analysed photos may have changed since the library was last read (a scan or an analysis finished, other
+   * protection choices): the next read reads their fingerprints and faces too. A decision alone leaves it false.
+   */
+  private analysisChanged = true;
   private batchesLoading = false;
   private batchesWanted = false;
 
@@ -643,6 +653,19 @@ export class CategoriesModel {
    * page is busy ([backgroundIdle]).
    */
   libraryChanged(): void {
+    this.analysisChanged = true;
+    this.changed();
+  }
+
+  /**
+   * Decisions were made in another tab (a trashing, Keep or Skip in Duplicates, a sweep in Search): the photos now in the
+   * trash queue or kept are read again, without reading the analysed photos again ([CategoriesDeps.loadLibrary]).
+   */
+  decisionsChangedElsewhere(): void {
+    this.changed();
+  }
+
+  private changed(): void {
     if (!this.started) return;
     if (!this.openedByUser && !this.idle) {
       this.heldBack = true;
@@ -694,8 +717,10 @@ export class CategoriesModel {
   }
 
   private async loadOnce(): Promise<void> {
+    const reuseAnalysis = !this.analysisChanged;
+    this.analysisChanged = false;
     try {
-      const [library, batches] = await Promise.all([this.deps.loadLibrary(), this.deps.batches()]);
+      const [library, batches] = await Promise.all([this.deps.loadLibrary(reuseAnalysis), this.deps.batches()]);
       this.library = library;
       this.kept = new Set(library.kept.keys());
       this.batchList = batches;
@@ -719,6 +744,8 @@ export class CategoriesModel {
       this.regroup();
       this.refreshPages();
     } catch (error) {
+      // What was read last may be partly new: the next read reads everything.
+      this.analysisChanged = true;
       console.error('Photo Cleaner: the categories could not be worked out', error);
       reportFailure('clutter', 'clutter: sorting', error);
       this.failure = `The categories could not be worked out: ${error instanceof Error ? error.message : String(error)}`;

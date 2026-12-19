@@ -42,8 +42,12 @@ export interface LoadedQueue extends Omit<ReviewQueue, 'blocked'> {
 }
 
 export interface ReviewDeps {
-  /** The groups still to review, built from the saved scan, analysis and decisions. */
-  loadQueue(): Promise<LoadedQueue>;
+  /**
+   * The groups still to review, built from the saved scan, analysis and decisions. [reuseAnalysis]: only decisions or
+   * kept photos changed since the last build, so the fingerprints read then are used again: reading a large library's
+   * takes seconds and froze the review tab at every trashing in Clutter or Search (2026-12-18).
+   */
+  loadQueue(reuseAnalysis?: boolean): Promise<LoadedQueue>;
   /** Saves a decision (and, for an approval, queues its photos for the trash). */
   record(group: DuplicateGroup, kind: DecisionKind, items: { mediaKey: MediaKey; dedupKey: DedupKey }[]): Promise<void>;
   /** Undoes the newest decision; null when there is none. */
@@ -242,6 +246,11 @@ export class DuplicatesReview {
   /** This session's decisions, newest last, with their groups: undone without rebuilding everything. */
   private decided: { group: DuplicateGroup; kind: DecisionKind; wasDeferred: boolean }[] = [];
   private refreshAgain = false;
+  /**
+   * The analysed photos may have changed since the groups were last built (the tab opened, a scan or analysis
+   * finished): the next build reads their fingerprints too. Decisions alone leave it false.
+   */
+  private analysisChanged = true;
   private settings: ReviewQueue['settings'] | null = null;
   private similarityBreaks: SimilarityBreaks | null = null;
   private notAnalysed = 0;
@@ -310,6 +319,11 @@ export class DuplicatesReview {
 
   /** The tab was opened, or a scan or analysis finished: groups are built again. */
   show(): void {
+    this.analysisChanged = true;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
     if (this.busy) {
       this.refreshAgain = true;
       return;
@@ -325,7 +339,7 @@ export class DuplicatesReview {
    * the photos now in the trash queue. Before the tab first opens there is nothing to rebuild.
    */
   decisionsChangedElsewhere(): void {
-    if (this.loaded || this.busy) this.show();
+    if (this.loaded || this.busy) this.rebuild();
   }
 
   private async run(work: () => Promise<void>): Promise<void> {
@@ -339,7 +353,7 @@ export class DuplicatesReview {
       this.working = null;
       if (this.refreshAgain) {
         this.refreshAgain = false;
-        this.show();
+        this.rebuild();
       }
       this.publish();
     }
@@ -348,9 +362,13 @@ export class DuplicatesReview {
   private async reload(): Promise<void> {
     const shownBefore = this.pending[0]?.id;
     let queue: LoadedQueue;
+    const reuseAnalysis = !this.analysisChanged;
+    this.analysisChanged = false;
     try {
-      queue = await this.deps.loadQueue();
+      queue = await this.deps.loadQueue(reuseAnalysis);
     } catch (error) {
+      // What was read may be partly new: the next build reads everything.
+      this.analysisChanged = true;
       console.error('Photo Cleaner: could not build the duplicate groups', error);
       reportFailure('duplicates', 'duplicates: building the groups', error);
       this.problem = 'The duplicate groups could not be built. Reload this tab to try again.';

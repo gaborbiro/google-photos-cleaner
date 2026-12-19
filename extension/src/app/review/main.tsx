@@ -146,11 +146,11 @@ function Review() {
     if (duplicates === null || search === null || categories === null) return;
     const fromSearch = search.onDecisionsChanged(() => {
       duplicates.decisionsChangedElsewhere();
-      categories.libraryChanged();
+      categories.decisionsChangedElsewhere();
     });
     const fromDuplicates = duplicates.onDecisionsChanged(() => {
       search.libraryChanged();
-      categories.libraryChanged();
+      categories.decisionsChangedElsewhere();
     });
     const fromCategories = categories.onDecisionsChanged(() => {
       duplicates.decisionsChangedElsewhere();

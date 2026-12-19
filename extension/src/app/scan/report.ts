@@ -225,7 +225,17 @@ function reasonLines(classification: Classification): string[] {
     .map((g) => `${g.what}: ${n(g.howMany)} unknown for ${g.reasons}`);
 }
 
-export function reportView(classification: Classification): ReportView {
+/**
+ * "Protection choices: favourites protected · photos in an album not protected · archived photos protected": the counts
+ * follow the choices, so "in an album: 0" with hundreds of albums reads as the user's choice, not a fault.
+ */
+function choicesLine(choices: ProtectionChoices): string {
+  const kinds: [keyof ProtectionChoices, string][] = [['favourites', 'favourites'], ['albums', 'photos in an album'], ['archived', 'archived photos']];
+  return `Protection choices: ${kinds.map(([key, name]) => `${name} ${choices[key] ? 'protected' : 'not protected'}`).join(' · ')}`;
+}
+
+/** [choices]: the protection choices [classification] was made with. */
+export function reportView(classification: Classification, choices: ProtectionChoices): ReportView {
   const { coverage, counts } = classification.report;
   const blocking = blockers(coverage);
   const [title, tone]: [string, Tone] = !coverage.isComplete
@@ -273,6 +283,7 @@ export function reportView(classification: Classification): ReportView {
     ...coverageLines,
     ...(issueLines.length > 0 ? [`${issueLines.length} album issue(s)`] : []),
     ...(noteLines.length > 0 ? [`${noteLines.length} album(s) not matching Google's count, the same on a second read`] : []),
+    choicesLine(choices),
     ...tables.flatMap((t) => [t.title, ...t.rows.map((r) => `${r.indent ? '    ' : '  '}${r.label}: ${r.value}`)]),
   ].join('\n');
   return { title, tone, warningText: tone === 'bad' ? title : null, summary, timesLine: coverageLines[0]!, coverageLines, issueLines, noteLines, tables, copyText, diagnosticLines };
@@ -299,9 +310,9 @@ export async function latestReport(inventory: IndexedDbInventoryStore, account: 
   if (!run) return null;
   const snapshot = await inventory.snapshot(run.id);
   const current = classify(snapshot, nowMs, choices, NONE_KEPT);
-  if (!current.report.coverage.isStale || !current.report.coverage.isComplete) return reportView(current);
+  if (!current.report.coverage.isStale || !current.report.coverage.isComplete) return reportView(current, choices);
   const finished = asFinished(snapshot.run);
   const asScanned = classify(snapshot, finished.atMs, choices, NONE_KEPT, finished.maxAgeMs);
   // The counts as scanned; the coverage (and so the title) as it is now.
-  return reportView({ ...asScanned, report: { ...asScanned.report, coverage: current.report.coverage } });
+  return reportView({ ...asScanned, report: { ...asScanned.report, coverage: current.report.coverage } }, choices);
 }

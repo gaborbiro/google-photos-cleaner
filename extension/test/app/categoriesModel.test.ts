@@ -57,6 +57,9 @@ class FakeCategories {
   momentReads = 0;
   /** How often the library was read. */
   loads = 0;
+  /** Each read's [reuseAnalysis]: whether it used the analysed photos read before. */
+  reuses: boolean[] = [];
+  failLoad = false;
   trashCalls: { place: string; keys: string[] }[] = [];
   /** Each batch's photos, so undoing it takes them out of the trash queue as the real store does. */
   batchKeys = new Map<number, string[]>();
@@ -98,8 +101,10 @@ class FakeCategories {
     return {
       places: PLACES,
       listVersion: 'list-1',
-      loadLibrary: async () => {
+      loadLibrary: async (reuseAnalysis = false) => {
         this.loads++;
+        this.reuses.push(reuseAnalysis);
+        if (this.failLoad) throw new Error('disk gone');
         return this.library();
       },
       sort: async (photos) => {
@@ -1229,6 +1234,31 @@ describe('other tabs', () => {
     model.showList();
     expect(view().clutter!.folds[1]!.countText).toBe('1 category · 2 photos');
     expect(fake.sorts).toBe(1);
+  });
+
+  it('a decision elsewhere reads the library again with the analysed photos read before; a finished scan or analysis reads them too', async () => {
+    // Reading a large library's fingerprints at each decision in Duplicates froze the review tab for seconds (2026-12-18).
+    const { model, fake } = await opened();
+    model.openReview('parking');
+    fake.approved.add('k-1');
+    model.decisionsChangedElsewhere();
+    await settle();
+    expect(tiles(model).map((t) => t.mediaKey)).toEqual(['k-0', 'k-2']);
+    model.libraryChanged();
+    await settle();
+    expect(fake.reuses).toEqual([false, true, false]);
+  });
+
+  it('after a read that failed, the next one reads the analysed photos again', async () => {
+    const { model, fake } = await opened();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fake.failLoad = true;
+    model.decisionsChangedElsewhere();
+    await settle();
+    fake.failLoad = false;
+    model.decisionsChangedElsewhere();
+    await settle();
+    expect(fake.reuses).toEqual([false, true, false]);
   });
 
   it('newly analysed photos sort the library again', async () => {

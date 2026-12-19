@@ -219,7 +219,7 @@ describe('library scan', () => {
     expect(eligibleIndexes(result)).toEqual([0]);
     expect(eligibilityOf(result, 1)).toMatchObject({ eligibility: 'UNKNOWN', unknownReasons: ['DEDUP_KEY_UNUSUAL'] });
     expect(eligibilityOf(result, 2)).toMatchObject({ eligibility: 'PROTECTED', protectionReasons: ['IN_ALBUM'] });
-    const view = reportView(result);
+    const view = reportView(result, ALL_PROTECTED);
     expect(view.warningText).toBeNull();
     expect(view.diagnosticLines).toContain('Photos: 1 unknown for unusual Google ID');
   });
@@ -233,7 +233,7 @@ describe('library scan', () => {
     await scan(source, store);
     const result = await classifyLatest(store);
     expect(eligibleIndexes(result)).toEqual([]);
-    const view = reportView(result);
+    const view = reportView(result, ALL_PROTECTED);
     expect(view.warningText).toBe("No photo can be trashed: 1 album has a photo Photo Cleaner can't match to your library");
     expect(view.diagnosticLines.slice(0, 2)).toEqual([
       "Blocking trashing: 1 album has a photo Photo Cleaner can't match to your library",
@@ -314,7 +314,7 @@ describe('library scan', () => {
       expect(result.report.coverage.albumWarnings.map((i) => i.kind)).toEqual(['COUNT_MISMATCH_READ_TWICE']);
       expect(eligibleIndexes(result)).toEqual([0, 1, 4, 5, 6, 7, 8, 9]);
       expect(eligibilityOf(result, 2).eligibility).toBe('PROTECTED'); // what the album lists stays protected
-      const view = reportView(result);
+      const view = reportView(result, ALL_PROTECTED);
       expect(view.warningText).toBeNull();
       expect(view.issueLines).toEqual([]);
       expect(view.noteLines).toEqual(['Album “Album A” count mismatch, not blocking: Google reports 5 entries; 2 read, the same ones on a second read']);
@@ -571,11 +571,11 @@ describe('library scan', () => {
   it('an unfinished scan is said as a warning outside the folded details; a complete one is not', async () => {
     const store = newStore();
     await scan(standardAccount(), store);
-    expect(reportView(await classifyLatest(store)).warningText).toBeNull();
+    expect(reportView(await classifyLatest(store), ALL_PROTECTED).warningText).toBeNull();
     let checks = 0;
     await scan(standardAccount(), store, { shouldStop: async () => ++checks > 2 });
     // It names what blocks (it said "Protection coverage incomplete" until 0.4.38).
-    expect(reportView(await classifyLatest(store)).warningText).toBe("No photo can be trashed: the last scan didn't finish");
+    expect(reportView(await classifyLatest(store), ALL_PROTECTED).warningText).toBe("No photo can be trashed: the last scan didn't finish");
   });
 
   it('what blocks trashing is named, and the diagnostic lines say it as numbers, without album titles or keys', async () => {
@@ -586,7 +586,7 @@ describe('library scan', () => {
     );
     source.inaccessibleAlbums.add('family-secret');
     await scan(source, store);
-    const view = reportView(await classifyLatest(store, NOW + 3 * 24 * 60 * 60 * 1000));
+    const view = reportView(await classifyLatest(store, NOW + 3 * 24 * 60 * 60 * 1000), ALL_PROTECTED);
     expect(view.warningText).toBe("No photo can be trashed: 1 album couldn't be read");
     expect(view.diagnosticLines).toEqual([
       "Blocking trashing: 1 album couldn't be read; the scan is also out of date",
@@ -613,6 +613,15 @@ describe('library scan', () => {
     expect(await latestReport(store, 'account-a', ALL_PROTECTED, NOW)).toBeNull();
     await scan(standardAccount(), store);
     expect((await latestReport(store, 'account-a', ALL_PROTECTED, NOW))!.title).toBe('Protection coverage complete');
+  });
+
+  it('the copied report says which protections are on, so a count of 0 in an album reads as a choice (2026-12-18)', async () => {
+    const store = newStore();
+    await scan(standardAccount(), store);
+    const lines = (await latestReport(store, 'account-a', { ...ALL_PROTECTED, albums: false }, NOW))!.copyText.split('\n');
+    expect(lines).toContain('Protection choices: favourites protected · photos in an album not protected · archived photos protected');
+    expect(lines.indexOf('Protection choices: favourites protected · photos in an album not protected · archived photos protected')).toBe(lines.indexOf('Photos') - 1);
+    expect(lines).toContain('    in an album: 0');
   });
 
   // 2026-12-12: an old scan's report said every photo was unknown, beside a Scan card that now says it is complete.
