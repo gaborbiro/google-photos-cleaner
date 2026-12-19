@@ -150,7 +150,7 @@ try {
   say(result.ok ? 'As expected.' : `DIFFERENT:\n  ${result.differences.join('\n  ')}`);
   if (speed) {
     say(!speed.compared ? `Speed: ${speed.reason}.`
-      : `Speed: Photo Cleaner's own time ${speed.times.ours} s, usually ${speed.usual.ours} s (Google's answers ${speed.times.google} s, usually ${speed.usual.google} s; the last ${speed.runs} plugged-in ${speed.kind}s).${speed.slower ? ' SLOWER.' : ''}`);
+      : `Speed: Photo Cleaner's own time ${speed.times.ours} s, usually ${speed.usual.ours} s (Google's answers ${speed.times.google} s, usually ${speed.usual.google} s; the last ${speed.runs} plugged-in ${speed.kinds}).${speed.slower ? ' SLOWER.' : ''}`);
   }
   exitCode = ok ? 0 : 1;
 } catch (e) {

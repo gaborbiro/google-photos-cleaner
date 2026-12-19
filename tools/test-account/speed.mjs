@@ -31,6 +31,7 @@ const round = (seconds) => Math.round(seconds * 10) / 10;
  */
 export function compareSpeed(current, earlier) {
   const kind = current.read.full ? 'full read' : 'quick refresh';
+  const kinds = current.read.full ? 'full reads' : 'quick refreshes';
   if (current.plugged !== true) return { compared: false, kind, reason: 'on battery, so not compared' };
   const like = earlier
     .filter((r) => r.ok && r.plugged === true && r.read?.status === 'completed' && r.read.full === current.read.full)
@@ -38,9 +39,9 @@ export function compareSpeed(current, earlier) {
   const now = readTimes(current.read);
   const times = { ours: round(now.ours), google: round(now.google) };
   if (like.length < MIN_RUNS) {
-    return { compared: false, kind, times, reason: `${like.length} earlier plugged-in ${kind}s to compare with, ${MIN_RUNS} needed` };
+    return { compared: false, kind, times, reason: `${like.length} earlier plugged-in ${kinds} to compare with, ${MIN_RUNS} needed` };
   }
   const usual = { ours: round(median(like.map((r) => readTimes(r.read).ours))), google: round(median(like.map((r) => readTimes(r.read).google))) };
   const slower = now.ours > usual.ours * FACTOR && now.ours - usual.ours >= SLACK_SECONDS;
-  return { compared: true, kind, times, usual, runs: like.length, slower };
+  return { compared: true, kind, kinds, times, usual, runs: like.length, slower };
 }
