@@ -6,6 +6,7 @@
   "scripts": {
     "kotlin": "node scripts/kotlin.mjs",
     "build": "node build.mjs",
+    "build:firefox": "node build.mjs --firefox",
     "package": "node build.mjs --usage --release && node scripts/package.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

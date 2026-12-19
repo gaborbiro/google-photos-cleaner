@@ -18,3 +18,10 @@ export const LOCAL_BUILD: boolean = __PHOTO_CLEANER_LOCAL_BUILD__;
  * side by side (`npm run try`) can be told apart; null for the main checkout's build and for a release.
  */
 export const WORKTREE: string | null = __PHOTO_CLEANER_WORKTREE__;
+
+declare const __PHOTO_CLEANER_BROWSER__: 'chrome' | 'firefox';
+/**
+ * The browser this build is for: `npm run build` builds for Chrome (and Edge, Brave), `npm run build:firefox` for
+ * Firefox (scripts/firefoxManifest.mjs). Only what Firefox lacks is decided by it (background/engineHost.ts).
+ */
+export const BROWSER: 'chrome' | 'firefox' = __PHOTO_CLEANER_BROWSER__;

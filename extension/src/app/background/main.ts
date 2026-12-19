@@ -17,11 +17,12 @@ import { eraseAiData, eraseAllData } from '../shared/erase';
 import { plainMessage } from '../shared/errors';
 import { ACCOUNT_CHECK, INCOMPATIBLE_TEXT, isIncompatible, logGoogleProblem, tabProblem } from '../shared/googleProblems';
 import { SIGNED_OUT_OR_CHANGED_TEXT, TAB_NOT_RESPONDING } from '../scan/source';
-import { ENGINE_FAILED_TEXT } from '../shared/job';
+import { ENGINE_CLOSED_TEXT, ENGINE_FAILED_TEXT } from '../shared/job';
 import { keepProblemsHere, problemsSaved, recordFreeze, recordUnexpectedReport } from '../shared/problemLog';
 import { HEARTBEAT_PORT, libraryPhotosFrom } from '../shared/pageWatch';
 import { aboutPhotos, hasSiteAccess, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT } from '../shared/siteAccess';
 import { checkedBeat, FreezeWatch, TICK_MS, type HeartbeatFreeze } from './freezeWatch';
+import { engineHost } from './engineHost';
 import { IndexedDbJobStore } from '../shared/store';
 import { isAppRequest, isMalformedAppRequest, markScanning, panelOptions, reviewUrl, SHOW_EMBEDDING_STATS, type AccountAnswer, type AppRequest, type ReviewTab } from '../shared/messages';
 
@@ -377,12 +378,12 @@ async function runOp(account: string, op: PageOp, params: Record<string, unknown
   }
 }
 
-// --- the background page (offscreen document) ---
+// --- the background page (an offscreen document in Chrome, a pinned tab in Firefox: engineHost.ts) ---
 
-const ENGINE_URL = 'engine.html';
+const engine = engineHost();
 
 async function engineRunning(): Promise<boolean> {
-  return chrome.offscreen.hasDocument();
+  return engine.running();
 }
 
 /** While the AI data is being erased, the background page stays closed, so nothing is written meanwhile. */
@@ -395,11 +396,7 @@ async function wakeEngine(): Promise<void> {
   }
   if (await engineRunning()) return;
   try {
-    await chrome.offscreen.createDocument({
-      url: ENGINE_URL,
-      reasons: [chrome.offscreen.Reason.WORKERS],
-      justification: 'Runs long scans in the background, independent of open tabs.',
-    });
+    await engine.open();
   } catch (error) {
     // Two wake-ups can race; a second document is refused, and one is all we need.
     if (!(await engineRunning())) throw error;
@@ -433,7 +430,7 @@ async function engineError(started: boolean, message: string, stack: string | nu
  */
 async function restartEngine(): Promise<void> {
   console.warn('Photo Cleaner: restarting the background page');
-  if (await engineRunning()) await chrome.offscreen.closeDocument();
+  if (await engineRunning()) await engine.close();
   await wakeEngine();
 }
 
@@ -445,7 +442,7 @@ async function closeEngineIfIdle(): Promise<void> {
 
 /** Closes the background page, if open, and lets the Photos tabs it kept awake sleep again. */
 async function closeEngine(): Promise<void> {
-  if (await engineRunning()) await chrome.offscreen.closeDocument();
+  if (await engineRunning()) await engine.close();
   await letPhotosTabsSleep();
 }
 
@@ -537,7 +534,8 @@ async function photosTab(): Promise<{ tabId: number }> {
  * already set are left alone, so a panel in use is not reloaded.
  */
 async function offerPanel(tab: chrome.tabs.Tab): Promise<void> {
-  if (tab.id === undefined) return;
+  // Firefox has no side panel (its sidebar is one per window): the popup and review tab do without.
+  if (tab.id === undefined || chrome.sidePanel === undefined) return;
   const wanted = (tab.pendingUrl ?? tab.url)?.startsWith(PHOTOS_URL) ? panelOptions(tab.id) : { tabId: tab.id, enabled: false };
   const current = await chrome.sidePanel.getOptions({ tabId: tab.id });
   if (current.enabled === wanted.enabled && (!wanted.enabled || current.path === wanted.path)) return;
@@ -747,6 +745,13 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void chrome.runtime.sendMessage({ kind: SHOW_EMBEDDING_STATS, tabId: tab.id }).catch((error: unknown) => {
     console.warn('Photo Cleaner: Stats for nerds could not reach the review tab', error);
   });
+});
+// Firefox: the user closed the background page's tab. Its work stops there: running jobs pause, saying so, rather
+// than waiting to be found not responding; Resume opens a new tab, which carries on from the saved positions.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (!engine.closedFromOutside(tabId)) return;
+  console.info("Photo Cleaner: the background page's tab was closed; pausing its work");
+  pauseRunningJobs(store, ENGINE_CLOSED_TEXT, Date.now()).catch((error: unknown) => console.error('Photo Cleaner: could not pause the work of the closed tab', error));
 });
 // Each page that starts loading: Google Photos gets the panel, any other page has it taken away.
 chrome.tabs.onUpdated.addListener((_, info, tab) => {

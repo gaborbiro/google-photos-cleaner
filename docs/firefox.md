@@ -1,0 +1,82 @@
+# Firefox: a first trial
+
+Status (2026-12-19): a trial build exists. It hasn't been loaded in Firefox yet: nobody knows yet whether the AI runs
+there, or how fast. Nothing for Firefox is released.
+
+## What the trial changes
+
+`npm run build:firefox` builds into `extension/dist-firefox/` from the same code as Chrome's build. Only these
+things differ:
+
+| Chrome | Firefox | Where |
+|---|---|---|
+| Background service worker | Event page (`background.scripts`); the same `background.js` | `scripts/firefoxManifest.mjs` |
+| Background page (scans and AI) in a hidden offscreen document | A **pinned tab** opened behind the others, closed when the work is done | `src/app/background/engineHost.ts` |
+| Side panel beside each Google Photos tab | None yet: "Open panel" only brings the Photos tab forward; the popup and review tab work as in Chrome | `background/main.ts` (`offerPanel`), `ui/hooks.ts` (`showPanel`) |
+| Name of up to 75 characters | "Photo Cleaner" (addons.mozilla.org allows 45) | `scripts/firefoxManifest.mjs` |
+| `key`, `minimum_chrome_version` | Add-on id `photo-cleaner@photocleaner.org`, Firefox 142 or later, declared data: none required, the optional usage statistics as "technical and interaction" | `scripts/firefoxManifest.mjs` |
+
+Which build is which is decided once, at build time (`BROWSER` in `shared/version.ts`). The tests run as Chrome's
+build, and `test/app/background.test.ts` also runs the service worker as Firefox's ("in Firefox: …").
+
+**The background page as a tab.** Firefox has no offscreen documents, and its event page is stopped after about 30
+seconds idle, so a long scan can't run there. A tab can. Its page says what it is and to keep it open. Closing it
+pauses the running scan, saying so (`ENGINE_CLOSED_TEXT`); Resume opens a new tab, which carries on from the saved
+positions. A tab Firefox unloaded (low memory, or restored without loading after a restart) runs nothing: it is
+closed and replaced.
+
+**Already fine in Firefox, unchanged:** the `chrome.*` calls with promises, the page script in Google Photos' own
+page (`"world": "MAIN"`, Firefox 128+), access to photos.google.com (granted at install since Firefox 127, and taken
+away the same way: `shared/siteAccess.ts`), WebAssembly in extension pages, IndexedDB, workers and `OffscreenCanvas`.
+Firefox lets an extension see the addresses of its own pages without the "tabs" permission (it adds
+`moz-extension://<id>/*` to the allowed origins), so finding the review tab and the engine tab by address works.
+
+`npx web-ext lint --source-dir extension/dist-firefox --self-hosted` (Mozilla's checks for add-ons): no errors.
+Its warnings are `new Function` and `innerHTML` in the bundled libraries (ONNX Runtime, transformers.js, React), and
+the side-panel calls, which Firefox's build never makes.
+
+## Trying it
+
+Firefox 142 or later, on Windows or an Apple Silicon Mac (Firefox has WebGPU only there so far; on Linux and Intel
+Macs it is behind a flag, `dom.webgpu.enabled` in about:config).
+
+1. `cd extension && npm run kotlin && npm run build:firefox`
+2. Firefox → `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `extension/dist-firefox/manifest.json`.
+   (A temporary add-on is gone after Firefox restarts. For restarts, use Firefox Developer Edition or Nightly with
+   `xpinstall.signatures.required` off, or sign the build.)
+3. Open photos.google.com, signed in, then Photo Cleaner's toolbar button.
+4. After a rebuild, press **Reload** on the add-on in about:debugging, then reload the Google Photos tab.
+
+Its errors: **Inspect** on the add-on in about:debugging (the service worker's are the event page's console); the
+engine tab's are in that tab's own console (F12).
+
+## What the trial must answer
+
+Go through these in order; each one can end the trial.
+
+1. **The page script.** The popup names the signed-in account; a scan reads the albums and the library to the end
+   (`extension-manual-checks.md` §1–2).
+2. **The engine tab.** It opens pinned, behind the current tab, and closes itself when the work is done. Closing it by
+   hand pauses the scan with the message; Resume opens a new one and carries on. After a Firefox restart in the middle
+   of a scan, the scan carries on.
+3. **The AI.** The analysis starts on the graphics card: the problem log (Copy diagnostics) names the graphics
+   card, not "no WebGPU". Write down photos per minute beside Chrome's on the same computer and library
+   (`docs/speed-log.md`). Firefox slows timers in background tabs: if the engine tab is much slower while you look
+   at another tab than while you look at it, that is the cause.
+4. **Long runs.** A scan of thousands of photos while you use other tabs: the engine tab isn't unloaded, and memory
+   stays steady.
+5. **Trashing.** A handful of approved duplicates go to Google Photos' trash and are read back from there
+   (`extension-manual-checks.md` §5b, start small).
+6. Duplicates, Clutter and Search in the review tab, as in Chrome (§4, §5, §5a).
+
+## What remains after a good trial
+
+- **The panel.** Firefox's sidebar (`sidebar_action`) is one per window, not one per tab: it would follow the active
+  tab, and say so when that isn't Google Photos. It opens only from a click (`sidebarAction.open()`).
+- **Releasing.** Signing and listing on addons.mozilla.org with `web-ext sign`. The code is bundled and minified and
+  partly compiled from Kotlin, so AMO's reviewers need the sources and the steps to build them (JDK, Node, Gradle). A
+  Firefox step in the release workflow (`docs/github-releases.md`), and "Add to Firefox" on the website.
+- **Firefox in `npm run full` and CI**, `npm run try` for Firefox (`web-ext run`), and a Firefox column in
+  `extension-manual-checks.md`.
+- **Usage statistics**: a `browser` value, so Firefox's numbers can be told from Chrome's (`docs/usage-events.md`).
+- Firefox for Android: out of scope (no WebGPU there).

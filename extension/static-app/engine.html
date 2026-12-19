@@ -1,6 +1,15 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Photo Cleaner background</title>
+<title>Photo Cleaner is working</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
 <!-- First, so it hears of an error that stops engine.js from starting. -->
 <script src="engine-guard.js"></script>
 <script type="module" src="engine.js"></script>
+<!-- Seen only in Firefox, where this page is a pinned tab (Chrome keeps it hidden, background/engineHost.ts). -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; color: #202124; max-width: 34em; margin: 4em auto; padding: 0 1em; }
+  @media (prefers-color-scheme: dark) { body { color: #e8eaed; background: #202124; } }
+</style>
+<h1>Photo Cleaner is working on your library</h1>
+<p>This tab does Photo Cleaner's scans and AI analysis. Keep it open: it closes itself when the work is done.</p>
+<p>Closing it pauses the work. Nothing in your library is changed by that; Resume carries on from where it was.</p>

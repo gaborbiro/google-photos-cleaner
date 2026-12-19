@@ -224,8 +224,10 @@ export function send(request: AppRequest): Promise<unknown> {
 export async function showPanel(tabId: number): Promise<void> {
   emitUsage({ name: 'surface_open_requested', params: { source_surface: 'popup', target_surface: 'panel' } });
   try {
-    const offered = chrome.sidePanel.setOptions(panelOptions(tabId)); // in case this tab has not been given it yet
-    const opened = chrome.sidePanel.open({ tabId });
+    // Firefox has no side panel (background/main.ts, offerPanel): there the Photos tab only comes forward.
+    const panel = chrome.sidePanel;
+    const offered = panel?.setOptions(panelOptions(tabId)); // in case this tab has not been given it yet
+    const opened = panel?.open({ tabId });
     await Promise.all([offered, opened, send({ kind: 'app-show-panel', tabId })]);
     emitUsage({ name: 'surface_open_result', params: { source_surface: 'popup', target_surface: 'panel', result: 'accepted' } });
   } catch (error) {

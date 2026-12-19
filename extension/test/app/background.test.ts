@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT } from '../../src/app/shared/siteAccess';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { endJob, ENGINE_FAILED_TEXT, jobId, NO_PROGRESS, pauseJob, reportProgress, startScanJob } from '../../src/app/shared/job';
+import { endJob, ENGINE_CLOSED_TEXT, ENGINE_FAILED_TEXT, jobId, NO_PROGRESS, pauseJob, reportProgress, startScanJob } from '../../src/app/shared/job';
 import { IndexedDbReviewStore } from '../../src/app/duplicates/reviewStore';
 import type { AppRequest } from '../../src/app/shared/messages';
 import { IndexedDbProblemLog } from '../../src/app/shared/problemLog';
@@ -739,6 +739,85 @@ describe('the background page failing', () => {
     expect(offscreen.closeDocument).toHaveBeenCalledOnce();
     expect(offscreen.createDocument).toHaveBeenCalledOnce();
     expect(offscreen.open).toBe(true);
+  });
+});
+
+describe('in Firefox: the background page in a pinned tab, no side panel', () => {
+  const engineUrl = 'chrome-extension://photo-cleaner/engine.html';
+  /** The open tabs other than the Photos tab: the engine's, once opened. */
+  let engineTabs: chrome.tabs.Tab[];
+
+  beforeEach(async () => {
+    // The service worker again, as built for Firefox: its own tabs API, and neither offscreen documents nor a side panel.
+    vi.resetModules();
+    vi.doMock('../../src/app/shared/version', async (actual) => ({ ...(await actual<object>()), BROWSER: 'firefox' }));
+    engineTabs = [];
+    tabs.query.mockImplementation(async ({ url }: chrome.tabs.QueryInfo) => (url === `${engineUrl}*` ? engineTabs : [tab]));
+    tabs.create.mockImplementation(async (properties: chrome.tabs.CreateProperties) => {
+      const created = { id: 90 + engineTabs.length, windowId: 7, url: properties.url, pinned: properties.pinned, active: false } as chrome.tabs.Tab;
+      engineTabs.push(created);
+      return created;
+    });
+    const remove = vi.fn(async (ids: number | number[]) => {
+      const gone = [ids].flat();
+      engineTabs = engineTabs.filter((t) => !gone.includes(t.id!));
+      for (const id of gone) removed.emit(id, { windowId: 7, isWindowClosing: false });
+    });
+    const firefox = { ...(globalThis as unknown as { chrome: Record<string, unknown> }).chrome };
+    delete firefox.offscreen;
+    delete firefox.sidePanel;
+    vi.stubGlobal('chrome', { ...firefox, tabs: { ...tabs, remove, onUpdated: updated, onRemoved: removed } });
+    await import('../../src/app/background/main');
+  });
+
+  afterEach(() => {
+    vi.doUnmock('../../src/app/shared/version');
+  });
+
+  it('opens the background page as a pinned tab behind the others, once, and closes it when the work is done', async () => {
+    expect(await send({ kind: 'app-wake-engine' })).toBe(true);
+    expect(await send({ kind: 'app-wake-engine' })).toBe(true);
+    expect(tabs.create).toHaveBeenCalledExactlyOnceWith({ url: engineUrl, active: false, pinned: true });
+    expect(engineTabs).toHaveLength(1);
+    expect(await send({ kind: 'app-engine-idle' })).toBe(true);
+    expect(engineTabs).toEqual([]);
+  });
+
+  it('replaces a tab Firefox unloaded, which runs nothing', async () => {
+    engineTabs = [{ id: 80, windowId: 7, url: engineUrl, discarded: true } as chrome.tabs.Tab];
+    expect(await send({ kind: 'app-wake-engine' })).toBe(true);
+    expect(engineTabs.map((t) => [t.id, t.discarded])).toEqual([[90, undefined]]);
+  });
+
+  it('closing the tab by hand pauses the running scan, saying so; the tab closing itself pauses nothing', async () => {
+    const jobs = new IndexedDbJobStore();
+    await jobs.update(jobId('library-scan', 'account-a'), () => startScanJob('account-a', Date.now()));
+    expect(await send({ kind: 'app-wake-engine' })).toBe(true);
+    // Restart closes the tab itself, and opens a new one: the scan goes on.
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await send({ kind: 'app-restart-engine' })).toBe(true);
+    expect(await jobs.get(jobId('library-scan', 'account-a'))).toMatchObject({ status: 'running' });
+    // The user closes it.
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const [open] = engineTabs;
+    engineTabs = [];
+    removed.emit(open!.id!, { windowId: 7, isWindowClosing: false });
+    await vi.waitFor(async () => expect(await jobs.get(jobId('library-scan', 'account-a'))).toMatchObject({ status: 'paused', progress: { notice: ENGINE_CLOSED_TEXT } }));
+    // Another tab closing is not the engine's.
+    await jobs.update(jobId('library-scan', 'account-b'), () => startScanJob('account-b', Date.now()));
+    removed.emit(42, { windowId: 7, isWindowClosing: false });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await jobs.get(jobId('library-scan', 'account-b'))).toMatchObject({ status: 'running' });
+  });
+
+  it('offers no side panel as Photos pages load, and Open panel only brings the Photos tab forward', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    updated.emit(5, { status: 'loading' }, { id: 5, windowId: 7, url: 'https://photos.google.com/' } as chrome.tabs.Tab);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sidePanel.setOptions).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect(await send({ kind: 'app-show-panel', tabId: 42 })).toBe(true);
+    expect(tabs.update).toHaveBeenCalledWith(42, { active: true });
   });
 });
 
