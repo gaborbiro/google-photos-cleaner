@@ -90,6 +90,10 @@ does, and Google can change that any day. When an answer doesn't fit (`PROTOCOL`
 stop and show the shared message in `extension/src/app/shared/googleProblems.ts`, saying nothing in
 the library was changed; log the details with `logGoogleProblem`. Never count such an answer as one
 failed photo, never retry it as if the connection dropped, and never carry on guessing.
+- The one exception: the scan's read of Google's own screenshots album, which only adds photos to the Screenshots tag
+  and protects nothing. A problem there is logged (`stops: false`, no `feature_failed`), what was read of the album is
+  dropped, and the scan goes on without it (`screenshotsPhase` in `scan/session.ts`). Don't extend this to a read
+  that protection or the trash depends on.
 - `logGoogleProblem` also keeps the problem in the problem log (`shared/problemLog.ts`, shown by
   Copy diagnostics), with what the page script saw: the request, where the parser gave up
   (`within(...)` paths in `page/normalize.ts`) and the answer's structure (`page/skeleton.ts`),
