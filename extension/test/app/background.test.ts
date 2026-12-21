@@ -789,6 +789,33 @@ describe('in Firefox: the background page in a pinned tab, no side panel', () =>
     expect(engineTabs.map((t) => [t.id, t.discarded])).toEqual([[90, undefined]]);
   });
 
+  it('after a restart or a new load, replaces an engine tab Firefox restored, which may be an empty page running nothing', async () => {
+    const jobs = new IndexedDbJobStore();
+    await jobs.update(jobId('library-scan', 'account-a'), () => startScanJob('account-a', Date.now()));
+    for (const event of [startup, installed]) {
+      // Loaded, as far as Firefox says: restored while the add-on wasn't, its page never started.
+      engineTabs = [{ id: 80, windowId: 7, url: engineUrl, status: 'complete' } as chrome.tabs.Tab];
+      tabs.create.mockClear();
+
+      event();
+
+      await vi.waitFor(() => expect(tabs.create).toHaveBeenCalledExactlyOnceWith({ url: engineUrl, active: false, pinned: true }));
+      expect(engineTabs.map((t) => t.id)).not.toContain(80);
+      expect(engineTabs).toHaveLength(1);
+      // Closed by Photo Cleaner, not by the user: the scan goes on.
+      expect(await jobs.get(jobId('library-scan', 'account-a'))).toMatchObject({ status: 'running' });
+    }
+  });
+
+  it('after a restart with nothing to carry on, closes a restored engine tab and opens none', async () => {
+    engineTabs = [{ id: 80, windowId: 7, url: engineUrl } as chrome.tabs.Tab];
+
+    startup();
+
+    await vi.waitFor(() => expect(engineTabs).toEqual([]));
+    expect(tabs.create).not.toHaveBeenCalled();
+  });
+
   it('closing the tab by hand pauses the running scan, saying so; the tab closing itself pauses nothing', async () => {
     const jobs = new IndexedDbJobStore();
     await jobs.update(jobId('library-scan', 'account-a'), () => startScanJob('account-a', Date.now()));

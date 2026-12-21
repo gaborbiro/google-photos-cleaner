@@ -703,9 +703,17 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   return true; // answered asynchronously
 });
 
-// A scan that was running when the browser closed carries on when it starts again.
+// A scan that was running when the browser closed carries on when it starts again. A background page found open at
+// that moment is left over from before: Firefox restores the pinned engine tab after a restart, and one restored
+// while the add-on wasn't loaded (a temporary add-on is loaded again by hand) is an empty page at the engine's address
+// that runs nothing, yet looked running, so no scan ever carried on. It is closed and a new one opened.
 function carryOnSavedWork(): void {
-  wakeEngineIfWorkLeft().catch((error: unknown) => console.error('Photo Cleaner: could not start the saved work again', error));
+  closeLeftoverEngine()
+    .then(wakeEngineIfWorkLeft)
+    .catch((error: unknown) => console.error('Photo Cleaner: could not start the saved work again', error));
+}
+async function closeLeftoverEngine(): Promise<void> {
+  if (await engineRunning()) await engine.close();
 }
 chrome.runtime.onStartup.addListener(carryOnSavedWork);
 /**

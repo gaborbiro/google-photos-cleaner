@@ -14,6 +14,11 @@ const wasm = env.backends.onnx.wasm!;
 wasm.wasmPaths = chrome.runtime.getURL('ort/');
 // Multi-threaded WebAssembly needs cross-origin isolation; the graphics card does the work anyway.
 wasm.numThreads = 1;
+// On a laptop with two graphics cards, the browser otherwise gives the AI the built-in one (Firefox on Windows used
+// the Intel card at ~1.5 photos a second while the NVIDIA card sat idle). The runtime passes this to
+// navigator.gpu.requestAdapter() when it creates its device. It calls this setting deprecated in favour of handing it
+// a device of our own, but then the device's limits and features would be ours to get right.
+env.backends.onnx.webgpu!.powerPreference = 'high-performance';
 
 /** The model's search-query prompt ("SearchQuery"), as the desktop app uses it; photos get no prompt. */
 const QUERY_PREFIX = 'task: search result | query: ';

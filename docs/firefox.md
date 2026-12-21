@@ -23,7 +23,13 @@ build, and `test/app/background.test.ts` also runs the service worker as Firefox
 seconds idle, so a long scan can't run there. A tab can. Its page says what it is and to keep it open. Closing it
 pauses the running scan, saying so (`ENGINE_CLOSED_TEXT`); Resume opens a new tab, which carries on from the saved
 positions. A tab Firefox unloaded (low memory, or restored without loading after a restart) runs nothing: it is
-closed and replaced.
+closed and replaced. So is any engine tab found when Firefox starts or the add-on is loaded: a tab Firefox restored
+while the add-on wasn't loaded (a temporary add-on is loaded again by hand) is an empty page at the engine's address,
+which looks loaded but runs nothing (found in the first trial, 2026-12-21: the scan stood still).
+
+**The graphics card.** The AI asks for the high-performance card (`ai/embedder.ts`). Left to choose, Firefox on a
+Windows laptop ran it on the built-in Intel card at ~1.5 photos a second while the NVIDIA card sat idle. Choosing
+High performance for Firefox in Windows' own setting (Settings → System → Display → Graphics) fixed that by hand.
 
 **Already fine in Firefox, unchanged:** the `chrome.*` calls with promises, the page script in Google Photos' own
 page (`"world": "MAIN"`, Firefox 128+), access to photos.google.com (granted at install since Firefox 127, and taken
