@@ -510,7 +510,10 @@ export const STARTING_AXIS_SETTINGS: Record<Scoring, AxisSettings> = {
     removed: [],
     // On (2026-12-05, the developer page, lab ship01): a face the face model finds votes for People. The Categories tab
     // finds faces as the developer page does (ai/faceModel.ts), so it sorts as the page does.
-    faces: { weight: 1.5, fullAt: 0.01, minCertainty: 0.75, minSize: 0.01, maxCut: 0.3, minFacing: 0, notAgainst: ['cards', 'memes', 'documents', 'whiteboards'] },
+    // From 0.5% of the photo, at least 0.85 sure (2026-12-21, the user's trial, lab ship03; was 1% and 0.75): two people
+    // standing full length, faces 0.8% and 0.93 sure, were left to Transport and stations; the surer minimum keeps the
+    // smaller faces' mistakes out.
+    faces: { weight: 1.5, fullAt: 0.01, minCertainty: 0.85, minSize: 0.005, maxCut: 0.3, minFacing: 0, notAgainst: ['cards', 'memes', 'documents', 'whiteboards'] },
     tagStoppers: {},
     // A sharp photo wasn't taken by accident, and almost pure blur was (2026-12-09, labs sh04 and sh05, with the shipped
     // tags): the AI model alone took sharp photos of floors, repairs, a mug held up and a child lying on the floor into
