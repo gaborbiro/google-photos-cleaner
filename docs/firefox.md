@@ -56,6 +56,17 @@ Macs it is behind a flag, `dom.webgpu.enabled` in about:config).
 Its errors: **Inspect** on the add-on in about:debugging (the service worker's are the event page's console); the
 engine tab's are in that tab's own console (F12).
 
+## Found so far
+
+First trial, 2026-12-21, Windows laptop with an NVIDIA GeForce RTX 5060 Laptop GPU, library of ~17,450 photos,
+Firefox's own build 0.6.20.4:
+- The page script, the library read and the engine tab work (questions 1 and 2, apart from the restart, fixed since).
+- The AI runs on the graphics card: **2.0 photos a second, fingerprint 496 ms a photo** on the NVIDIA card, the same
+  with the engine tab in front or behind (not Firefox slowing background tabs). Chrome on the same laptop and library:
+  about 5.5 photos a second. **Firefox is about 2.7 times slower.** On the built-in Intel card (before the AI asked
+  for the fast one): 1.5 photos a second, fingerprint ~660 ms.
+- Still to check: long runs, trashing, the review tab's tabs (questions 4–6).
+
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.
