@@ -127,7 +127,7 @@ and copy the console (right-click the page → Inspect → Console).
 9. Copy diagnostics (review tab, Settings, the card above the version): under **Recent runs** there is one
    entry for the library read (pages and time per listing) and one for the analysis (photos done,
    where the time went, detail, full speed, the graphics card). The times roughly match what you
-   noted above. An analysis still running shows "running" and is updated every 5 minutes.
+   noted above. An analysis still running shows "running" and is updated every 30 seconds.
 10. With an album that doesn't match Google's count (or can't be read), the warning names it ("No
    photo can be trashed: 1 album doesn't match Google's count"), step 1 offers Copy diagnostics,
    and its Protection section has an "Album issue" line with the numbers but no album name.

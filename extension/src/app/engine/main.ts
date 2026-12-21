@@ -20,7 +20,8 @@ import { ENGINE_STARTED_KEY } from '../shared/constants';
 import { runPageOp } from '../shared/pageOps';
 import { ALIVE_EVERY_MS, endJob, markAlive, reportProgress, type AnalysisJob, type Job, type ScanJob } from '../shared/job';
 import { IndexedDbPreferences } from '../shared/preferences';
-import { IndexedDbProblemLog, keepProblemsHere, problemsSaved, recordUnexpected, type RunOutcome } from '../shared/problemLog';
+import { IndexedDbProblemLog, keepProblemsHere, problemsSaved, recordUnexpected, type RunEntry, type RunOutcome } from '../shared/problemLog';
+import { keepRun as keepRunSummary, type KeptRun } from './runSummary';
 import { AnalysisStats, ScanStats, type RunStats } from '../shared/runStats';
 import { IndexedDbJobStore, onJobsChanged } from '../shared/store';
 import { analyseAfterScan, checkForNewPhotosForQueue } from '../shared/actions';
@@ -49,35 +50,11 @@ let replacing = false;
 
 // --- run summaries (Copy diagnostics) ---
 
-/** How often a running run's summary is saved, so a slow run shows before it ends (or if the page closes). */
-const SAVE_RUN_EVERY_MS = 5 * 60_000;
-
-/**
- * Keeps the summary of this run of [job] in the problem log: now, every few minutes while it runs
- * ([refresh] first brings what may have changed meanwhile up to date), and once with its outcome.
- */
-function keepRun(job: Job, run: { stats: RunStats }, refresh: () => Promise<void> = async () => {}) {
-  const startedAtMs = Date.now();
-  const save = async (outcome: RunOutcome) => {
-    try {
-      await refresh();
-      await diagnostics.saveRun({ type: 'run', runKey: `${job.id}@${startedAtMs}`, version: BUILT_VERSION, startedAtMs, atMs: Date.now(), outcome, stats: structuredClone(run.stats) });
-    } catch (error) {
-      console.warn('Photo Cleaner: could not save the run summary', error);
-    }
-  };
-  const timer = setInterval(() => void save('running'), SAVE_RUN_EVERY_MS);
-  void save('running');
-  return {
-    async end(outcome: RunOutcome): Promise<void> {
-      clearInterval(timer);
-      await save(outcome);
-    },
-  };
-}
+const runSummaryDeps = { saveRun: (run: RunEntry) => diagnostics.saveRun(run), version: BUILT_VERSION, nowMs: () => Date.now() };
+const keepRun = (job: Job, run: { stats: RunStats }, refresh?: () => Promise<void>) => keepRunSummary(runSummaryDeps, job.id, run, refresh);
 
 /** Runs [work], keeping its run's summary to the end, also when it stops unexpectedly. */
-async function withRunSummary<O extends { kind: RunOutcome }>(kept: ReturnType<typeof keepRun>, work: () => Promise<O>): Promise<O> {
+async function withRunSummary<O extends { kind: RunOutcome }>(kept: KeptRun, work: () => Promise<O>): Promise<O> {
   let outcome: O;
   try {
     outcome = await work();
