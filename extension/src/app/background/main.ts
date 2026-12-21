@@ -147,7 +147,8 @@ async function askAccount(tab: chrome.tabs.Tab): Promise<{ answer: AccountAnswer
     return { answer: { account: null, problem: 'The Google Photos tab is not responding; reload it.', photosTabOpen: true, tabId }, answered: false };
   }
   const status = readStatus(result);
-  if ('failure' in status) return { answer: { account: null, problem: accountProblem(status.failure), photosTabOpen: true, tabId }, answered: true };
+  if ('failure' in status) return { answer: { account: null, problem: accountProblem(tabId, status.failure), photosTabOpen: true, tabId }, answered: true };
+  loggedAccountProblems.delete(tabId);
   return { answer: { account: status, problem: null, photosTabOpen: true, tabId }, answered: true };
 }
 
@@ -174,12 +175,28 @@ async function accountOf(tab: chrome.tabs.Tab | undefined): Promise<AccountAnswe
 }
 
 /**
- * What the popup and panel say when a Photos tab couldn't say which account is signed in. A sign-out the page plainly
- * shows is said as one; the rest is logged, and a sign-out that may be Google's change says both (page/rpc.ts).
+ * The problem last logged for each Photos tab's account check. The popup and panel ask every 5 seconds, so a tab stuck
+ * on one problem is logged (and counted in usage statistics) once, not on every check, until its answer changes
+ * (2026-12-21: one open panel sent 104 `feature_failed` in an hour, and pushed everything else out of the problem log).
+ * Only for as long as this worker runs: after Chrome restarts it, a problem still there is logged once more.
  */
-function accountProblem(error: OpError): string {
-  if (error.kind === 'SESSION' && !error.maybeGoogleChange) return 'Google Photos is signed out in this tab.';
-  logGoogleProblem(ACCOUNT_CHECK, error);
+const loggedAccountProblems = new Map<number | null, string>();
+
+/**
+ * What the popup and panel say when Photos tab [tabId] couldn't say which account is signed in. A sign-out the page
+ * plainly shows is said as one; the rest is logged, once while it lasts, and a sign-out that may be Google's change
+ * says both (page/rpc.ts).
+ */
+function accountProblem(tabId: number | null, error: OpError): string {
+  if (error.kind === 'SESSION' && !error.maybeGoogleChange) {
+    loggedAccountProblems.delete(tabId);
+    return 'Google Photos is signed out in this tab.';
+  }
+  const seen = [error.kind, error.maybeGoogleChange === true, error.rpcCode ?? '', error.httpStatus ?? '', error.message].join('|');
+  if (loggedAccountProblems.get(tabId) !== seen) {
+    loggedAccountProblems.set(tabId, seen);
+    logGoogleProblem(ACCOUNT_CHECK, error);
+  }
   if (error.kind === 'SESSION') return SIGNED_OUT_OR_CHANGED_TEXT;
   if (isIncompatible(error.kind)) return INCOMPATIBLE_TEXT;
   return 'Google Photos is not answering right now. Reload the Google Photos tab, or try again in a minute.';

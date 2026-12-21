@@ -381,6 +381,32 @@ describe('which account is signed in', () => {
     expect(warn).toHaveBeenCalledWith('Photo Cleaner: unexpected answer from Google Photos (account check)', expect.objectContaining({ kind: 'SESSION' }));
   });
 
+  it('logs a tab stuck on one problem once, not on each of the panel’s checks every 5 seconds, until its answer changes (2026-12-21)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logged = () => warn.mock.calls.filter(([text]) => text === 'Photo Cleaner: unexpected answer from Google Photos (account check)').length;
+    const unclear = () => ({ ok: false, error: { kind: 'SESSION', maybeGoogleChange: true, message: 'Google Photos session values not found' } });
+    tabs.query.mockResolvedValue([photos(2)]);
+    tabsAnswer({ 2: unclear });
+    for (let i = 0; i < 3; i++) expect(await ask()).toMatchObject({ account: null, problem: expect.stringContaining('Google changed something') });
+    expect(logged()).toBe(1);
+    // Another problem in the same tab is logged.
+    tabsAnswer({ 2: () => ({ ok: false, error: { kind: 'PROTOCOL', message: 'Google Photos is signed in, but its page no longer has the session values Photo Cleaner reads (missing: SNlM0e)' } }) });
+    await ask();
+    await ask();
+    expect(logged()).toBe(2);
+    // Signed in again, then the same problem again: logged, as it came back.
+    tabsAnswer({ 2: () => signedIn('acc2') });
+    expect(await ask()).toMatchObject({ account: { fingerprint: 'acc2' } });
+    tabsAnswer({ 2: unclear });
+    await ask();
+    expect(logged()).toBe(3);
+    // Another tab with the same problem has its own.
+    tabs.query.mockResolvedValue([photos(3)]);
+    tabsAnswer({ 3: unclear });
+    await ask();
+    expect(logged()).toBe(4);
+  });
+
   it('without any answer, gives the first tab’s reason', async () => {
     tabs.query.mockResolvedValue([photos(1, { discarded: true }), photos(2, { discarded: true })]);
     expect(await ask()).toEqual({ account: null, problem: 'The Google Photos tab is asleep; click on it to wake it.', photosTabOpen: true, tabId: 1 });
