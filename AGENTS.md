@@ -157,6 +157,45 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
 - Stage only your own changes. Write a fresh commit message for each commit.
 - Don't push or open pull requests unless asked.
 
+## CI/CD and releases
+
+The same headings are used in the CLAUDE.md of the developer's other projects (DailyMacros, Investments).
+Details: `docs/github-releases.md`, `docs/chrome-web-store.md`, `docs/test-account-gate.md`, `docs/edge-add-ons.md`.
+
+**Workflows** (`.github/workflows/`)
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| `build-and-package.yml` (Build and Package) | every PR, push to master, by hand, and called by Submit | `npm run full` on Windows. On master, if the manifest version has three parts and is above every published release: builds the ZIP with production Analytics settings and publishes GitHub Release `v<version>`. A four-part version is checked, releases nothing, and warns "No release" |
+| `submit-to-chrome-web-store.yml` | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, uploads the ZIP to the Chrome Web Store for review, tags `store-v<version>` |
+| `publish-website.yml` | push to master touching `site/**` (or by hand) | Deploys `site/` to GitHub Pages: https://photocleaner.org/, the privacy policy and the pause switch (`site/status.json`) |
+
+**Versioning.** One number, in `extension/static-app/manifest.json`. Local builds raise the fourth part
+(`0.6.21.1`); only the Submit workflow sets a three-part release version (see "Extension versions" above).
+Tags: `v<version>` = GitHub Release, `store-v<version>` = sent to the Chrome Web Store.
+
+**Release ceremony** (everything the developer does to ship)
+1. Merge to master.
+2. On the laptop, `tools/test-account`: `npm run check` on master's build, or `npm run certify` after pushing a
+   commit checked before the push. It marks the commit "Photo Cleaner test account" on GitHub.
+3. Hand checks in Chrome, as the change needs (`docs/extension-manual-checks.md`).
+4. Actions → **Submit to Chrome Web Store** → Run workflow on master → "the next patch version" (usual) or "the
+   next minor version"; "publish straight away" or "wait for me". Only an urgent release ticks "Release without
+   the test account check", with a reason.
+5. If a job fails: **Re-run failed jobs** on that run (not a new run).
+6. `git pull` master (the "Release x.y.z" commit); the next local build is `x.y.z.1`.
+7. Edge (by hand, no workflow): Partner Center → Update → upload `photo-cleaner-<version>.zip` from the GitHub
+   Release → Publish.
+8. If the store description or screenshots changed: paste them in the dashboards (no workflow touches listings).
+
+**Other manual operations**
+- Pause trashing for every user: edit `site/status.json` on master (`docs/pause-switch.md`).
+
+**Secrets and settings** (GitHub → Settings → Secrets and variables → Actions)
+- `GA4_MEASUREMENT_ID` (variable or secret), `GA4_API_SECRET` (secret): production Analytics in release ZIPs.
+- `CWS_WORKLOAD_IDENTITY_PROVIDER`, `CWS_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID` (variables):
+  Google sign-in without a stored key (Workload Identity Federation, master only). Environment `chrome-web-store`.
+
 ## Running the extension
 
 1. `cd extension && npm run kotlin && npm run build`
