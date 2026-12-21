@@ -240,10 +240,15 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
       tabStatus: 'done',
     };
   }
-  // The bar fills once for the model download, then again for this run's new photos.
-  const percent = p.stage === 'model' ? (p.modelPercent ?? 0) : p.newPhotos ? Math.floor((p.newAnalysed * 100) / p.newPhotos) : null;
+  // The bar fills once for the model download (only the first time: then it moves without a measure while the
+  // model is got ready from this computer), then again for this run's new photos.
+  const percent = p.stage === 'model' ? p.modelPercent : p.newPhotos ? Math.floor((p.newAnalysed * 100) / p.newPhotos) : null;
   const lines: string[] = [];
-  if (p.stage === 'model') lines.push(`Downloading the AI model (once): ${p.modelPercent ?? 0}% of about ${Math.round(MODEL_DOWNLOAD_BYTES / 1e7) * 10} MB`);
+  if (p.stage === 'model') {
+    lines.push(p.modelPercent !== null
+      ? `Downloading the AI model (once): ${p.modelPercent}% of about ${Math.round(MODEL_DOWNLOAD_BYTES / 1e7) * 10} MB`
+      : 'Getting the AI model ready on the graphics card (about 10–20 s)…');
+  }
   if (p.newPhotos) {
     lines.push(`Analysed: ${n(p.newAnalysed)} of ${n(p.newPhotos)} photos` + (p.failed > 0 ? ` · ${n(p.failed)} could not be fetched (tried again next time)` : ''));
   }
@@ -272,7 +277,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
   switch (job.status) {
     case 'running':
       if (notResponding(job, nowMs)) return { ...base, ...NOT_RESPONDING };
-      return { ...base, title: 'Scanning', waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
+      return { ...base, title: 'Scanning', indeterminate: p.stage === 'model' && p.modelPercent === null, waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
     case 'paused':
       if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
       return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
@@ -281,7 +286,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
   }
 }
 
-const ANALYSIS_PHASES = { model: 'Getting the AI model ready (once)', 'speed-check': 'Checking this computer’s speed', analysing: 'Analysing photos' };
+const ANALYSIS_PHASES = { model: 'Getting the AI model ready', 'speed-check': 'Checking this computer’s speed', analysing: 'Analysing photos' };
 const STEP_STATUS = { pending: 'Not started', running: 'In progress', stalled: 'Not responding', paused: 'Paused', failed: 'Stopped', complete: 'Complete', stale: 'Needs a refresh' };
 
 /** A running stage whose background page stopped responding: say so, and offer to start a new one. */
@@ -345,6 +350,7 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       diagnostics: analysisStopped || analysisStalled,
       lines: analysisReady ? (analysis.status === 'finished' ? [summary.lines[0]] : summary.lines) : [],
       percent: analysisReady ? summary.percent : null,
+      indeterminate: analysisReady && summary.indeterminate,
       waiting: analysisReady ? summary.waiting : 'Starts automatically after step 1.',
       notice: analysisStalled ? NOT_RESPONDING_TEXT : analysisReady ? analysis.progress.notice : null,
       noticeAction: summary.target === 'analysis' && analysisReady && analysis.resumeWhenPhotosOpen === true ? summaryAction : null,

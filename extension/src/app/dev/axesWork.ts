@@ -9,7 +9,8 @@ import { emptyBook } from '../search/labelBook';
 import type { LibraryPhoto } from '../search/searchModel';
 import type { TripFacts } from '../search/trips';
 import { searchDeps } from '../search/session';
-import type { Face } from '../ai/faces';
+import { FACE_MODEL, type Face } from '../ai/faces';
+import { IndexedDbAnalysisStore, type StoredFaces } from '../ai/analysisStore';
 import { facedOf, withFaceVote, type FaceVote } from '../search/clutterFaces';
 import { cachedRows, ClutterCache, packScores, scoresKey } from './clutterCache';
 import { CHUNK, pause } from './clutterUi';
@@ -148,13 +149,53 @@ export interface Scores {
   looked: number | null;
 }
 
-/** The faces found per photo (the face model's, kept in the page's cache), and how many times more were added. */
+/**
+ * The faces found per photo: the Scan's analysis's (the Clutter tab's), else the page's own (its cache, "Find faces in
+ * every photo"); and how many times more were added.
+ */
 export const facesFound = new Map<string, Face[]>();
 let facesAdded = 0;
 /** Says more faces were found ([facesFound]), so the face vote counts them: its scores are worked out again. */
 export const noteFacesAdded = () => {
   facesAdded++;
 };
+
+/** Where [loadFaces] reads: the page's cache, and the Scan's analysis by account. */
+export interface FaceSources {
+  cached(): Promise<ReadonlyMap<string, readonly Face[]>>;
+  analysed(account: string): Promise<readonly StoredFaces[]>;
+}
+
+/**
+ * The faces found before into [facesFound] (2026-12-21): the page's cache, then, with an [account], the faces the
+ * Scan's analysis found with the same face model, which win, so the page counts the faces the Clutter tab does; before,
+ * it read only its own and said "not looked at yet" of every photo the Scan had looked at. Either failing, the other
+ * still counts and the failure is passed to [onProblem]. Says how many photos each gave.
+ */
+export async function loadFaces(sources: FaceSources, account: string | null, onProblem: (what: string, error: unknown) => void): Promise<{ cached: number; analysed: number }> {
+  const [cached, analysed] = await Promise.all([
+    sources.cached().catch((error: unknown) => {
+      onProblem('be read for faces', error);
+      return new Map<string, readonly Face[]>();
+    }),
+    account === null
+      ? Promise.resolve([] as readonly StoredFaces[])
+      : sources.analysed(account).catch((error: unknown) => {
+        onProblem('read the faces the Scan found', error);
+        return [] as readonly StoredFaces[];
+      }),
+  ]);
+  for (const [key, faces] of cached) facesFound.set(key, [...faces]);
+  for (const f of analysed) facesFound.set(f.mediaKey, f.faces);
+  noteFacesAdded();
+  return { cached: cached.size, analysed: analysed.length };
+}
+
+/** [FaceSources] of this browser: the page's cache and the extension's analysis store. */
+export const browserFaceSources = (): FaceSources => ({
+  cached: () => cache().faces(),
+  analysed: (account) => new IndexedDbAnalysisStore().faces(FACE_MODEL, account),
+});
 /** A photo's faces for its hover card: null when the face model hasn't looked at it yet. */
 export const facesOf = (mediaKey: string): Face[] | null => facesFound.get(mediaKey) ?? null;
 /** What trips read of a photo besides its match: its date, time zone and whether it has a location. */

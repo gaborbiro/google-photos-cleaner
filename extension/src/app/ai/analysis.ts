@@ -24,7 +24,7 @@ import { FACE_INPUT, FACE_MODEL, type Face } from './faces';
 import { PreviewFailures } from './previewFailures';
 
 export interface Embedder {
-  /** Downloads (first time) and prepares the model; [onProgress] gets 0–1. */
+  /** Downloads (first time) and prepares the model; [onProgress] gets 0–1, only while it downloads. */
   load(onProgress: (fraction: number) => void): Promise<void>;
   /** An L2-normalised fingerprint of [image] at [detail]. */
   embed(image: RgbaImage, detail: Detail): Promise<Float32Array>;
@@ -37,7 +37,7 @@ export interface FaceFinder {
 
 export interface AnalysisProgress {
   stage: 'model' | 'speed-check' | 'analysing' | null;
-  /** While the model downloads, 0–100. */
+  /** While the model downloads, 0–100; null while it is only got ready from the files on this computer. */
   modelPercent: number | null;
   /** Photos in the library scan, and how many of them are analysed (a fingerprint, and faces looked for). */
   photos: number;
@@ -298,7 +298,7 @@ class AnalysisSession {
 
   private async loadModel(): Promise<void> {
     emitUsage({ name: 'model_load_started', params: { feature: 'analysis' } });
-    this.progress = { ...this.progress, stage: 'model', modelPercent: 0 };
+    this.progress = { ...this.progress, stage: 'model', modelPercent: null };
     await this.emit(true);
     const loading = this.now();
     try {

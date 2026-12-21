@@ -28,7 +28,7 @@ import { useLabelBook } from './useLabelBook';
 import { duplicateMoments } from '../duplicates/session';
 import { ANSWER, APPLIED, APPLY, ASK, ChangePopup, Info, SettingsCheck, SettingsField, SettingsGroup, SettingsWide, PhotoGrid, plain, TripReasoningContext, ZoomLabellingContext, type ZoomLabelling, type Nudge, type Preview, type Tile } from './clutterUi';
 import { byMediaKey } from './devKeys';
-import { LIST_KEY, SAVED_KEY, LABEL_MODE_KEY, REVIEW_RUN_KEY, REVIEW_SHOWN, EMPTY_BOOK, SIDE_ROWS, PAIR_ROWS, type AxisWorked, loadSaved, cache, cacheProblem, describe, describeRemoved, facesFound, noteFacesAdded, facesOf, factsOf, facedBy, scoresOf, work, FACES_KEPT_AT_ONCE, FACES_AT_ONCE } from './axesWork';
+import { LIST_KEY, SAVED_KEY, LABEL_MODE_KEY, REVIEW_RUN_KEY, REVIEW_SHOWN, EMPTY_BOOK, SIDE_ROWS, PAIR_ROWS, type AxisWorked, loadSaved, cache, cacheProblem, describe, describeRemoved, facesFound, noteFacesAdded, loadFaces, browserFaceSources, facesOf, factsOf, facedBy, scoresOf, work, FACES_KEPT_AT_ONCE, FACES_AT_ONCE } from './axesWork';
 import { captionOf, axisCards, comparedCards, changeGrids } from './axesCards';
 import { reviewFiles, type WritableFolder, pickFolder, writeFile, keepLabFolder, findLabFolder, LAB_POLL_MS, type LabConnection } from './labFiles';
 import { UndecidedCard, AxisCategoryCard, OtherwiseChoice, ReviewSelect, ShippedView, AxisListView, PairTable } from './axesPanels';
@@ -112,17 +112,10 @@ export function AxesPage() {
       setProgress(null);
     }
   };
-  // The faces found before, kept in the page's cache: once, at the start.
+  // The faces found before, the Scan's and the page's own: at the start, and again once the account is known.
   useEffect(() => {
-    void cache().faces().then(
-      (kept) => {
-        for (const [key, faces] of kept) facesFound.set(key, faces);
-        noteFacesAdded();
-        setFacesVersion((v) => v + 1);
-      },
-      cacheProblem('be read for faces'),
-    );
-  }, []);
+    void loadFaces(browserFaceSources(), account, (what, error) => cacheProblem(what)(error)).then(() => setFacesVersion((v) => v + 1));
+  }, [account]);
   // Looking for faces in photos (the face model, dev/faceModel.ts): those not looked at yet, kept as it goes.
   const [findingFaces, setFindingFaces] = useState<{ done: number; of: number } | null>(null);
   const stopFaces = useRef(false);

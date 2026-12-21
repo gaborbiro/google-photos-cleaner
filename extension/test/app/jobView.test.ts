@@ -236,12 +236,23 @@ describe('one Scan in two stages', () => {
 
   it('stage 2 analyses the new photos: the bar fills for the model download, then for the photos', () => {
     const downloading = scanView(scanned, reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: 42, photos: 17_202 }, 1), NOW, 'tab');
-    expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready (once)', percent: 42, target: 'analysis' });
+    expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
     const view = scanView(scanned, analysing, NOW, 'tab');
     expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: 24, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
     expect(view.lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
     expect(view.steps[0].detailText).toBe('Detail 140');
+  });
+
+  it('with the model’s files already on this computer, says nothing of a download: the bar moves without a measure', () => {
+    const readying = reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: null, photos: 17_202 }, 1);
+    const view = scanView(scanned, readying, NOW, 'tab');
+    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: null, indeterminate: true });
+    expect(view.lines[0]).toBe('Getting the AI model ready on the graphics card (about 10–20 s)…');
+    expect(view.lines.join(' ')).not.toContain('Download');
+    expect(view.steps[1]).toMatchObject({ percent: null, indeterminate: true, phase: 'Getting the AI model ready' });
+    // Paused while getting it ready: the bar stands still.
+    expect(scanView(scanned, endJob(readying, 'paused', 'Paused.', 2), NOW, 'tab')).toMatchObject({ title: 'Scan paused', indeterminate: false });
   });
 
   it('shows where each photo’s time goes in the review tab only', () => {
