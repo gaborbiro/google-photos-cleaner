@@ -298,7 +298,7 @@ export async function runLabRequest(page: LabPage, folder: WritableFolder, reque
     if (!run) return refuse(['"googleScreenshots": this account has no scan']);
     const snapshot = await inventory.snapshot(run.id);
     if (!snapshot.cursors.some((c) => c.phase === 'SCREENSHOTS' && c.scope === '' && c.completed)) {
-      return refuse(['"googleScreenshots": the latest scan didn’t read Google’s screenshots (it is older than 0.6.7, or unfinished): scan again']);
+      return refuse(['"googleScreenshots": the latest scan didn’t read Google’s screenshots (it is older than 0.6.7, unfinished, or Google’s answer couldn’t be read): scan again']);
     }
     const comparison = compareScreenshots(new Set(snapshot.googleScreenshotMediaKeys), afterMatches, target.list.categories, tagOf(shots), snapshot.items);
     const sheets = async (prefix: string, part: { key: string; note: string }[]) => {

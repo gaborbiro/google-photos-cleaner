@@ -153,10 +153,11 @@ export interface GoogleProblem {
  * Logs the details of a changed or refused answer from Google, keeps them in the problem log with
  * what the page script saw of the answer (for Copy diagnostics), and returns the short version for
  * saving with the job. Usage statistics, when the user agreed to them, get only fixed codes: the
- * feature and stage ([where]), what Google did, which request and its status code.
+ * feature and stage ([where]), what Google did, which request and its status code. [stops]: false when the work goes
+ * on without what was asked for (the scan's read of Google's screenshots); then no `feature_failed` is sent.
  */
-export function logGoogleProblem(where: GoogleWhere, error: SourceError | OpError): GoogleProblem {
-  emitUsage({ name: 'feature_failed', params: { feature: where.feature, reason: googleFailureReason(error) } });
+export function logGoogleProblem(where: GoogleWhere, error: SourceError | OpError, { stops = true }: { stops?: boolean } = {}): GoogleProblem {
+  if (stops) emitUsage({ name: 'feature_failed', params: { feature: where.feature, reason: googleFailureReason(error) } });
   const details = {
     feature: where.feature,
     stage: where.stage,

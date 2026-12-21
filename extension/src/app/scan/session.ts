@@ -8,7 +8,7 @@ import { emitUsage } from '../shared/usageClient';
 import { durationBucket, type PauseReason } from '../shared/usage';
 import { failureReason } from '../shared/failureReason';
 import type { AlbumStatus, ScanPhase, ScanRun } from './model';
-import { INCOMPATIBLE_TEXT, logGoogleProblem, noteUnclearSignIn, refusedText, scanWhere, type GoogleProblem, type ScanRead } from '../shared/googleProblems';
+import { INCOMPATIBLE_TEXT, isIncompatible, logGoogleProblem, noteUnclearSignIn, refusedText, scanWhere, type GoogleProblem, type ScanRead } from '../shared/googleProblems';
 import { ScanStats } from '../shared/runStats';
 import { scrubbed } from '../../shared/scrub';
 import { canCarryAlbum, refreshBasis } from './quickRefresh';
@@ -110,6 +110,14 @@ class RpcFailed extends Error {
   constructor(readonly error: SourceError) {
     super(error.message);
   }
+}
+
+/** The one read whose failure doesn't stop the scan (screenshotsPhase). */
+const SCREENSHOTS_READ: ScanRead = 'Google’s screenshots';
+
+/** Google answered in a way Photo Cleaner can't use: changed, refused, or kept answering with an error code. */
+function isGoogleAnswerProblem(cause: unknown): boolean {
+  return cause instanceof SourceError && (isIncompatible(cause.kind) || cause.kind === 'RPC_ERROR' || cause.kind === 'PREVIEW_UNAVAILABLE');
 }
 
 /** A continuation token already used by this listing would page forever. */
@@ -259,10 +267,27 @@ class ScanSession {
    * Google's own "Screenshots and recordings" album: found among the Documents albums by its kind, then read like
    * favourites. A library without one (no Documents albums yet) has no Google screenshots: the phase ends empty.
    * Should Google ever list two, the first is read.
+   *
+   * Only this read may fail without stopping the scan: it only adds photos to the Screenshots tag and protects nothing.
+   * When Google answers in a way Photo Cleaner can't use (changed, refused, or an error code), the problem is logged
+   * (problem log, usage statistics), what was read of the album is dropped so the scan holds all of it or none, and
+   * the scan goes on; the next scan tries again. A sign-out, the network or a pause stop it as any other read.
+   * (2026-12-21: two users' scans stopped here for good, with a reply the parser refused.)
    */
   private async screenshotsPhase(): Promise<void> {
     this.phase = 'SCREENSHOTS';
-    await this.pagedPhase('SCREENSHOTS', '', 'Google’s screenshots', async (token) => {
+    try {
+      await this.readScreenshots();
+    } catch (e) {
+      if (!(e instanceof ScanStop && isGoogleAnswerProblem(e.cause))) throw e;
+      this.googleProblem = null;
+      await this.deps.store.resetPhase(this.run.id, 'SCREENSHOTS');
+      await this.emitProgress();
+    }
+  }
+
+  private async readScreenshots(): Promise<void> {
+    await this.pagedPhase('SCREENSHOTS', '', SCREENSHOTS_READ, async (token) => {
       if (this.screenshotAlbum === undefined) {
         const found = await this.deps.source.documentAlbums();
         this.verifyAccount(found.accountFingerprint);
@@ -401,7 +426,7 @@ class ScanSession {
         if (!(e instanceof RpcFailed)) throw e;
         if (!usingSavedToken) {
           if (phase === 'ALBUM_MEMBERS') throw e;
-          this.googleProblem = logGoogleProblem(scanWhere(label), e.error);
+          this.googleProblem = logGoogleProblem(scanWhere(label), e.error, { stops: label !== SCREENSHOTS_READ });
           throw new ScanStop('paused', refusedText(label, e.error.rpcCode ?? e.error.httpStatus), e.error);
         }
         this.notice = `The saved position in the ${label} expired; reading it again from the start.`;
@@ -469,7 +494,7 @@ class ScanSession {
           case 'PROTOCOL':
           case 'BAD_REQUEST':
           case 'PREVIEW_UNAVAILABLE': // a listing never fetches previews
-            this.googleProblem = logGoogleProblem(scanWhere(label), e);
+            this.googleProblem = logGoogleProblem(scanWhere(label), e, { stops: label !== SCREENSHOTS_READ });
             throw new ScanStop('failed', INCOMPATIBLE_TEXT, e);
         }
       }
