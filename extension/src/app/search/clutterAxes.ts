@@ -1152,7 +1152,11 @@ export function axisBreakdown(row: Float32Array, scored: ScoredAxis[], overlap: 
     // votes shown are all the votes counted (2026-11-27).
     const shownAt = new Set(top.map((e) => starts[e.i]! + e.description));
     const voted = categories.flatMap((c, i) => (!on(c) ? [] : c.descriptions.flatMap((_, d) => (pick.votes.has(starts[i]! + d) && !shownAt.has(starts[i]! + d) ? [{ i, description: d, score: all[starts[i]! + d]! }] : []))));
-    const rows = [...top, ...voted]
+    // The face's row whenever the photo's faces are given, however low it scores (2026-12-21): a face that doesn't
+    // count scores below everything, so its note, what the face model found, was cut off with the rest.
+    const votedAt = new Set(voted.map((e) => starts[e.i]! + e.description));
+    const face = faces === undefined ? [] : categories.flatMap((c, i) => (!on(c) ? [] : c.descriptions.flatMap((d, j) => (d === FACE_DESCRIPTION && !shownAt.has(starts[i]! + j) && !votedAt.has(starts[i]! + j) ? [{ i, description: j, score: all[starts[i]! + j]! }] : []))));
+    const rows = [...top, ...voted, ...face]
       .sort((a, b) => b.score - a.score)
       .map((s): BreakdownRow => {
         const c = categories[s.i]!;
@@ -1160,7 +1164,9 @@ export function axisBreakdown(row: Float32Array, scored: ScoredAxis[], overlap: 
         const vote = pick.votes.get(starts[s.i]! + s.description);
         // The face's row says what the face model found ([faces] given: the photo's faces, null if not looked at yet).
         const note = description === FACE_DESCRIPTION && faces !== undefined ? faceNote(faces, settings.faces) : null;
-        return { label: c.label, kind: verdictKind(c.verdict), score: s.score.toFixed(3), description, weight: weight(c, description), vote: vote === undefined ? null : vote.toFixed(2), note };
+        // Without a face that counts, the face's score is a floor below everything, not a score: said as a dash (2026-12-21).
+        const floored = description === FACE_DESCRIPTION && facedOf(faces, settings.faces) !== true;
+        return { label: c.label, kind: verdictKind(c.verdict), score: floored ? '—' : s.score.toFixed(3), description, weight: weight(c, description), vote: vote === undefined ? null : vote.toFixed(2), note };
       });
     // The lead, how it is measured (pooled scores, when pooling is on) and the minimum it needs, together (2026-11-25).
     const best = categories[pick.best]!;
@@ -1185,7 +1191,7 @@ export function axisBreakdown(row: Float32Array, scored: ScoredAxis[], overlap: 
       title: `${name}: ${detail}`,
       detail,
       rows,
-      more: shown === 'large' ? Math.max(0, listed.length - keep) : 0,
+      more: shown === 'large' ? Math.max(0, listed.length - keep - face.length) : 0,
       name,
       best: categories[pick.best]!.label,
       status,
