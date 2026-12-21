@@ -23,7 +23,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { parseDaysAhead } from './pretendClock.mjs';
 import { worktreeLabel } from './worktree.mjs';
 
@@ -66,9 +66,13 @@ export function browserArgs(dataDir, extensionDir) {
   return [`--user-data-dir=${dataDir}`, `--load-extension=${extensionDir}`, '--no-first-run', '--no-default-browser-check', START_URL];
 }
 
-/** Whether a file or folder of a browser's data is copied to a new one: everything but caches and lock files. */
+/**
+ * Whether a file or folder of a browser's data is copied to a new one: everything but caches and lock files. Its name
+ * is what follows the last \ or /, on every system (win32's basename splits on both), so the same paths give the same
+ * answer on Windows, macOS and Linux.
+ */
 export function copied(path) {
-  return !NOT_COPIED.has(basename(path));
+  return !NOT_COPIED.has(win32.basename(path));
 }
 
 /**
