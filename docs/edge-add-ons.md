@@ -30,8 +30,39 @@ It is the same ZIP the Chrome Web Store gets: the manifest has no `key`, so Edge
 and no developer pages. Edge runs Chrome extensions as they are: everything Photo Cleaner uses (the side
 panel, offscreen documents, WebGPU) works in Edge, which `npm run try` already uses.
 
-Each later release: Partner Center → the extension → **Update** → upload that release's ZIP → Publish.
-There is no workflow for Edge yet; the Chrome one never touches this listing.
+Each later release goes to Edge with the Chrome one: **Submit to Chrome Web Store and Edge** (Actions) sends the same
+ZIP to both (see [Submitting from GitHub](#submitting-from-github)). It sends only the package: the listing below is
+still typed in Partner Center by hand. By hand instead: Partner Center → the extension → **Update** → upload that
+release's ZIP → Publish.
+
+## Submitting from GitHub
+
+The `submit-edge` job of `.github/workflows/submit-to-chrome-web-store.yml` runs beside the Chrome job, after the
+release is built, unless "Also send it to Microsoft Edge Add-ons" is unticked. It uses the
+[Edge Add-ons API](https://learn.microsoft.com/microsoft-edge/extensions/update/api/using-addons-api) v1.1
+(`extension/scripts/edgeAddOns.mjs`): uploads the ZIP to the draft submission, then publishes the draft, which
+sends it for certification. Microsoft publishes it once certified; unlike Chrome, the API can't hold it for you.
+Then it tags the commit `edge-v<version>`. A rerun finds that tag and sends nothing again. If another version is
+still in certification, Edge refuses (`InProgressSubmission`): wait, then **Re-run failed jobs**.
+
+Until it is set up, the job warns "Not sent to Edge" and does nothing else; the Chrome submission is unaffected.
+
+One-time setup:
+
+1. Partner Center → Microsoft Edge → **Publish API** → **Enable** the new experience (if offered) → **Create API
+   credentials**. Write down the **Client ID** and the **API key**.
+2. GitHub → Settings → Secrets and variables → Actions:
+
+   | Kind | Name | Value |
+   |---|---|---|
+   | Variable | `EDGE_PRODUCT_ID` | `12882ba9-769e-46bf-b16d-ba3b92368beb` (the Partner Center product ID above) |
+   | Variable | `EDGE_CLIENT_ID` | The Client ID |
+   | Secret | `EDGE_API_KEY` | The API key |
+
+3. Optional: Settings → Environments → `edge-add-ons` (the first run creates it) → Required reviewers.
+
+**The API key expires.** Partner Center shows its expiry date. Put it in your calendar: once it has expired, the
+job fails with HTTP 401 and says so. Create a new key on the same page and replace the `EDGE_API_KEY` secret.
 
 ## Availability
 
