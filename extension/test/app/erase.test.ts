@@ -116,6 +116,8 @@ describe('erasing the AI data, keeping the choices', () => {
     expect([...decided].sort()).toEqual(Object.values(STORES).sort());
     // The sensitive part goes: what the AI saw, and the scan with the preview addresses and album names.
     for (const name of [STORES.fingerprints, STORES.faces, STORES.items, STORES.albums]) expect(AI_DATA_STORES).toContain(name);
+    // So does the speed check's detail, so the next analysis measures this computer again.
+    expect(AI_DATA_STORES).toContain(STORES.analysisSettings);
     // The choices stay: kept photos, review progress, the trash history, protection choices, the usage answer.
     for (const name of [STORES.decisions, STORES.choices, STORES.trashJobs, STORES.preferences, STORES.usage]) expect(KEPT_STORES).toContain(name);
   });
@@ -153,12 +155,14 @@ describe('erasing the AI data, keeping the choices', () => {
     const preferences = new IndexedDbPreferences(factory);
     await jobs.update('library-scan:account-a', () => startScanJob('account-a', 1));
     await analysis.saveEmbedding({ modelKey: 'm', mediaKey: mk('lib-1'), account: 'account-a', vector: new Float32Array([1, 0]), quality: { sharpness: 1, brightness: 1, clippedDark: 0, clippedBright: 0 } as never, createdAtMs: 1 });
+    await analysis.saveSettings({ account: 'account-a', detail: 70, modelKey: 'm', measuredPhotosPerSecond: 1, chosenAtMs: 1 });
     await preferences.setProtection('account-a', { favourites: true, albums: false, archived: true });
 
     await eraseAiData(factory);
 
     expect(await jobs.all()).toEqual([]);
     expect(await analysis.analysedKeys('m', 'account-a')).toEqual(new Set());
+    expect(await analysis.settings('account-a')).toBeNull(); // the next analysis checks the speed again
     expect(await preferences.protection('account-a')).toEqual({ favourites: true, albums: false, archived: true });
     await jobs.update('library-scan:account-a', () => startScanJob('account-a', 2));
     expect(await jobs.all()).toHaveLength(1);

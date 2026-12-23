@@ -52,6 +52,10 @@ export function markAlive<J extends Job>(job: J, nowMs: number): J {
  * Why every running job stopped when the background page couldn't start: paused, resumable, and
  * not waiting for Google Photos (it wasn't missing).
  */
+/** On a job whose background page's tab (Firefox: background/engineHost.ts) was closed by the user. */
+export const ENGINE_CLOSED_TEXT =
+  "Photo Cleaner's working tab was closed, so the scan paused. Nothing in your library was changed. Resume to carry on from where it was.";
+
 export const ENGINE_FAILED_TEXT =
   "Photo Cleaner's background work couldn't start, so the scan stopped. Nothing in your library was changed. " +
   'Resume to try again; if it keeps happening, Copy diagnostics into a problem report.';

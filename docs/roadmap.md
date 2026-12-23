@@ -204,7 +204,8 @@ and guess (see AGENTS.md).
       (`shared/erase.ts` `eraseAiData`): the whole library scan goes too (its photos carry the
       preview addresses, its albums their names), and with it the scan's and analysis's jobs and the
       developer page's score cache; kept are the decisions, choices, trash queue and history,
-      protection choices, the speed check's detail, the usage answer and the problem log. The AI
+      protection choices, the usage answer and the problem log (the speed check's detail goes too since
+      2026-12-23, so the next analysis measures this computer again). The AI
       model's files stay (nothing in them is about the user's photos). A scan or analysis under way
       stops; queued photos wait for the new scan and are checked against it
 - [x] Warn before uninstalling: Chrome gives extensions no "are you sure?" moment, so say it up

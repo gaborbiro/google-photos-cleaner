@@ -6,7 +6,10 @@ import { AutoConfig, AutoModel, AutoProcessor, RawImage, env } from '@huggingfac
 import type { Embedder } from './analysis';
 import { MODEL_DOWNLOAD_BYTES, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, type Detail } from './model';
 import { PlainError } from '../shared/errors';
+import { BROWSER } from '../shared/version';
 import { currentOs, noGraphicsText, probeGraphics } from './graphics';
+import { speedUpLoops, type GpuPrograms } from './fastLoops';
+import { hastenResults, workerTicks, type GpuCalls } from './promptResults';
 import type { RgbaImage } from './quality';
 
 env.allowLocalModels = false;
@@ -14,6 +17,11 @@ const wasm = env.backends.onnx.wasm!;
 wasm.wasmPaths = chrome.runtime.getURL('ort/');
 // Multi-threaded WebAssembly needs cross-origin isolation; the graphics card does the work anyway.
 wasm.numThreads = 1;
+// On a laptop with two graphics cards, the browser otherwise gives the AI the built-in one (Firefox on Windows used
+// the Intel card at ~1.5 photos a second while the NVIDIA card sat idle). The runtime passes this to
+// navigator.gpu.requestAdapter() when it creates its device. It calls this setting deprecated in favour of handing it
+// a device of our own, but then the device's limits and features would be ours to get right.
+env.backends.onnx.webgpu!.powerPreference = 'high-performance';
 
 /** The model's search-query prompt ("SearchQuery"), as the desktop app uses it; photos get no prompt. */
 const QUERY_PREFIX = 'task: search result | query: ';
@@ -30,6 +38,7 @@ export class TransformersEmbedder implements Embedder {
 
   async load(onProgress: (fraction: number) => void): Promise<void> {
     if (this.model) return;
+    if (BROWSER === 'firefox') hastenFirefox();
     const access = await probeGraphics((navigator as Navigator & { gpu?: Parameters<typeof probeGraphics>[0] }).gpu);
     if (access.kind !== 'card') throw new PlainError(noGraphicsText(access, currentOs()));
     // Transformers.js reports progress while it reads its own cache too: only a download is reported on.
@@ -72,6 +81,18 @@ export class TransformersEmbedder implements Embedder {
     )).sentence_embedding.data;
     return normalise(output);
   }
+}
+
+let hastened = false;
+/** Firefox: results from the graphics card as soon as they are there (promptResults.ts), and its slow loops written out (fastLoops.ts), once per page. */
+function hastenFirefox(): void {
+  const { GPUAdapter, GPUBuffer, GPUDevice } = globalThis as unknown as Record<string, { prototype: unknown } | undefined>;
+  if (hastened || !GPUAdapter || !GPUBuffer || !GPUDevice) return; // without WebGPU, probeGraphics says so
+  hastened = true;
+  const worker = new Worker(chrome.runtime.getURL('tick-worker.js'), { type: 'module' });
+  worker.onerror = (event) => console.warn('Photo Cleaner: the timer for Firefox did not start; the analysis is slower without it', event.message);
+  hastenResults({ adapter: GPUAdapter.prototype, buffer: GPUBuffer.prototype } as GpuCalls, workerTicks(worker));
+  speedUpLoops(GPUDevice.prototype as GpuPrograms);
 }
 
 /**

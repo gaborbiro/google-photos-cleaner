@@ -1,5 +1,6 @@
 node_modules/
 dist-app/
+dist-firefox/
 generated/
 release/
 usage.config.json

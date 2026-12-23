@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@huggingface/transformers', () => ({ env: { backends: { onnx: { wasm: {} } } } }));
+vi.mock('@huggingface/transformers', () => ({ env: { backends: { onnx: { wasm: {}, webgpu: {} } } } }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
