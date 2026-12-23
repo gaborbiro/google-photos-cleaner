@@ -197,6 +197,7 @@ Find duplicate and unwanted photos in the user's Google Photos library and move 
 | `offscreen` | Runs the library scan and the AI analysis in a hidden extension page, so a scan of a large library (often over an hour) keeps going when the user closes the panel or the review tab. |
 | `scripting` | After installing or updating, adds Photo Cleaner's script to photos.google.com tabs that were already open, so the user does not have to reload them. |
 | `idle` | Slows the analysis down while the user is using the computer and runs at full speed when they are away, so the AI does not make the computer sluggish. |
+| `power` | Keeps the computer from going to sleep by itself while a scan, the AI analysis or trashing the user started is running (a large library can take hours), and lets it sleep again as soon as that ends or is paused. The screen may still turn off. On battery it applies only if the user chose Full speed. |
 | `sidePanel` | Shows Photo Cleaner's panel (the account, the scan's progress, the way to the review) in Chrome's side panel beside Google Photos, only on photos.google.com tabs. |
 | `contextMenus` | Adds one item, "Stats for nerds", to the right-click menu of photos in Photo Cleaner's own review tab, which shows the numbers the AI worked out for that photo. It appears on no other page. |
 | Host: `https://photos.google.com/*` | Photo Cleaner works inside the user's signed-in Google Photos tab: it reads the photo list, favourites, archive and albums there, and trashes or restores the photos the user approves. |

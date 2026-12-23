@@ -41,6 +41,8 @@ let permissions: {
   onAdded: ReturnType<typeof event<[chrome.permissions.Permissions]>>;
   onRemoved: ReturnType<typeof event<[chrome.permissions.Permissions]>>;
 };
+/** Whether Chrome keeps the computer awake for Photo Cleaner: the level asked for, or null. */
+let power: { level: string | null; requestKeepAwake: (level: string) => void; releaseKeepAwake: () => void };
 let focusWindow: ReturnType<typeof vi.fn>;
 let runtimeSend: ReturnType<typeof vi.fn>;
 let contextCreate: ReturnType<typeof vi.fn>;
@@ -75,6 +77,11 @@ beforeEach(async () => {
     onAdded: event(),
     onRemoved: event(),
   };
+  power = {
+    level: null,
+    requestKeepAwake: (level) => { power.level = level; },
+    releaseKeepAwake: () => { power.level = null; },
+  };
   focusWindow = vi.fn().mockResolvedValue(undefined);
   runtimeSend = vi.fn().mockResolvedValue(undefined);
   contextCreate = vi.fn();
@@ -108,6 +115,7 @@ beforeEach(async () => {
     windows: { update: focusWindow },
     scripting: { executeScript },
     permissions,
+    power,
     sidePanel,
     contextMenus: { create: contextCreate, onClicked: contextClicked },
     offscreen,
@@ -126,6 +134,44 @@ function send(message: AppRequest) {
     expect(receive(message, { id: 'photo-cleaner' }, resolve)).toBe(true);
   });
 }
+
+describe('keeping the computer awake while working (2026-12-23)', () => {
+  it('asks Chrome to, leaving the screen free to turn off, until the background page says otherwise', async () => {
+    expect(await send({ kind: 'app-keep-awake', on: true })).toBe(true);
+    expect(power.level).toBe('system');
+    expect(await send({ kind: 'app-keep-awake', on: false })).toBe(true);
+    expect(power.level).toBeNull();
+  });
+
+  it('lets it sleep once the background page closes with nothing left to do, or for erasing', async () => {
+    await send({ kind: 'app-keep-awake', on: true });
+    await send({ kind: 'app-engine-idle' });
+    expect(power.level).toBeNull();
+    await send({ kind: 'app-keep-awake', on: true });
+    await send({ kind: 'app-erase-ai' });
+    expect(power.level).toBeNull();
+  });
+
+  it('a restarted background page has to ask again', async () => {
+    await send({ kind: 'app-keep-awake', on: true });
+    await send({ kind: 'app-restart-engine' });
+    expect(offscreen.open).toBe(true);
+    expect(power.level).toBeNull();
+  });
+
+  it('a starting service worker lets it sleep if the background page is gone (it crashed), and only then', async () => {
+    power.level = 'system';
+    vi.resetModules();
+    await import('../../src/app/background/main');
+    await vi.waitFor(() => expect(offscreen.hasDocument).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(power.level).toBe('system');
+    offscreen.open = false;
+    vi.resetModules();
+    await import('../../src/app/background/main');
+    await vi.waitFor(() => expect(power.level).toBeNull());
+  });
+});
 
 describe('opening Google Photos', () => {
   // The page that asked opens the tab's panel, then asks for the tab to come forward (app-show-panel).

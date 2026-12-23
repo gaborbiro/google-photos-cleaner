@@ -345,6 +345,10 @@ running.
 2. During a scan, `chrome://discards` shows the Photos tab's **Auto Discardable** as ✗ (Memory Saver
    won't put it to sleep); once the scan ends or is paused, and no trashing is queued, it is ✓ again.
    Put it to sleep by hand there (Discard) during a scan: the scan wakes it (reloads it) and carries on.
+   The computer stays awake too: plugged in, during a scan or analysis, `powercfg /requests` in a terminal run as
+   administrator lists Chrome under SYSTEM (not DISPLAY: the screen may turn off). Within about 15 s of pausing it,
+   or of unplugging the charger without Full speed, it is gone. With Windows' sleep timer at a minute or two, a
+   scan left alone past it carries on.
 3. A database update with an old page still open: load a build with a newer database version while
    an old review tab is open. A message says to reload Google Photos tabs and close other Photo
    Cleaner tabs; after that it carries on by itself.
