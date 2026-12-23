@@ -48,11 +48,15 @@ export const CHECK_ON_OPEN_AFTER_MS = 18 * 3_600_000;
  * Photo Cleaner was opened (the popup, the panel or the review tab) with a Google Photos tab signed in to [account]:
  * a check for new photos starts by itself ([ScanJob.automatic]) when the albums were last read in full
  * [CHECK_ON_OPEN_AFTER_MS] ago or more (or "in the future": the clock moved back, so their age is unknown). Only over
- * a finished scan: never the first scan, never over one running, paused or failed, and not while an analysis runs.
+ * a finished scan: never the first scan, never over one running, paused or failed, and not while an analysis runs or the user has paused it.
  * Returns whether it started; the caller then makes sure the background page runs it.
  */
 export async function checkForNewPhotosOnOpen(store: JobStore, account: string, nowMs: number): Promise<boolean> {
-  if ((await store.get(jobId('analysis', account)))?.status === 'running') return false;
+  const analysis = await store.get(jobId('analysis', account));
+  if (analysis?.status === 'running') return false;
+  // An analysis the user paused stays quiet: the check would move step 1 by itself while step 2 sits paused (2026-12-23).
+  // One paused only for want of Google Photos isn't the user's pause (as in analyseAfterScan).
+  if (analysis?.status === 'paused' && analysis.resumeWhenPhotosOpen !== true) return false;
   let started = false;
   await store.update(jobId('library-scan', account), (current) => {
     if (current?.kind !== 'library-scan' || current.status !== 'finished') return current;
