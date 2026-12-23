@@ -76,7 +76,7 @@ function Review() {
   // Each tab scrolls in a frame of its own, kept as left; the page scrolls only to hide the header (scrollFrames.tsx).
   const header = useRef<HTMLElement>(null);
   useOneScroll(header);
-  // The popup and the panel ask for a tab in the address ("#duplicates"), as this page opens or while it
+  // The popup asks for a tab in the address ("#duplicates"), as this page opens or while it
   // is open. The request is then taken out of the address, so asking for the same tab again works. Listened
   // to once: the open tab is read from the model, not from this render.
   useEffect(() => {
@@ -225,7 +225,7 @@ function Review() {
       )}
       {selected === null ? (
         <ScrollFrame className="scan-tab" active={tab !== 'settings'}>
-          <p className="muted">No account yet: open Google Photos and start a scan from the panel.</p>
+          <p className="muted">No account yet: open Google Photos and sign in to scan your library.</p>
           <UsageCard place="question" />
         </ScrollFrame>
       ) : (

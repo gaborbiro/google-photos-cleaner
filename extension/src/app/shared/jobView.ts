@@ -128,8 +128,8 @@ export function documentTitle(view: ScanView): string {
   return view.title === 'Scan paused' ? 'Scan paused · Photo Cleaner' : 'Photo Cleaner';
 }
 
-/** Where a Scan is shown: the popup, the panel inside Google Photos, or the review tab. */
-export type ScanSurface = 'popup' | 'panel' | 'tab';
+/** Where a Scan is shown: the popup or the review tab. */
+export type ScanSurface = 'popup' | 'tab';
 
 /** The finished Scan's action: reads the photo list again and analyses the new photos. */
 const CHECK_FOR_NEW_PHOTOS = 'Check for new photos';
@@ -419,7 +419,7 @@ export interface ScanCardView extends Omit<ScanView, 'steps'> {
   actionPrimary: boolean;
 }
 
-/** The Scan card, as drawn in the popup, the panel and the review tab, with the protection report of [version]. */
+/** The Scan card, as drawn in the popup and the review tab, with the protection report of [version]. */
 export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null, report: ReportView | null | undefined, nowMs: number, surface: ScanSurface, version: string): ScanCardView {
   const view = scanView(scan, analysis, nowMs, surface);
   const card = (step: ScanStepView): ScanCardStepView => ({
@@ -583,7 +583,7 @@ export function backgroundBusy(scan: ScanJob | null, analysis: AnalysisJob | nul
 }
 
 /**
- * The version as the review tab and the panel show it, so an update can be seen to have loaded:
+ * The version as the review tab shows it, so an update can be seen to have loaded:
  * "v0.4.14", or "v0.4.14 · local build" for one loaded unpacked (see LOCAL_BUILD in version.ts), and
  * "v0.4.14 · local build · b13-code-shape" for one built in a coding agent's worktree (WORKTREE).
  */
@@ -646,47 +646,48 @@ export function reviewPageView(input: {
   };
 }
 
-// --- the popup and the panel ---
+// --- the popup ---
 
 export interface SurfaceView {
   /**
+   * `opening`: the popup has just opened Google Photos behind it, and waits to hear who is signed in;
    * `looking`: still asking which account is signed in (at most a few seconds); `no-photos`: no Google
    * Photos tab is open; `problem`: no account can be told (a tab is asleep, not responding or signed
    * out, or the extension itself did not answer); `account`: signed in to [account]. [problemText]
    * says why there's no account.
    */
-  state: 'looking' | 'no-photos' | 'problem' | 'account';
+  state: 'looking' | 'opening' | 'no-photos' | 'problem' | 'account';
   problemText: string | null;
   account: string | null;
   /** The account signed in to Google Photos, as shown: "someone@example.com". */
   accountName: string | null;
   /**
-   * The popup offers Open Google Photos (which brings the Photos tab forward, or opens one, with its panel): whenever
+   * The popup offers Open Google Photos (which brings the Photos tab forward, or opens one behind it): whenever
    * the answer came without an account. Not while looking, which ends within seconds, so the button
    * doesn't flash up each time the popup opens.
    */
   offerPhotos: boolean;
   /**
-   * The popup and panel offer Allow access to Google Photos, in place of Open Google Photos: Photo Cleaner may no longer
+   * The popup offers Allow access to Google Photos, in place of Open Google Photos: Photo Cleaner may no longer
    * use photos.google.com (shared/siteAccess.ts), so opening it would not help.
    */
   offerAccess: boolean;
-  /** The popup offers Open panel in Google Photos, on this Photos tab: the one signed in to [account]. */
-  panelTab: number | null;
 }
 
-export function surfaceView(answer: AccountAnswer | undefined): SurfaceView {
-  const none = { problemText: null, account: null, accountName: null, panelTab: null, offerAccess: false };
+/** [opening]: Google Photos is being opened; until that ends, only an account or missing access is news. */
+export function surfaceView(answer: AccountAnswer | undefined, opening = false): SurfaceView {
+  const none = { problemText: null, account: null, accountName: null, offerAccess: false };
   if (answer === undefined) return { ...none, state: 'looking', offerPhotos: false };
   if (answer.account) {
     const { fingerprint, email } = answer.account;
-    return { ...none, state: 'account', account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false, panelTab: answer.tabId };
+    return { ...none, state: 'account', account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false };
   }
   if (answer.noSiteAccess === true) return { ...none, state: 'problem', problemText: answer.problem, offerPhotos: false, offerAccess: true };
+  if (opening) return { ...none, state: 'opening', offerPhotos: false };
   return { ...none, state: answer.photosTabOpen === false ? 'no-photos' : 'problem', problemText: answer.problem, offerPhotos: true };
 }
 
-/** The popup's and the panel's one button to the review tab: what it says, and which tab it opens there. */
+/** The popup's one button to the review tab: what it says, and which tab it opens there. */
 export interface LaunchButton {
   text: string;
   /** null: the tab last open there (Scan the first time). */

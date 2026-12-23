@@ -27,8 +27,8 @@ Upload the ZIP of the latest GitHub release, unchanged:
 https://github.com/gaborbiro/google-photos-cleaner/releases/latest (`photo-cleaner-<version>.zip`).
 
 It is the same ZIP the Chrome Web Store gets: the manifest has no `key`, so Edge gives it an ID of its own,
-and no developer pages. Edge runs Chrome extensions as they are: everything Photo Cleaner uses (the side
-panel, offscreen documents, WebGPU) works in Edge, which `npm run try` already uses.
+and no developer pages. Edge runs Chrome extensions as they are: everything Photo Cleaner uses (offscreen
+documents, WebGPU) works in Edge, which `npm run try` already uses.
 
 Each later release goes to Edge with the Chrome one: **Submit to Chrome Web Store and Edge** (Actions) sends the same
 ZIP to both (see [Submitting from GitHub](#submitting-from-github)). It sends only the package: the listing below is
@@ -124,7 +124,7 @@ and add:
   `extension/src/app/shared/feedback.ts`, used by the rating card and Settings). Edge users would be sent to
   rate the Chrome listing. Fix: choose the reviews page by `chrome.runtime.id` (the CRX ID above), once the
   Edge store page's address is known.
-- The app says "Chrome" in a few places (for example "Chrome's side panel"). Edge users will understand it.
+- The app says "Chrome" in a few places. Edge users will understand it.
 
 ## Expect
 

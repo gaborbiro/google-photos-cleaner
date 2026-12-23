@@ -1,6 +1,6 @@
 // Which of the review tab's tabs is open, and which were opened: a tab, once opened, stays alive while
 // hidden, so its groups, selections and place are kept. The tab last open is remembered in this
-// browser. The popup and the panel ask for a tab in the address ("#duplicates"), as the page opens or
+// browser. The popup asks for a tab in the address ("#duplicates"), as the page opens or
 // while it is open; the request is then taken out of the address, so asking for the same tab again works.
 
 import { REVIEW_TABS, requestedReviewTab, type ReviewTab } from './messages';

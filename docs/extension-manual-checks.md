@@ -19,42 +19,34 @@ and copy the console (right-click the page → Inspect → Console).
 
 ## 1. Opening it
 
-1. The panel is Chrome's side panel. In Google Photos, open the popup and click **Open panel in
-   Google Photos**: the panel opens beside the page and Google Photos narrows to make room (nothing
-   covers it). Nothing of Photo Cleaner's is drawn on Google's page itself. Chrome's toolbar shows its
-   side panel button, which closes the panel; so does the × in the panel's Chrome header. Drag the
-   panel's edge: it gets wider and narrower, and stays readable.
-2. With the panel open, switch to a tab of another site: the panel hides. Switch back: it is there
-   again, as it was. In the Photos tab, go to another site and back: the panel is offered only on
-   Google Photos (Chrome's side panel menu lists Photo Cleaner there, not elsewhere).
-3. Two Photos tabs signed in to different accounts, each with its panel open: each panel shows its own
-   tab's account.
-4. Toolbar icon → popup: the account's email, the Scan card, then two buttons: **Open in tab ↗**
-   (or **Review N groups ↗** once groups are waiting) and **Open panel in Google Photos ↗**. Texts
-   are comfortably readable (not tiny).
-5. **Open in tab**: the review tab opens on **Scan** the first time, with the heading "Photo Cleaner",
+1. Toolbar icon → popup: the account's email, the Scan card, then one button: **Open in tab ↗** (or
+   **Review N groups ↗** once groups are waiting). Texts are comfortably readable (not tiny). Nothing of Photo
+   Cleaner's is drawn on Google's page, and Chrome's side panel menu doesn't list it.
+2. **Open in tab**: the review tab opens on **Scan** the first time, with the heading "Photo Cleaner",
    the account's email, and the tabs **Scan**, **Duplicates**, **Clutter**, **Search** and
    **Settings**. Afterwards it opens on the tab last open there; with the review tab already open,
    it only brings that tab forward, as it was.
-6. With groups waiting, the popup's and the panel's button says **Review N groups** and opens
+3. With groups waiting, the popup's button says **Review N groups** and opens
    **Duplicates**. With the review tab already open on another tab, and a few photos selected in
    Duplicates: the button brings that tab forward and switches it to Duplicates without reloading
    (the selection and the place in the list are still there).
-7. Close the Photos tab, open the popup: it says Photo Cleaner works inside Google Photos and offers
-   **Open Google Photos**, which opens it with the panel beside it (the panel shows the account once
-   the page has loaded); the review tab's **Open Google Photos** does the same. With Photos open in a background tab,
-   or in another window, **Open panel in Google Photos** brings that tab forward with its panel open.
-   Clicking it twice: still one panel.
-8. Reload the extension (↻) with a Photos tab open, without reloading that tab, then open the popup:
+4. Close the Photos tab, open the popup: it says Photo Cleaner works inside Google Photos and offers
+   **Open Google Photos**. Click it: the popup stays, says "Opening Google Photos…" while a Photos tab
+   loads behind it, then shows the account and **Scan library**. One tab opens, not two.
+5. The same while signed out of Google: Google's sign-in page (or the signed-out Google Photos page) comes forward
+   once it has loaded, and the popup closes. Sign in, open the popup again: it shows the account.
+6. The review tab's **Open Google Photos** ↗ brings the open Photos tab forward, also from another window; with none
+   open, a new one opens in front.
+7. Reload the extension (↻) with a Photos tab open, without reloading that tab, then open the popup:
    within a few seconds it shows the account; "Looking for Google Photos…" never stays longer than
    about 5 s. Without an account it says why and offers **Open Google Photos**.
-9. Two Photos tabs, the one used last put to sleep (`chrome://discards` → Discard) and the other
+8. Two Photos tabs, the one used last put to sleep (`chrome://discards` → Discard) and the other
    awake, with some other tab active: the popup shows the awake tab's account. With every Photos tab asleep, it says the tab is asleep and
    **Open Google Photos** wakes it.
 
 ## 2. Scan
 
-1. Before starting, the popup, panel and Scan tab show two numbered sections: **Read your library**
+1. Before starting, the popup and Scan tab show two numbered sections: **Read your library**
    and **Analyse photos**. **Full speed** is in the second section and can already be chosen.
    **Scan library** starts step 1: it counts entries and says how far back it has got, while step 2
    says **Up next**. The review tab's browser tab shows a spinning ring as its icon.
@@ -71,16 +63,16 @@ and copy the console (right-click the page → Inspect → Console).
    "Analysing photos", immediately followed by detail (140 or 70), then progress ("Analysed: 1,200 of
    17,368 photos"), photos per second and time left, all in step 2.
    **Full speed** keeps the earlier choice and changes the pace. Check the two sections in the
-   narrow popup and panel as well as the review tab; their labels and counts stay readable.
+   narrow popup as well as the review tab; their labels and counts stay readable.
 6. When it's done: "Scan (done)", "Scan complete", the tab icon goes back to the normal one,
    and both steps say **Complete**. **Protection details** stays under step 1, with space above
    **Copy report**; detail and **Full speed** stay under step 2. Open the report: its heading is
    larger than its body text, with a separate background, border and footer. Check it in light
-   and dark mode and at the panel's narrow width; fold it again to get back to the short summary.
+   and dark mode and at the popup's narrow width; fold it again to get back to the short summary.
    Bookmark the review tab beforehand (Ctrl+D) and watch the bookmark during the next scan: while
    the ring turns, the tab's address carries "scanning" and the bookmark's icon stays still, with no
    flicker. When the scan ends, "scanning" leaves the address without the tab reloading, and the
-   bookmark still opens the review tab. **Open in tab ↗** from the popup or panel during the scan
+   bookmark still opens the review tab. **Open in tab ↗** from the popup during the scan
    brings the same tab forward, without reloading it.
 7. **Check for new photos**: it reads the photo list again but only analyses photos that are new;
    with none new it finishes quickly.
@@ -146,7 +138,7 @@ and copy the console (right-click the page → Inspect → Console).
 
 From here on, approving moves photos to Google Photos' trash: use photos you don't mind losing.
 
-1. In the review tab's Settings (the gear at the end of the tabs), untick **favourites**. The line under Scan, Duplicates and Search no longer names favourites; the panel and popup show the change without a reload;
+1. In the review tab's Settings (the gear at the end of the tabs), untick **favourites**. The line under Scan, Duplicates and Search no longer names favourites; the popup shows the change without a reload;
    Protection details count favourites as eligible.
 2. Tick it again. Duplicates and Search no longer offer favourites.
 3. With favourites unticked, approve a favourite for the trash: the trash queue line counts it in the
@@ -313,7 +305,7 @@ for 30 days.
 
 1. Review tab → Settings → **Erase Photo Cleaner's data from this computer**: the explanation appears with
    **Confirm to erase** and **Cancel**. Cancel: nothing happens.
-2. With the review tab and a panel open, confirm: "Erasing…", then every open page starts over;
+2. With two review tabs open, confirm: "Erasing…", then every open page starts over;
    the review tab says the data has been erased from this computer. Nothing changes in Google Photos.
 3. The Scan says "Not scanned yet", the protection choices are back to all ticked, and the AI
    model downloads again on the next analysis.
@@ -327,7 +319,7 @@ running.
    it and turning Photo Cleaner off keeps it, and offers **Erase the AI data, keep my choices** beside the full erase.
    Click it: the explanation (what goes, what stays, Google Photos not touched, about an hour to get results back)
    appears with **Confirm to erase** and **Cancel**. Cancel: nothing happens.
-2. With the review tab and a panel open, confirm: "Erasing…", then every open page starts over; the review tab
+2. With two review tabs open, confirm: "Erasing…", then every open page starts over; the review tab
    says the AI data has been erased and what was kept. Nothing changes in Google Photos. The review tab's last
    tab and photo size are remembered (unlike after the full erase).
 3. The Scan says "Not scanned yet"; Duplicates and Clutter show nothing; the protection choice is as you left it;
@@ -364,8 +356,8 @@ running.
    can: an unpacked one never shows the install dialog, but its Site access works the same.
    - During a scan, `chrome://extensions` → Photo Cleaner → Details → **Site access** → "On click", then
      reload the Photos tab. The scan pauses with "Photo Cleaner isn’t allowed to use photos.google.com…" and an
-     **Allow access to Google Photos** button; the popup and the panel say the same with the same button, never
-     "No Google Photos tab is open" or "not responding", and offer no Open Google Photos.
+     **Allow access to Google Photos** button; the popup says the same with the same button, never
+     "No Google Photos tab is open" or "not responding", and offers no Open Google Photos.
    - Click **Allow access to Google Photos** in the popup: the browser asks; allow. (The popup may close as the
      browser's dialog opens; that's the browser's doing.) Without reloading anything, within a few seconds the
      Photos tab gets the page script and the scan carries on by itself; Site access says "On all sites" or
@@ -406,8 +398,8 @@ These can't be triggered on purpose. If they ever appear, the message should say
 Cleaner no longer understands Google Photos' answers, that nothing in your library was changed,
 and to check for an update.
 
-1. The stopped step shows a "For support: …" line and a **Copy diagnostics** button, in the popup,
-   the panel and the review tab, also when the scan stopped before the library was read (for
+1. The stopped step shows a "For support: …" line and a **Copy diagnostics** button, in the popup
+   and the review tab, also when the scan stopped before the library was read (for
    example while reading albums).
 2. Copy diagnostics, then paste it somewhere: it starts with the extension's version, says where
    the scan stopped, and lists the problem with its request (e.g. `listAlbumsPage (Z5xsfc)`),
@@ -447,7 +439,7 @@ See [pause-switch.md](pause-switch.md).
 
 ## 9. Privacy
 
-1. Look through the console of the review tab, the panel's Photos tab and the service worker
+1. Look through the console of the review tab, the Photos tab and the service worker
    (`chrome://extensions` → Photo Cleaner → service worker): no photo keys, photo addresses
    (`googleusercontent.com/…`), album titles or tokens.
 2. DevTools → Network on the review tab: requests go only to Google Photos (through its tab) and,
@@ -465,17 +457,17 @@ what is sent in DevTools → Network on the service worker (requests to Google A
 Google Analytics' DebugView. The automated tests never contact Google Analytics, so these checks
 are the only proof.
 
-1. **When it asks.** Before a scan has finished, the popup, panel and Scan tab don't ask; Settings
+1. **When it asks.** Before a scan has finished, the popup and Scan tab don't ask; Settings
    offers the choice even with no account signed in. Erase Photo Cleaner's data, finish a scan:
-   the question now appears in the popup, panel and Scan tab. Answer No, close and reopen: the
+   the question now appears in the popup and Scan tab. Answer No, close and reopen: the
    answer is kept. Turn it on and off in Settings. Before Yes, and after No, nothing goes to Google
    Analytics.
 2. **Kept until the answer.** Do a few things before answering (scan, open the review tab), then
    answer Yes: what you did is sent, with the times it happened, not the time of the answer.
-3. **Opening screens.** Open the panel and the review tab from the popup: each counts once, when it
+3. **Opening screens.** Open the review tab from the popup: it counts once, when it
    is actually showing, and a click that fails to open it doesn't count as opened. Do it again with
    the review tab already open, and switch between its tabs: switching tabs doesn't count as opening
-   a new screen. The side panel still opens straight from the click.
+   a new screen.
 4. **Scan and analysis.** Follow a scan through the model download and the analysis. Try a tiny
    library, a Check for new photos with nothing new, Pause and Resume, closing and reopening Google
    Photos, Restart after "Scan not responding", Full speed on and off. After a resume, earlier

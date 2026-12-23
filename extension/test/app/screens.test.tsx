@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Each page as Chrome opens it (popup, panel, review tab), drawn into a browser-like document with
+// Each page as Chrome opens it (popup, review tab), drawn into a browser-like document with
 // a pretend extension and the app's own stores (in memory, holding a made-up library): it draws,
 // it shows the account's data, clicks and keys reach what they should, and nothing goes wrong on
 // the way (no error is logged). What each action does is tested in the models' tests; these check
@@ -64,11 +64,9 @@ vi.mock('../../src/app/categories/shipped', async () => {
   };
 });
 
-/** The Google Photos tab: the panel's, and the one signed in. */
-const PHOTOS_TAB = 42;
-const SIGNED_IN: AccountAnswer = { account: { fingerprint: 'account-a', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: PHOTOS_TAB };
-const NO_TAB: AccountAnswer = { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null };
-const NO_ACCESS: AccountAnswer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
+const SIGNED_IN: AccountAnswer = { account: { fingerprint: 'account-a', email: 'someone@example.com' }, problem: null, photosTabOpen: true };
+const NO_TAB: AccountAnswer = { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false };
+const NO_ACCESS: AccountAnswer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, noSiteAccess: true };
 
 /** The background's answer to which account is signed in: as it is, or one at a time, when each is asked. */
 let account: AccountAnswer | { error: string } | (() => Promise<AccountAnswer>);
@@ -78,8 +76,8 @@ let sent: { kind: string; [key: string]: unknown }[];
 let eraseAnswer: { ok?: true; error?: string } | (() => Promise<unknown>);
 /** The heartbeat ports the pages opened to the service worker, with what each posted. */
 let ports: { name: string; posted: unknown[]; disconnected: boolean }[];
-/** What the pages asked of Chrome's side panel, in order. */
-let sidePanelCalls: [string, unknown][];
+/** The background's answer once Google Photos is open. */
+let photosOpen: () => Promise<unknown>;
 let runtimeListeners: Set<(message: unknown, sender: chrome.runtime.MessageSender) => void>;
 /** What the pages asked of Chrome's permissions (access to photos.google.com), and whether the person allows it. */
 let accessRequests: unknown[];
@@ -104,7 +102,7 @@ function pretendExtension() {
         }
         if (request.kind === 'app-account') return typeof account === 'function' ? account() : account;
         if (request.kind === 'app-erase-all' || request.kind === 'app-erase-ai') return typeof eraseAnswer === 'function' ? eraseAnswer() : eraseAnswer;
-        if (request.kind === 'app-open-photos') return { tabId: PHOTOS_TAB };
+        if (request.kind === 'app-open-photos') return photosOpen();
         if (request.kind === 'app-run-op' && request.op === 'fetchPreview') {
           // Previews come through a Google Photos tab signed in to the account, as the background page fetches them.
           if (typeof account !== 'function' && 'account' in account && account.account === null) return { ok: false, error: { kind: 'NO_PHOTOS_TAB', message: 'no Photos tab' } };
@@ -126,10 +124,6 @@ function pretendExtension() {
         addListener: (listener: (message: unknown, sender: chrome.runtime.MessageSender) => void) => { runtimeListeners.add(listener); },
         removeListener: (listener: (message: unknown, sender: chrome.runtime.MessageSender) => void) => { runtimeListeners.delete(listener); },
       },
-    },
-    sidePanel: {
-      setOptions: async (options: unknown) => { sidePanelCalls.push(['setOptions', options]); },
-      open: async (options: unknown) => { sidePanelCalls.push(['open', options]); },
     },
     tabs: { getCurrent: async () => ({ id: 99 }) },
     permissions: {
@@ -184,8 +178,8 @@ async function scannedAndAnalysed(factory: IDBFactory, notAnalysed = 0) {
   await jobs.update(jobId('analysis', 'account-a'), () => endJob(analysed, 'completed', null, NOW));
 }
 
-/** Opens a page as Chrome would: its HTML's root element, then its script. The panel is the Photos tab's. */
-async function open(page: 'popup' | 'panel' | 'review', query = page === 'panel' ? `?tab=${PHOTOS_TAB}` : '') {
+/** Opens a page as Chrome would: its HTML's root element, then its script. */
+async function open(page: 'popup' | 'review', query = '') {
   window.history.replaceState(null, '', `/${page}.html${query}`);
   document.body.innerHTML = '<div id="root"></div>';
   await import(`../../src/app/${page}/main.tsx`);
@@ -223,15 +217,8 @@ function press(key: string, target: EventTarget = window, init: KeyboardEventIni
 
 const requests = (kind: string) => sent.filter((r) => r.kind === kind);
 
-/** Open Google Photos was clicked: the background found or opened the Photos tab, then the page opened its panel and asked for the tab to come forward. */
-async function photosOpenedWithPanel() {
-  await vi.waitFor(() => expect(requests('app-show-panel')).toEqual([{ kind: 'app-show-panel', tabId: PHOTOS_TAB }]));
-  expect(requests('app-open-photos')).toHaveLength(1);
-  expect(sidePanelCalls).toEqual([
-    ['setOptions', { tabId: PHOTOS_TAB, path: `panel.html?tab=${PHOTOS_TAB}`, enabled: true }],
-    ['open', { tabId: PHOTOS_TAB }],
-  ]);
-}
+/** Open Google Photos was clicked: the background was asked for it, once. */
+const photosOpened = () => vi.waitFor(() => expect(requests('app-open-photos')).toEqual([{ kind: 'app-open-photos' }]));
 
 beforeEach(() => {
   vi.resetModules();
@@ -242,7 +229,7 @@ beforeEach(() => {
   sent = [];
   ports = [];
   eraseAnswer = { ok: true };
-  sidePanelCalls = [];
+  photosOpen = () => Promise.resolve(true);
   accessRequests = [];
   accessAllowed = true;
   runtimeListeners = new Set();
@@ -265,20 +252,17 @@ afterEach(() => {
 });
 
 describe('the pages draw', () => {
-  it('launch tracking distinguishes the popup, a successful Chrome request, and a destination that actually renders', async () => {
+  it('launch tracking: the popup is viewed, and the review tab is ready only once it actually renders', async () => {
     const { bindUsageEmitter } = await import('../../src/app/shared/usageClient');
     const events: import('../../src/app/shared/usage').UsageEvent[] = [];
     bindUsageEmitter((event) => { events.push(event); });
     const popup = await open('popup');
-    await shows(popup, 'Open panel in Google Photos');
-    await click(popup, 'Open panel in Google Photos');
-    await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_open_result', params: { source_surface: 'popup', target_surface: 'panel', result: 'accepted' } }));
-    expect(events).toContainEqual({ name: 'surface_view', params: { surface: 'popup' } });
+    await click(popup, 'Open in tab');
+    await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_view', params: { surface: 'popup' } }));
     expect(events.some((event) => event.name === 'surface_ready')).toBe(false);
     for (const mounted of roots.splice(0)) mounted.unmount();
-    const panel = await open('panel');
-    await shows(panel, 'Photo Cleaner');
-    await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_ready', params: { surface: 'panel' } }));
+    await shows(await open('review', '?account=account-a'), 'Photo Cleaner');
+    await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_ready', params: { surface: 'review' } }));
   });
 
   it('the Clutter tab says it is the Clutter tab in usage, not the code\'s name for it', async () => {
@@ -289,7 +273,7 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_view', params: { surface: 'clutter' } }));
   });
 
-  for (const page of ['popup', 'panel', 'review'] as const) {
+  for (const page of ['popup', 'review'] as const) {
     it(`${page}: asks for usage consent once a scan has finished, remembers refusal and can be enabled or disabled`, async () => {
       account = NO_TAB;
       await scannedAndAnalysed(indexedDB);
@@ -316,14 +300,12 @@ describe('the pages draw', () => {
   }
 
   it('before any scan, only the review tab’s Settings offers the usage choice', async () => {
-    for (const page of ['popup', 'panel'] as const) {
-      const root = await open(page);
-      await shows(root, 'Photo Cleaner');
-      await vi.waitFor(() => expect(requests('app-account').length).toBeGreaterThan(0));
-      expect(root.querySelector('.usage-card')).toBeNull();
-      for (const r of roots.splice(0)) r.unmount();
-      vi.resetModules();
-    }
+    const popup = await open('popup');
+    await shows(popup, 'Photo Cleaner');
+    await vi.waitFor(() => expect(requests('app-account').length).toBeGreaterThan(0));
+    expect(popup.querySelector('.usage-card')).toBeNull();
+    for (const r of roots.splice(0)) r.unmount();
+    vi.resetModules();
     const review = await open('review', '?account=account-a');
     await shows(review, 'Scan library');
     expect(review.querySelector('.usage-card')).toBeNull();
@@ -358,7 +340,7 @@ describe('the pages draw', () => {
     expect(root.querySelector<HTMLInputElement>('.usage-card input')!.checked).toBe(true);
     for (const mounted of roots.splice(0)) mounted.unmount();
     vi.resetModules();
-    const reopened = await open('panel');
+    const reopened = await open('popup');
     await shows(reopened, 'Send optional usage statistics');
     expect(reopened.querySelector<HTMLInputElement>('.usage-card input')!.checked).toBe(true);
     for (const mounted of roots.splice(0)) mounted.unmount();
@@ -375,7 +357,6 @@ describe('the pages draw', () => {
     // The ways on come last (pinned to the popup's bottom by app.css), the usage question just above them, below the Scan.
     const main = root.querySelector('main.popup')!;
     expect(main.lastElementChild!.className).toBe('launch');
-    expect(main.lastElementChild!.textContent).toContain('Open panel in Google Photos');
     const order = [...main.children].map((el) => el.className);
     expect(order.indexOf('card scan-card')).toBeLessThan(order.findIndex((name) => name.includes('usage-card')));
     // The scan is up to date: Check for new photos stays quiet.
@@ -391,20 +372,18 @@ describe('the pages draw', () => {
     await shows(root, 'Photo Cleaner works inside Google Photos', 'Open Google Photos');
   });
 
-  for (const page of ['popup', 'panel'] as const) {
-    it(`${page} without access to photos.google.com says so, and Allow access asks for it, then shows the account`, async () => {
-      account = NO_ACCESS;
-      await scannedAndAnalysed(indexedDB);
-      const root = await open(page);
-      await shows(root, NO_SITE_ACCESS_TEXT, ALLOW_ACCESS_LABEL);
-      // Opening Google Photos would not help: Chrome would not let Photo Cleaner in.
-      expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Open Google Photos');
-      await click(root, ALLOW_ACCESS_LABEL);
-      await vi.waitFor(() => expect(accessRequests).toEqual([{ origins: ['https://photos.google.com/*'] }]));
-      await shows(root, 'someone@example.com');
-      expect(root.textContent).not.toContain(NO_SITE_ACCESS_TEXT);
-    });
-  }
+  it('popup without access to photos.google.com says so, and Allow access asks for it, then shows the account', async () => {
+    account = NO_ACCESS;
+    await scannedAndAnalysed(indexedDB);
+    const root = await open('popup');
+    await shows(root, NO_SITE_ACCESS_TEXT, ALLOW_ACCESS_LABEL);
+    // Opening Google Photos would not help: Chrome would not let Photo Cleaner in.
+    expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Open Google Photos');
+    await click(root, ALLOW_ACCESS_LABEL);
+    await vi.waitFor(() => expect(accessRequests).toEqual([{ origins: ['https://photos.google.com/*'] }]));
+    await shows(root, 'someone@example.com');
+    expect(root.textContent).not.toContain(NO_SITE_ACCESS_TEXT);
+  });
 
   it('popup: access refused in the browser’s dialog keeps offering it', async () => {
     account = NO_ACCESS;
@@ -413,18 +392,6 @@ describe('the pages draw', () => {
     await click(root, ALLOW_ACCESS_LABEL);
     await vi.waitFor(() => expect(accessRequests).toHaveLength(1));
     await shows(root, NO_SITE_ACCESS_TEXT, ALLOW_ACCESS_LABEL);
-  });
-
-  it('panel: the account and its Scan', async () => {
-    await scannedAndAnalysed(indexedDB);
-    const root = await open('panel');
-    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Photos never leave your computer', 'Open in tab', 'v1.2.3');
-    expect(root.textContent).not.toContain('Reads the list of your photos');
-  });
-
-  it('panel before any scan offers to scan', async () => {
-    const root = await open('panel');
-    await shows(root, 'Scan library');
   });
 
   it('review tab: Scan, then Duplicates with the burst, then Search with its photos as examples, then Settings', async () => {
@@ -1102,39 +1069,19 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(() => expect(labels(again)).toHaveLength(3), { timeout: 3_000 });
   });
 
-  it('popup: its two buttons ask for the review tab on the tab last open there, and open the signed-in Photos tab’s panel, bringing the tab forward', async () => {
+  it('popup: its one button asks for the review tab on the tab last open there', async () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('popup');
     await shows(root, 'Open in tab');
-    expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Open in tab ↗', 'Open panel in Google Photos ↗']);
+    expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Open in tab ↗']);
     await click(root, 'Open in tab');
-    await click(root, 'Open panel in Google Photos');
     expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: null }]);
-    // Chrome opens a side panel only straight from a click: the popup asks Chrome itself, not the service worker.
-    expect(sidePanelCalls).toEqual([
-      ['setOptions', { tabId: PHOTOS_TAB, path: `panel.html?tab=${PHOTOS_TAB}`, enabled: true }],
-      ['open', { tabId: PHOTOS_TAB }],
-    ]);
-    await vi.waitFor(() => expect(requests('app-show-panel')).toEqual([{ kind: 'app-show-panel', tabId: PHOTOS_TAB }]));
   });
 
-  it('panel: asks which account its own Photos tab is signed in to', async () => {
-    const root = await open('panel', '?tab=7');
-    await shows(root, 'someone@example.com');
-    expect(requests('app-account').length).toBeGreaterThan(0);
-    expect(requests('app-account').every((r) => r.tabId === 7)).toBe(true);
-  });
-
-  it('popup: asks about the best Photos tab, naming none', async () => {
-    const root = await open('popup');
-    await shows(root, 'someone@example.com');
-    expect(requests('app-account').every((r) => r.tabId === undefined)).toBe(true);
-  });
-
-  it.each(['popup', 'panel'] as const)('%s: with groups waiting its button offers to review them, opening the review tab on Duplicates', async (page) => {
+  it('popup: with groups waiting its button offers to review them, opening the review tab on Duplicates', async () => {
     await scannedAndAnalysed(indexedDB);
     await new IndexedDbReviewStore(indexedDB).saveSummary({ account: 'account-a', groupsToReview: 1_731, atMs: NOW + 1, protection: ALL_PROTECTED });
-    const root = await open(page);
+    const root = await open('popup');
     await click(root, 'Review 1,731 groups');
     expect(root.textContent).not.toContain('Open in tab');
     expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: 'duplicates' }]);
@@ -1330,7 +1277,7 @@ describe('clicks and keys reach what they should', () => {
     ['a tab not responding', 'The Google Photos tab is not responding; reload it.'],
     ['a signed-out tab', 'Google Photos is signed out in this tab.'],
   ])('popup with %s says why, and offers to open Google Photos once it knows', async (_, problem) => {
-    account = problem === null ? () => new Promise(() => {}) : { account: null, problem, photosTabOpen: true, tabId: PHOTOS_TAB };
+    account = problem === null ? () => new Promise(() => {}) : { account: null, problem, photosTabOpen: true };
     const root = await open('popup');
     if (problem === null) {
       await shows(root, 'Looking for Google Photos…');
@@ -1339,21 +1286,15 @@ describe('clicks and keys reach what they should', () => {
     }
     await shows(root, problem);
     await click(root, 'Open Google Photos');
-    await photosOpenedWithPanel();
+    await photosOpened();
   });
 
-  it.each(['popup', 'panel'] as const)('%s: when the extension fails to say which account, it says why', async (page) => {
+  it('popup: when the extension fails to say which account, it says why', async () => {
     account = { error: 'Could not open the saved data.' };
-    const root = await open(page);
+    const root = await open('popup');
     await shows(root, 'Could not open the saved data.');
     expect(root.textContent).not.toContain('Photo Cleaner works inside Google Photos');
-    if (page === 'popup') await shows(root, 'Open Google Photos');
-  });
-
-  it('panel in a tab that is signed out says so', async () => {
-    account = { account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: PHOTOS_TAB };
-    const root = await open('panel');
-    await shows(root, 'Google Photos is signed out in this tab.');
+    await shows(root, 'Open Google Photos');
   });
 
   it('popup: an answer that arrives late does not replace a newer one', async () => {
@@ -1371,22 +1312,47 @@ describe('clicks and keys reach what they should', () => {
     expect(root.textContent).not.toContain('Photo Cleaner works inside Google Photos');
   });
 
-  it('popup without Google Photos: Open Google Photos asks for it, and opens its panel', async () => {
+  it('popup without Google Photos: opening it says so, then offers the scan once it is signed in, never a second tab', async () => {
     account = NO_TAB;
+    let opened!: (answer: unknown) => void;
+    photosOpen = () => new Promise((resolve) => { opened = resolve; });
     const root = await open('popup');
-    await shows(root, 'Open Google Photos');
     await click(root, 'Open Google Photos');
-    await photosOpenedWithPanel();
+    await photosOpened();
+    await shows(root, 'Opening Google Photos…');
+    expect(root.textContent).not.toContain('Photo Cleaner works inside Google Photos');
+    expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Open Google Photos');
+    // Never back to "no Google Photos" in between.
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => seen.push(root.textContent!));
+    watch.observe(root, { childList: true, subtree: true, characterData: true });
+    account = SIGNED_IN;
+    opened(true);
+    await shows(root, 'someone@example.com', 'Scan library');
+    watch.disconnect();
+    expect(seen.some((text) => text.includes('Photo Cleaner works inside Google Photos'))).toBe(false);
+    expect(root.textContent).not.toContain('Opening Google Photos…');
   });
 
-  it('review tab: Open Google Photos asks for it, and opens its panel', async () => {
+  it('popup: Google Photos that could not be opened is offered again', async () => {
+    account = NO_TAB;
+    photosOpen = async () => ({ error: 'No window to open it in.' });
+    const root = await open('popup');
+    await click(root, 'Open Google Photos');
+    await photosOpened();
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith('Photo Cleaner: could not open Google Photos', expect.any(Error)));
+    errors.mockClear(); // expected, checked above
+    await shows(root, 'Photo Cleaner works inside Google Photos', 'Open Google Photos');
+  });
+
+  it('review tab: Open Google Photos asks for it', async () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     await click(root, 'Open Google Photos');
-    await photosOpenedWithPanel();
+    await photosOpened();
   });
 
-  it('scan paused because Google Photos was closed offers to open it, then opens its panel', async () => {
+  it('scan paused because Google Photos was closed offers to open it', async () => {
     const jobs = new IndexedDbJobStore(indexedDB);
     const waiting = endJob(startScanJob('account-a', NOW), 'paused', 'Google Photos was closed. Open photos.google.com, signed in to this account; the scan continues by itself.', NOW, true);
     await jobs.update(waiting.id, () => waiting);
@@ -1395,7 +1361,7 @@ describe('clicks and keys reach what they should', () => {
     const noticeButton = root.querySelector<HTMLButtonElement>('.scan-step .scan-notice button');
     expect(noticeButton?.textContent).toBe('Open Google Photos');
     noticeButton!.click();
-    await photosOpenedWithPanel();
+    await photosOpened();
     expect(await jobs.get(waiting.id)).toMatchObject({ status: 'paused', resumeWhenPhotosOpen: true });
   });
 
@@ -1414,7 +1380,7 @@ describe('clicks and keys reach what they should', () => {
     expect(await jobs.get(waiting.id)).toMatchObject({ status: 'paused', resumeWhenPhotosOpen: true });
   });
 
-  it.each(['popup', 'panel', 'review'] as const)('%s: Full speed can be chosen in stage 1 and stays checked in stage 2', async (page) => {
+  it.each(['popup', 'review'] as const)('%s: Full speed can be chosen in stage 1 and stays checked in stage 2', async (page) => {
     const jobs = new IndexedDbJobStore(indexedDB);
     const reading = startScanJob('account-a', NOW);
     await jobs.update(reading.id, () => reading);
@@ -1443,7 +1409,7 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({ status: 'running', fullSpeed: false }));
   });
 
-  it.each(['popup', 'panel', 'review'] as const)('%s: the protection report stays in step 1 with the analysis detail beside its scan times, and Resume stays at the top', async (page) => {
+  it.each(['popup', 'review'] as const)('%s: the protection report stays in step 1 with the analysis detail beside its scan times, and Resume stays at the top', async (page) => {
     await scannedAndAnalysed(indexedDB);
     const jobs = new IndexedDbJobStore(indexedDB);
     await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
@@ -1685,15 +1651,11 @@ describe('clicks and keys reach what they should', () => {
     expect(root.querySelector('.scan-step .scan-notice')).toBeNull();
   });
 
-  it('popup and panel: a stopped scan offers Copy diagnostics too', async () => {
+  it('popup: a stopped scan offers Copy diagnostics too', async () => {
     const line = await stoppedAtAlbums();
-    for (const page of ['popup', 'panel'] as const) {
-      const root = await open(page);
-      await shows(root, line);
-      await ready(root, 'Copy diagnostics');
-      for (const r of roots.splice(0)) r.unmount();
-      vi.resetModules();
-    }
+    const root = await open('popup');
+    await shows(root, line);
+    await ready(root, 'Copy diagnostics');
   });
 
   it('review: Copy diagnostics is always there, also with nothing stopped and with no account; the Scan card offers it only after a stop', async () => {
@@ -1713,14 +1675,6 @@ describe('clicks and keys reach what they should', () => {
     await click(empty, 'Settings');
     await shows(empty, 'Something not working?');
     await ready(empty, 'Copy diagnostics');
-  });
-
-  it('panel: Open in tab asks for the review tab on the tab last open there', async () => {
-    await scannedAndAnalysed(indexedDB);
-    const root = await open('panel');
-    await shows(root, 'Open in tab');
-    await click(root, 'Open in tab');
-    expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: null }]);
   });
 
   it('erase (in the review tab’s Settings) takes two clicks; Cancel goes back; a failure is shown and can be tried again', async () => {

@@ -108,7 +108,7 @@ export interface ReportView {
   tone: Tone;
   /** Said outside the folded details when it changes what can be done (incomplete protection data); else null. */
   warningText: string | null;
-  /** One line for the panel and popup: "17,196 photos · 3,021 protected · …". */
+  /** One line for the popup: "17,196 photos · 3,021 protected · …". */
   summary: string;
   /** "Scan started 14 Oct 2026, 18:52, finished 14 Oct 2026, 18:56". */
   timesLine: string;

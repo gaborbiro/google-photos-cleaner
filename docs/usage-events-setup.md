@@ -39,11 +39,11 @@ referrer, a plain-text JSON body and `no-cors`. This avoids asking for another h
 response is opaque and says nothing about event acceptance. The chosen transport must be checked
 in a real packaged extension; no live GA configuration was available during automated tests.
 
-- Before answering the question, inspect the popup, panel/review and worker Network tools: no GA
+- Before answering the question, inspect the popup, review and worker Network tools: no GA
   requests. Choose No thanks, reopen, and verify that remains true. The setting must work without
   a signed-in Google account or a finished scan.
 - Allow reporting. The popup offers the choice before launching another surface. Check
-  `usage_enabled`, `surface_view`, panel/review launch requested/accepted/failed, and `surface_ready`
+  `usage_enabled`, `surface_view`, review launch requested/accepted/failed, and `surface_ready`
   only once the destination actually renders visibly. Check opening an already-open review tab.
 - Keep a page focused for 15 seconds: `surface_engagement` carries measured focused-visible time.
   Engine/GPU time never masquerades as engagement. Use debug mode only in the test property.
@@ -77,7 +77,7 @@ client/session IDs or local receipt keys as custom dimensions. GA reserves param
 `ga_` or `firebase_` and refuses to register them, so no parameter may be named that way.
 
 Use the seven funnels in [usage-events.md](usage-events.md). Filter each step by its event and fixed
-parameters (for example `surface_ready` with `surface=panel`, or `review_progress` with
+parameters (for example `surface_ready` with `surface=review`, or `review_progress` with
 `milestone=10`). Use indirectly followed steps, label the time limits, and distinguish setup_state
 new/existing/unknown. The current launch events show observed visibility and API outcomes, rather
 than authenticated or exact per-attempt conversion. Visibility can precede an API reply; inspect
