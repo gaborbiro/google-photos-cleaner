@@ -23,6 +23,8 @@ export type AppRequest =
   | { kind: 'app-restart-engine' }
   /** Gentle mode: has the keyboard or mouse been used in the last minute? Answers 'active', 'idle' or 'locked'. */
   | { kind: 'app-idle-state' }
+  /** From the background page: keep the computer from going to sleep by itself while its work gets on, or no longer. */
+  | { kind: 'app-keep-awake'; on: boolean }
   /**
    * One operation in a Photos tab signed in to [account]: a read for a scan or a preview, or a trash
    * request (only from the trash queue, which checks every photo again first).
@@ -140,6 +142,8 @@ export function isAppRequest(value: unknown): value is AppRequest {
     case 'app-erase-all':
     case 'app-erase-ai':
       return true;
+    case 'app-keep-awake':
+      return typeof m.on === 'boolean';
     case 'app-engine-error':
       return typeof m.started === 'boolean' && typeof m.message === 'string' && (m.stack === null || typeof m.stack === 'string');
     case 'app-run-op':

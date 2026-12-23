@@ -311,6 +311,15 @@ async function letPhotosTabsSleep(): Promise<void> {
   })));
 }
 
+/**
+ * Keeps the computer from going to sleep by itself, or no longer. The screen may still turn off. Chrome holds the
+ * request for the extension, also while this service worker is stopped, until it is released or Chrome closes.
+ */
+function keepComputerAwake(on: boolean): void {
+  if (on) chrome.power.requestKeepAwake('system');
+  else chrome.power.releaseKeepAwake();
+}
+
 /** The account [tab] is signed in to; its failed account check; or null when the tab did not answer at all. */
 async function statusOf(tab: chrome.tabs.Tab): Promise<{ fingerprint: string } | { failure: OpError } | null> {
   if (tab.id === undefined) return null;
@@ -456,6 +465,7 @@ async function engineError(started: boolean, message: string, stack: string | nu
 async function restartEngine(): Promise<void> {
   console.warn('Photo Cleaner: restarting the background page');
   if (await engineRunning()) await chrome.offscreen.closeDocument();
+  keepComputerAwake(false); // the new page asks for it again
   await wakeEngine();
 }
 
@@ -465,9 +475,10 @@ async function closeEngineIfIdle(): Promise<void> {
   if (!jobs.some((job) => job.status === 'running') && trashWork.length === 0) await closeEngine();
 }
 
-/** Closes the background page, if open, and lets the Photos tabs it kept awake sleep again. */
+/** Closes the background page, if open, and lets the computer and the Photos tabs it kept awake sleep again. */
 async function closeEngine(): Promise<void> {
   if (await engineRunning()) await chrome.offscreen.closeDocument();
+  keepComputerAwake(false);
   await letPhotosTabsSleep();
 }
 
@@ -646,6 +657,9 @@ async function handle(request: AppRequest, sender: chrome.runtime.MessageSender)
       return runOp(request.account, request.op, request.params);
     case 'app-idle-state':
       return chrome.idle.queryState(60);
+    case 'app-keep-awake':
+      keepComputerAwake(request.on);
+      return true;
     case 'app-open-review': {
       const source = 'popup';
       emitUsage({ name: 'surface_open_requested', params: { source_surface: source, target_surface: 'review' } });
@@ -728,6 +742,10 @@ function carryOnSavedWork(): void {
   wakeEngineIfWorkLeft().catch((error: unknown) => console.error('Photo Cleaner: could not start the saved work again', error));
 }
 chrome.runtime.onStartup.addListener(carryOnSavedWork);
+// A background page that crashed never said it was done: seen the next time this service worker starts, which is often.
+engineRunning().then((running) => {
+  if (!running) keepComputerAwake(false);
+}).catch((error: unknown) => console.warn('Photo Cleaner: could not check whether the background page is open', error));
 /**
  * Photos tabs open before Photo Cleaner could use them (opened before an install, or while its access to
  * photos.google.com was taken away) get the page script; those asleep get it as they wake. The page script announces itself

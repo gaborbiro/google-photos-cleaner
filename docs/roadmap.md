@@ -288,6 +288,11 @@ No real user's credentials are ever kept (the user, 2026-12-14).
       analysis the user paused; with more, Duplicates and Clutter say photos aren't analysed yet and Check
       for new photos analyses them. No new state on the Scan card. 18 hours rather than 24: a session that
       starts near the limit would otherwise run into it. The trash queue's own check stays as the backstop
+- [x] The computer stays awake while Photo Cleaner works (the user, 2026-12-23: the laptop went to sleep an hour
+      into an analysis, as Windows doesn't count a busy graphics card as use). During a scan, an analysis or
+      trashing that gets on (`engine/stayAwake.ts`); on battery only at Full speed; the screen may turn off. It
+      needs the `power` permission, which shows users no warning (Chrome's permissions list, checked 2026-12-23),
+      so an update doesn't switch the extension off. Firefox has no such feature
 - [ ] Idea, not decided: tell the user when clutter builds up (the user, 2026-12-10). Background work
       runs while Chrome and a Google Photos tab are open, even with Photo Cleaner's windows closed, but
       never without a Google Photos tab: the wording must never promise more ("while Google Photos is
