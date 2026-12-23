@@ -332,9 +332,9 @@ running.
    tab and photo size are remembered (unlike after the full erase).
 3. The Scan says "Not scanned yet"; Duplicates and Clutter show nothing; the protection choice is as you left it;
    the AI model does not download again. Chrome's DevTools → Application → IndexedDB → photo-cleaner: `items`,
-   `fingerprints`, `faces` and `albums` are empty; `decisions`, `choices`, `trashJobs` and `preferences` are not.
+   `fingerprints`, `faces`, `albums` and `analysisSettings` are empty; `decisions`, `choices`, `trashJobs` and `preferences` are not.
 4. Erase while a scan or an analysis runs: it stops (the background page closes), and nothing resumes it.
-5. Scan and analyse again: the photos you kept are not offered (Kept by you), and the photo trashed before can
+5. Scan and analyse again: the analysis starts with a new speed check (Copy diagnostics gives its time), the photos you kept are not offered (Kept by you), and the photo trashed before can
    still be restored from the Clutter or Duplicates history.
 
 ## 7. Updates and interruptions

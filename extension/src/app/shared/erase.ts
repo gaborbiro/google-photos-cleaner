@@ -30,6 +30,9 @@ export const AI_DATA_STORES: readonly StoreName[] = [
   STORES.fingerprints,
   STORES.faces,
   STORES.photoInfo,
+  // The detail chosen by the speed check: only the fingerprints tied the library to it. With them gone the next analysis
+  // measures again, so a faster graphics card or browser gets its better detail (kept until 2026-12-23).
+  STORES.analysisSettings,
   // How many duplicate groups wait, worked out from the fingerprints (the popup shows it).
   STORES.reviewSummaries,
   // The library scan: its runs, resume points, photos (with their preview addresses), albums (with their names).
@@ -60,8 +63,6 @@ export const KEPT_STORES: readonly StoreName[] = [
   STORES.choices,
   // Protection choices and the automatic analysis limit.
   STORES.preferences,
-  // The detail chosen by the speed check: a measure of this computer, not of any photo.
-  STORES.analysisSettings,
   // The usage answer and the events kept until it (nothing about photos, by design).
   STORES.usage,
   // The problem log: the structure of Google's answers, never their values (shared/problemLog.ts).

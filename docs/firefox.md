@@ -67,9 +67,11 @@ builds 0.6.20.4 and 0.6.20.5:
 - **Why: Firefox looks for finished work on the graphics card only every 100 ms.** A trivial result took 100 ms (Chrome:
   2.4 ms), a heavy one 201 ms (Chrome: 115 ms), and a photo needs several. Fixed in 0.6.20.6 (`ai/promptResults.ts`):
   an empty list of work handed in every ms or two while a result is awaited makes Firefox look at once. The same tests
-  then took 8 ms and 118 ms, in a background tab too. Not yet measured with the AI model itself.
+  then took 8 ms and 118 ms, in a background tab too. With the AI model, in 0.6.20.7 at detail 70: 2.8 photos a second, fingerprint 349 ms (was 496).
 - Firefox has no WebGPU subgroups (Chrome has), which the AI runtime can use: some gap may remain.
-- Still to check: the speed with the fix, trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
+- That run was still at detail 70: "Erase the AI data, keep my choices" kept the old speed check. It forgets it since
+  0.6.20.8, so the next analysis measures again.
+- Still to check: the speed at detail 140 (Chrome's), trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.
