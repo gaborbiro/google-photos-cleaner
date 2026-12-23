@@ -38,7 +38,7 @@ body:
         - Duplicates
         - Search
         - Trashing or restoring photos
-        - The panel in Google Photos or the toolbar popup
+        - The toolbar popup
         - Somewhere else
     validations:
       required: true

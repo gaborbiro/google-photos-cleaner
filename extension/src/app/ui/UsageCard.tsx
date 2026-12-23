@@ -40,7 +40,7 @@ export function UsageCard({ place = 'setting' }: { place?: UsagePlace }) {
 }
 
 /** Reports visibility after React committed the page; preserved hidden review tabs do not count. */
-export function useUsageSurface(surface: UsageSurface, root?: 'panel' | 'review'): void {
+export function useUsageSurface(surface: UsageSurface, root?: 'review'): void {
   const rootSeen = useRef(false);
   useEffect(() => {
     let alive = true;

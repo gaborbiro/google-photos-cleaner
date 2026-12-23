@@ -54,7 +54,7 @@ the changes are pushed and the settings are supplied.
 ## Versioning and retries
 
 A release has exactly the version in `extension/static-app/manifest.json`, the same number a local
-build shows in the panel and Settings ("v0.6.15 · local build"). So the version you tested locally is
+build shows in Settings ("v0.6.15 · local build"). So the version you tested locally is
 the version you submit to the store.
 
 Only three-part versions are releases. Every local rebuild raises a fourth part instead, counting

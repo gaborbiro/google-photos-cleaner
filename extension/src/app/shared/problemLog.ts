@@ -97,7 +97,7 @@ export interface FreezeEntry {
   /** When it ended (or the page went away). */
   atMs: number;
   version: string;
-  /** The page: popup, panel, the review tab's tab, or engine (the background page). */
+  /** The page: popup, panel (until 0.6.21), the review tab's tab, or engine (the background page). */
   surface: string;
   /** The page itself, once it ran again; or the service worker, which stopped hearing from it. */
   seenBy: 'page' | 'service worker';

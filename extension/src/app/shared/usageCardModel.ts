@@ -1,4 +1,4 @@
-// The usage statistics card (popup, panel, the review tab's Scan tab and Settings): the saved answer,
+// The usage statistics card (popup, the review tab's Scan tab and Settings): the saved answer,
 // whether the card shows here (see [usageView]), and saving a new answer through the background page,
 // which keeps or drops the events kept so far (UsageSender.consent). The card only draws this.
 import type { Job } from './job';
@@ -80,7 +80,7 @@ export class UsageCardModel {
     if (kind === 'usage-changed' || kind === 'erased') void this.load();
   }
 
-  /** The saved jobs, read again whenever they change: the popup, panel and Scan tab ask once a scan has finished. */
+  /** The saved jobs, read again whenever they change: the popup and Scan tab ask once a scan has finished. */
   jobsChanged(jobs: Job[]): void {
     const finished = anyScanFinished(jobs);
     if (finished === this.scanFinished) return;
