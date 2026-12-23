@@ -1,13 +1,15 @@
 # Launch kit: getting Photo Cleaner in front of people
 
 Drafts ready to paste, and where to post them. Written 2026-12-13, at version 0.6.19.
+What has been submitted so far is in `docs/promotion-log.md`.
 
 Store link: https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj
 Website: https://photocleaner.org/
 
 Add `?utm_source=<channel>` to the store link in every post (for example `utm_source=producthunt`,
 `utm_source=hn`, `utm_source=reddit-googlephotos`). The store's developer dashboard shows installs by
-source, so you can see which channel works.
+source, so you can see which channel works. Some directories forbid such links (AlternativeTo does):
+give those the plain website address.
 
 ## Seeing where installs come from
 
