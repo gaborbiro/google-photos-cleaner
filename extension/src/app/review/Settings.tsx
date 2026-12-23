@@ -38,7 +38,7 @@ export function Settings({ account, choices, autoAnalysisLimit, scan, analysis, 
           <a href={feedback.mailto}>{feedback.email}</a>, or <a href={feedback.issuesUrl} target="_blank" rel="noreferrer">open an issue on GitHub</a>.
         </p>
         <p>
-          If Photo Cleaner helped you, <a href={feedback.ratingUrl} target="_blank" rel="noreferrer">rating it on the Chrome Web Store</a> helps other people find it.
+          If Photo Cleaner helped you, <a href={feedback.ratingUrl} target="_blank" rel="noreferrer">rating it on {feedback.storeName}</a> helps other people find it.
         </p>
       </section>
       {scan !== undefined && analysis !== undefined && <DiagnosticsCard scan={scan} analysis={analysis} report={report ?? null} />}

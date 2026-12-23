@@ -5,7 +5,7 @@
 // (ratingStore.ts). The card only draws this.
 
 import type { TrashJobState } from '../duplicates/reviewStore';
-import { STORE_REVIEWS_URL } from './feedback';
+import { STORE } from './feedback';
 import { n } from './format';
 import type { RatingAnswer } from './ratingStore';
 
@@ -121,9 +121,9 @@ export class RatingCardModel {
       shown: this.answer === 'unknown' && this.trashed >= RATING_AFTER_TRASHED && !this.underWay,
       label: 'Rate Photo Cleaner',
       title: 'Did Photo Cleaner help?',
-      text: `${n(this.trashed)} photos from this library are in Google Photos' trash. If Photo Cleaner helped, a rating on the Chrome Web Store helps other people with full storage find it.`,
+      text: `${n(this.trashed)} photos from this library are in Google Photos' trash. If Photo Cleaner helped, a rating on ${STORE.name} helps other people with full storage find it.`,
       rateLabel: 'Rate Photo Cleaner',
-      rateUrl: STORE_REVIEWS_URL,
+      rateUrl: STORE.reviewsUrl,
       declineLabel: 'No thanks',
     };
   }

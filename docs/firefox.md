@@ -1,7 +1,6 @@
 # Firefox: a first trial
 
-Status (2026-12-19): a trial build exists. It hasn't been loaded in Firefox yet: nobody knows yet whether the AI runs
-there, or how fast. Nothing for Firefox is released.
+Status (2026-12-23): a trial build works in Firefox, the AI included ("Found so far"). Nothing for Firefox is released.
 
 ## What the trial changes
 
@@ -58,15 +57,19 @@ engine tab's are in that tab's own console (F12).
 
 ## Found so far
 
-First trial, 2026-12-21, Windows laptop with an NVIDIA GeForce RTX 5060 Laptop GPU, library of ~17,450 photos,
-Firefox's own build 0.6.20.4:
-- The page script, the library read and the engine tab work (questions 1 and 2, apart from the restart, fixed since).
-- The AI runs on the graphics card: **2.0 photos a second, fingerprint 496 ms a photo** on the NVIDIA card, the same
-  with the engine tab in front or behind (not Firefox slowing background tabs). Chrome on the same laptop and library:
-  about 5.5 photos a second. **Firefox is about 2.7 times slower.** On the built-in Intel card (before the AI asked
-  for the fast one): 1.5 photos a second, fingerprint ~660 ms.
-- Still to check: long runs, trashing, the review tab's tabs (questions 4–6).
-
+First trial, 2026-12-19 to 23, Windows laptop with an NVIDIA GeForce RTX 5060 Laptop GPU, 17,493 photos, Firefox 162,
+builds 0.6.20.4 and 0.6.20.5:
+- The library read, the engine tab and a whole analysis work, the last 8,495 photos in one run of 1 h 11 min with no
+  failed previews and no problems logged. The review tab's previews load in 0.3–0.5 s.
+- **Speed: 2.0 photos a second at detail 70**, fingerprint ~496 ms. Detail 70, because the speed check ran on the
+  built-in Intel card (0.9 photos a second at 140) before the AI asked for the fast one. Chrome on the same laptop does
+  about 5.5 a second, so the two are not at the same detail as far as we know: Chrome's was 140 in `speed-log.md`.
+- **Why: Firefox looks for finished work on the graphics card only every 100 ms.** A trivial result took 100 ms (Chrome:
+  2.4 ms), a heavy one 201 ms (Chrome: 115 ms), and a photo needs several. Fixed in 0.6.20.6 (`ai/promptResults.ts`):
+  an empty list of work handed in every ms or two while a result is awaited makes Firefox look at once. The same tests
+  then took 8 ms and 118 ms, in a background tab too. Not yet measured with the AI model itself.
+- Firefox has no WebGPU subgroups (Chrome has), which the AI runtime can use: some gap may remain.
+- Still to check: the speed with the fix, trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.

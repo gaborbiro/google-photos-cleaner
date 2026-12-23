@@ -6,7 +6,9 @@ import { AutoConfig, AutoModel, AutoProcessor, RawImage, env } from '@huggingfac
 import type { Embedder } from './analysis';
 import { MODEL_DOWNLOAD_BYTES, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, type Detail } from './model';
 import { PlainError } from '../shared/errors';
+import { BROWSER } from '../shared/version';
 import { currentOs, noGraphicsText, probeGraphics } from './graphics';
+import { hastenResults, workerTicks, type GpuCalls } from './promptResults';
 import type { RgbaImage } from './quality';
 
 env.allowLocalModels = false;
@@ -35,6 +37,7 @@ export class TransformersEmbedder implements Embedder {
 
   async load(onProgress: (fraction: number) => void): Promise<void> {
     if (this.model) return;
+    if (BROWSER === 'firefox') hastenFirefox();
     const access = await probeGraphics((navigator as Navigator & { gpu?: Parameters<typeof probeGraphics>[0] }).gpu);
     if (access.kind !== 'card') throw new PlainError(noGraphicsText(access, currentOs()));
     await checkSpace();
@@ -75,6 +78,17 @@ export class TransformersEmbedder implements Embedder {
     )).sentence_embedding.data;
     return normalise(output);
   }
+}
+
+let hastened = false;
+/** Firefox: results from the graphics card as soon as they are there (promptResults.ts), once per page. */
+function hastenFirefox(): void {
+  const { GPUAdapter, GPUBuffer } = globalThis as unknown as Record<string, { prototype: unknown } | undefined>;
+  if (hastened || !GPUAdapter || !GPUBuffer) return; // without WebGPU, probeGraphics says so
+  hastened = true;
+  const worker = new Worker(chrome.runtime.getURL('tick-worker.js'), { type: 'module' });
+  worker.onerror = (event) => console.warn('Photo Cleaner: the timer for Firefox did not start; the analysis is slower without it', event.message);
+  hastenResults({ adapter: GPUAdapter.prototype, buffer: GPUBuffer.prototype } as GpuCalls, workerTicks(worker));
 }
 
 /** Refuses to start a download that the disk can't hold, rather than failing half-way. */
