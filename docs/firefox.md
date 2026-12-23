@@ -11,7 +11,7 @@ things differ:
 |---|---|---|
 | Background service worker | Event page (`background.scripts`); the same `background.js` | `scripts/firefoxManifest.mjs` |
 | Background page (scans and AI) in a hidden offscreen document | A **pinned tab** opened behind the others, closed when the work is done | `src/app/background/engineHost.ts` |
-| Side panel beside each Google Photos tab | None, by choice (2026-12-23: the popup shows the same, and nothing in it needs Google Photos beside it): "Open panel" only brings the Photos tab forward; the popup and review tab work as in Chrome | `background/main.ts` (`offerPanel`), `ui/hooks.ts` (`showPanel`) |
+| Side panel beside each Google Photos tab | None, by choice (2026-12-23: the popup shows the same, and nothing in it needs Google Photos beside it): the popup has no "Open panel" button; otherwise the popup and review tab work as in Chrome | `background/main.ts` (`offerPanel`), `ui/hooks.ts` (`showPanel`) |
 | Name of up to 75 characters | "Photo Cleaner" (addons.mozilla.org allows 45) | `scripts/firefoxManifest.mjs` |
 | `key`, `minimum_chrome_version` | Add-on id `photo-cleaner@photocleaner.org`, Firefox 142 or later, declared data: none required, the optional usage statistics as "technical and interaction" | `scripts/firefoxManifest.mjs` |
 

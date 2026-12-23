@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import { SourceError, waitingForPhotosText } from '../../src/app/scan/source';
 import { NO_ANALYSIS } from '../../src/app/ai/analysis';
@@ -596,6 +596,15 @@ describe('the popup and the panel', () => {
       .toEqual({ state: 'account', problemText: null, account: 'acc1', accountName: 'someone@example.com', offerPhotos: false, offerAccess: false, panelTab: 3 });
     // The panel is offered only with an account: a signed-out tab's panel would have nothing to show.
     expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 3 })).toMatchObject({ panelTab: null });
+  });
+
+  it('in Firefox, which has no side panel, offer no panel', async () => {
+    vi.resetModules();
+    vi.doMock('../../src/app/shared/version', async (actual) => ({ ...(await actual<object>()), BROWSER: 'firefox' }));
+    const firefox = await import('../../src/app/shared/jobView');
+    vi.doUnmock('../../src/app/shared/version');
+    expect(firefox.surfaceView({ account: { fingerprint: 'acc1', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: 3 }))
+      .toMatchObject({ state: 'account', account: 'acc1', panelTab: null });
   });
 
   it('offer to allow access, not to open Google Photos, when Photo Cleaner may no longer use photos.google.com', () => {

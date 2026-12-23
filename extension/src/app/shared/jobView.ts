@@ -4,6 +4,7 @@
 // are saved as two jobs, each resumable; here they become two visible steps with one button.
 
 import { MODEL_DOWNLOAD_BYTES } from '../ai/model';
+import { BROWSER } from './version';
 import { ALBUMS_READ_TOO_LONG_AGO, SCAN_MAX_AGE_MS, type ReportView } from '../scan/report';
 import { diagnosticsText } from './diagnostics';
 import { feedbackView, type FeedbackView } from './feedback';
@@ -665,7 +666,7 @@ export interface SurfaceView {
    * use photos.google.com (shared/siteAccess.ts), so opening it would not help.
    */
   offerAccess: boolean;
-  /** The popup offers Open panel in Google Photos, on this Photos tab: the one signed in to [account]. */
+  /** The popup offers Open panel in Google Photos, on this Photos tab: the one signed in to [account]. Never in Firefox, which has no panel. */
   panelTab: number | null;
 }
 
@@ -674,7 +675,7 @@ export function surfaceView(answer: AccountAnswer | undefined): SurfaceView {
   if (answer === undefined) return { ...none, state: 'looking', offerPhotos: false };
   if (answer.account) {
     const { fingerprint, email } = answer.account;
-    return { ...none, state: 'account', account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false, panelTab: answer.tabId };
+    return { ...none, state: 'account', account: fingerprint, accountName: accountLabel(fingerprint, email), offerPhotos: false, panelTab: BROWSER === 'firefox' ? null : answer.tabId };
   }
   if (answer.noSiteAccess === true) return { ...none, state: 'problem', problemText: answer.problem, offerPhotos: false, offerAccess: true };
   return { ...none, state: answer.photosTabOpen === false ? 'no-photos' : 'problem', problemText: answer.problem, offerPhotos: true };
