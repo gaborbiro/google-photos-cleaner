@@ -68,10 +68,25 @@ builds 0.6.20.4 and 0.6.20.5:
   2.4 ms), a heavy one 201 ms (Chrome: 115 ms), and a photo needs several. Fixed in 0.6.20.6 (`ai/promptResults.ts`):
   an empty list of work handed in every ms or two while a result is awaited makes Firefox look at once. The same tests
   then took 8 ms and 118 ms, in a background tab too. With the AI model, in 0.6.20.7 at detail 70: 2.8 photos a second, fingerprint 349 ms (was 496).
-- Firefox has no WebGPU subgroups (Chrome has), which the AI runtime can use: some gap may remain.
+- **At detail 140 (0.6.20.8): 1.4 photos a second, fingerprint 704 ms**, about four times slower than Chrome.
+- **Why: Firefox runs three of the AI's programs 5 to 19 times slower.** Measured with the real model outside the
+  extension, one 512 × 384 picture at a time, same laptop, Firefox 162 and Chrome 158 (2026-12-23), median of 12:
+
+  | | Detail 140 | Detail 70 |
+  |---|---|---|
+  | Chrome | 175–177 ms | 91–100 ms |
+  | Chrome without WebGPU subgroups (which Firefox lacks) | 177 ms | 89 ms |
+  | Firefox | 677–709 ms | 341–346 ms |
+  | Firefox, fixed loops written out | 203 ms | 104 ms |
+
+  So subgroups are not the cause. Both browsers get the same 1,329 pieces of work a photo with the same programs. All
+  the difference is in `MatMulNBitsWideTile` (97 → 484 ms), `FlashAttention` (39 → 221 ms) and `MatMul`
+  (1 → 24 ms): tight loops of a fixed length over small arrays. Probably the safety checks Firefox adds to loops stop
+  the graphics driver from unrolling them. Writing those loops out as straight-line code before Firefox gets the
+  programs gives the very same fingerprint, bit for bit. Not in the extension yet.
 - That run was still at detail 70: "Erase the AI data, keep my choices" kept the old speed check. It forgets it since
   0.6.20.8, so the next analysis measures again.
-- Still to check: the speed at detail 140 (Chrome's), trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
+- Still to check: trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.
