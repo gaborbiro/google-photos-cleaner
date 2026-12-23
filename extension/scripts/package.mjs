@@ -12,7 +12,7 @@ import { isLocal } from './localBuild.mjs';
 
 /** The manifest as the store gets it. */
 export function storeManifest(manifest) {
-  if (isLocal(manifest)) throw new Error('dist-app is a local build; build it for the store with npm run package.');
+  if (isLocal(manifest)) throw new Error('This is a local build; build it for the store with npm run package (Firefox: npm run package:firefox).');
   const { key, ...rest } = manifest;
   return rest;
 }

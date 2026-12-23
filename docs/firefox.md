@@ -1,6 +1,7 @@
-# Firefox: a first trial
+# Firefox
 
-Status (2026-12-23): a trial build works in Firefox, the AI included ("Found so far"). Nothing for Firefox is released.
+Status (2026-12-23): a trial build works in Firefox, the AI included ("Found so far"). Nothing for Firefox is
+released yet; how to is in [firefox-add-ons.md](firefox-add-ons.md).
 
 ## What the trial changes
 
@@ -13,10 +14,17 @@ things differ:
 | Background page (scans and AI) in a hidden offscreen document | A **pinned tab** opened behind the others, closed when the work is done | `src/app/background/engineHost.ts` |
 | Keeps the computer awake while it works (`power` permission) | Can't: Firefox has nothing like it, so the computer sleeps as it is set to. For a long analysis, set its sleep timer longer by hand | `background/main.ts` (`keepComputerAwake`), `scripts/firefoxManifest.mjs` |
 | Name of up to 75 characters | "Photo Cleaner" (addons.mozilla.org allows 45) | `scripts/firefoxManifest.mjs` |
-| `key`, `minimum_chrome_version` | Add-on id `photo-cleaner@photocleaner.org`, Firefox 142 or later, declared data: none required, the optional usage statistics as "technical and interaction" | `scripts/firefoxManifest.mjs` |
+| `key`, `minimum_chrome_version` | Add-on id `photo-cleaner@photocleaner.org`, Firefox 142 or later, declared data: none | `scripts/firefoxManifest.mjs` |
 
 Which build is which is decided once, at build time (`BROWSER` in `shared/version.ts`). The tests run as Chrome's
 build, and `test/app/background.test.ts` also runs the service worker as Firefox's ("in Firefox: …").
+
+**Usage statistics.** Firefox's build has none (2026-12-23), so it declares that it collects no data, and the card that
+asks never shows. Mozilla wants them behind Firefox's own data permission (`technicalAndInteraction`), which the user
+can turn off while installing or later in about:addons; Photo Cleaner's own question knows nothing of it, and could
+send after a "no" given there. To add them: ask with `permissions.request({ data_collection: [...] })`, follow
+`permissions.onRemoved`, declare it as optional, tell Firefox's numbers from Chrome's (a `browser` value,
+`docs/usage-events.md`), and find a way for Mozilla's reviewers to rebuild the add-on with the same settings.
 
 **The background page as a tab.** Firefox has no offscreen documents, and its event page is stopped after about 30
 seconds idle, so a long scan can't run there. A tab can. Its page says what it is and to keep it open. Closing it
@@ -112,10 +120,10 @@ Go through these in order; each one can end the trial.
 
 ## What remains after a good trial
 
-- **Releasing.** Signing and listing on addons.mozilla.org with `web-ext sign`. The code is bundled and minified and
-  partly compiled from Kotlin, so AMO's reviewers need the sources and the steps to build them (JDK, Node, Gradle). A
-  Firefox step in the release workflow (`docs/github-releases.md`), and "Add to Firefox" on the website.
+- **Releasing.** The package, the sources for Mozilla's reviewers and the listing are ready
+  ([firefox-add-ons.md](firefox-add-ons.md)). Still missing: a Firefox step in the release workflow
+  (`docs/github-releases.md`), and "Add to Firefox" on the website once the listing is live.
 - **Firefox in `npm run full` and CI**, `npm run try` for Firefox (`web-ext run`), and a Firefox column in
   `extension-manual-checks.md`.
-- **Usage statistics**: a `browser` value, so Firefox's numbers can be told from Chrome's (`docs/usage-events.md`).
+- **Usage statistics** (above).
 - Firefox for Android: out of scope (no WebGPU there).

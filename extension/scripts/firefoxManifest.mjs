@@ -8,9 +8,8 @@
 //   build like Chrome's. The store listing's own title can say more.
 // - No Chrome-only keys (`key`, `minimum_chrome_version`, `version_name`); instead Firefox's add-on id, its oldest
 //   version (142: the first that knows the data an add-on declares; WebGPU came in 141, on Windows; the page script
-//   in Google Photos needs 128), and the data it may send: none required, and the optional usage statistics
-//   (shared/usage.ts) as technical and interaction data.
-// This is a first trial of Firefox, not yet released (docs/firefox.md).
+//   in Google Photos needs 128), and the data it collects: none. Firefox's build has no usage statistics
+//   (docs/firefox.md).
 
 import { isLocal, LOCAL_MARK } from './localBuild.mjs';
 
@@ -35,7 +34,7 @@ export function firefoxManifest(manifest) {
       gecko: {
         id: FIREFOX_ID,
         strict_min_version: FIREFOX_MIN_VERSION,
-        data_collection_permissions: { required: ['none'], optional: ['technicalAndInteraction'] },
+        data_collection_permissions: { required: ['none'] },
       },
     },
   };

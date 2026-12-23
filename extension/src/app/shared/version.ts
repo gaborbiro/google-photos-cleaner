@@ -25,3 +25,5 @@ declare const __PHOTO_CLEANER_BROWSER__: 'chrome' | 'firefox';
  * Firefox (scripts/firefoxManifest.mjs). Only what Firefox lacks is decided by it (background/engineHost.ts).
  */
 export const BROWSER: 'chrome' | 'firefox' = __PHOTO_CLEANER_BROWSER__;
+/** The browser's name, for texts. */
+export const BROWSER_NAME = BROWSER === 'firefox' ? 'Firefox' : 'Chrome';

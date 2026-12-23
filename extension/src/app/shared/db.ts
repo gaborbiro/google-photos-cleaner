@@ -2,6 +2,7 @@
 // library record carries the scan run it belongs to, and every run its Google account.
 
 import { DB_NAME, DB_VERSION } from './constants';
+import { BROWSER_NAME } from './version';
 
 export const STORES = {
   usage: 'usage',
@@ -81,7 +82,7 @@ export function storageProblemText(error: unknown): string {
     return OLDER_THAN_DATA;
   }
   console.warn('Photo Cleaner: the saved data could not be opened', error);
-  return "Photo Cleaner can't open its saved data right now. Close other Photo Cleaner tabs and reload your Google Photos tabs; if it keeps happening, restart Chrome.";
+  return `Photo Cleaner can't open its saved data right now. Close other Photo Cleaner tabs and reload your Google Photos tabs; if it keeps happening, restart ${BROWSER_NAME}.`;
 }
 
 /**

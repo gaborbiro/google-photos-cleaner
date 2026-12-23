@@ -5,6 +5,7 @@ import { builtManifest, builtPage, LOCAL_ICONS_DIR } from './scripts/localBuild.
 import { firefoxManifest } from './scripts/firefoxManifest.mjs';
 import { parseDaysAhead, pretendClockBanner } from './scripts/pretendClock.mjs';
 import { installedPackages, kotlinVersion, noticesText, shippedLibraries } from './scripts/notices.mjs';
+import { shipped } from './scripts/package.mjs';
 import { usageConfig } from './scripts/usageConfig.mjs';
 import { worktreeLabel } from './scripts/worktree.mjs';
 
@@ -16,15 +17,15 @@ try {
 }
 
 // Builds the Photo Cleaner extension into dist-app/, or with --firefox for Firefox into dist-firefox/
-// (scripts/firefoxManifest.mjs; a first trial, not released).
+// (scripts/firefoxManifest.mjs).
 
 // The extension's version, built in: the background page (an offscreen document) can't ask Chrome for its manifest.
 const manifest = JSON.parse(readFileSync('static-app/manifest.json', 'utf8'));
 const version = manifest.version;
 const release = process.argv.includes('--release');
 const firefox = process.argv.includes('--firefox');
-if (release && firefox) {
-  console.error('The Firefox build is a trial: there is no Firefox release yet (docs/firefox.md).');
+if (firefox && process.argv.includes('--usage')) {
+  console.error("The Firefox build has no usage statistics: they would first have to follow Firefox's own data permission (docs/firefox.md).");
   process.exit(1);
 }
 const usage = usageConfig(process.argv.includes('--usage'), 'usage.config.json', release);
@@ -91,6 +92,8 @@ const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github
   }
   const built = builtManifest(manifest, release, worktree, daysAhead);
   writeFileSync(`${outdir}/manifest.json`, JSON.stringify(firefox ? firefoxManifest(built) : built, null, 2) + '\n');
+  // Mozilla's reviewers compare this folder with the package: the developer pages stay out of both.
+  if (release && firefox) for (const file of readdirSync(outdir)) if (!shipped(file)) rmSync(`${outdir}/${file}`);
   cpSync('vendor/gptk/LICENSE', `${outdir}/THIRD_PARTY_GPTK_LICENSE`);
   const libraries = shippedLibraries(inputs, installedPackages('.'), kotlinVersion(readFileSync('../gradle/libs.versions.toml', 'utf8')));
   writeFileSync(`${outdir}/THIRD_PARTY_NOTICES.txt`, noticesText(libraries, (file) => readFileSync(file, 'utf8')));
