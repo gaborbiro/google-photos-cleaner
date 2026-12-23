@@ -102,7 +102,7 @@ export const analysisWhere = (read: keyof typeof ANALYSIS_STAGES): GoogleWhere =
 const TRASH_STAGES = { moveToTrash: 'trash_send', restoreFromTrash: 'trash_restore', list: 'trash_list', library: 'trash_list' } as const satisfies Record<string, GoogleStage>;
 export const trashWhere = (request: keyof typeof TRASH_STAGES): GoogleWhere => ({ text: `trash: ${request}`, feature: 'trash', stage: TRASH_STAGES[request] });
 
-/** The popup's and panel's check of which account a Google Photos tab is signed in to (background/main.ts). */
+/** The popup's and review tab's check of which account a Google Photos tab is signed in to (background/main.ts). */
 export const ACCOUNT_CHECK: GoogleWhere = { text: 'account check', feature: 'account', stage: 'account_check' };
 
 const PREVIEW_FEATURES = {

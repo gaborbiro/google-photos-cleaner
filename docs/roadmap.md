@@ -27,11 +27,12 @@ Beyond duplicates (kinds of clutter, failed shots, thinning events…): see
 | Surface | Role | What's on it |
 |---|---|---|
 | Toolbar popup (click the extension icon) | The front door: says what to do next | No Photos tab → "Open Google Photos"; scanning → progress; groups ready → "Review 1,731 groups" (opens the review tab) |
-| Chrome's side panel beside photos.google.com | The control room for this Google account | Which account; the Scan card; "Open review" |
 | Review tab (own browser tab) | The workbench | Scan, Duplicates, Clutter, Search, Settings (protection choices, usage statistics, diagnostics, erase) |
 
-The work runs in a hidden background page (offscreen document), so closing the panel or a tab never
-stops a scan or a trash send; the three surfaces are windows onto the same saved state.
+The work runs in a hidden background page (offscreen document), so closing the popup or a tab never
+stops a scan or a trash send; both surfaces are windows onto the same saved state.
+(Chrome's side panel beside Google Photos was a third until 0.6.21.10. The user had it removed on 2026-12-23: it
+showed nothing the popup and review tab don't, and its button in the popup confused.)
 
 Scan shows two numbered steps: **Read your library** (counts and protection report, ready as soon
 as the photo list is read) and **Analyse photos** (AI progress, detail and **Full speed**). One
@@ -277,7 +278,7 @@ No real user's credentials are ever kept (the user, 2026-12-14).
       carry over (`shared/kept.ts`). "Kept: 12 · Show" brings kept photos back at the top of a page, and
       a kept photo's note has **Stop keeping**, in Clutter and Duplicates. Search leaves kept photos out.
 - [x] Check for new photos by itself on opening (the user, 2026-12-10), so trashing doesn't wait for a
-      check. When the popup, panel or review tab opens (or asks again while open, every few seconds) with
+      check. When the popup or review tab opens (or asks again while open, every few seconds) with
       a Google Photos tab signed in to the account, and the albums were last read in full 18 hours ago or
       more, a check starts by itself: over a finished scan only, never the first scan, never over one
       paused or failed, not while an analysis runs. It reads every album (a quick refresh wouldn't renew

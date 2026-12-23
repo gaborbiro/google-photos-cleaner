@@ -160,7 +160,7 @@ export interface KeptNoteView {
 }
 
 const BLOCKED_TEXT: Record<NonNullable<LoadedQueue['blocked']>, string> = {
-  NOT_SCANNED: 'The library has not been scanned yet. Start a scan from the Scan tab or the Photo Cleaner panel in Google Photos.',
+  NOT_SCANNED: 'The library has not been scanned yet. Start a scan from the Scan tab.',
   SCAN_UNFINISHED: 'The library scan is unfinished, so no photo can be proposed. Finish it on the Scan tab.',
 };
 /** Why Duplicates is blocked, in the usage statistics' words (shared/usage.ts). */

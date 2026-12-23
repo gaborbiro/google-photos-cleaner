@@ -1,5 +1,5 @@
 // The background page (offscreen document): runs every account's library scans and analyses,
-// independent of any tab or panel. Google is reached through the service worker (this page has
+// independent of any tab. Google is reached through the service worker (this page has
 // no tab access), which runs each request in a Photos tab signed in to the account. One analysis
 // at a time uses the graphics card. With nothing left to run it asks to be closed.
 

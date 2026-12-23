@@ -20,7 +20,7 @@ explorations over dates before and after that version need both.
 
 ## What we want to learn
 
-1. Do people get from the toolbar popup into the side panel or review tab, and does it actually load?
+1. Do people get from the toolbar popup into the review tab, and does it actually load?
    Then, do they reach a working scan or get stuck opening Google Photos or starting the engine?
 2. Does the first analysis get through model loading and make progress? How long until completion?
 3. Do people open Duplicates, see usable groups, make one decision, and continue reviewing?
@@ -39,11 +39,11 @@ All source paths below are relative to `extension/src/app/`.
 
 | Area | Existing implementation and implication |
 |---|---|
-| Entry points | `popup/main.tsx`, `panel/main.tsx`, `review/main.tsx`. People can enter through any surface. `ui/hooks.ts` opens the side panel; `background/main.ts` opens or focuses the review tab. A successful Chrome API call does not prove the destination rendered. Record fixed surface names, never URLs. |
+| Entry points | `popup/main.tsx`, `review/main.tsx`. People can enter through any surface. `background/main.ts` opens or focuses the review tab. A successful Chrome API call does not prove the destination rendered. Record fixed surface names, never URLs. |
 | Start/pause/resume | `shared/actions.ts` saves jobs and wakes the engine. Distinguish a scan requested from work actually starting. |
 | Library read | `scan/session.ts` distinguishes completed, paused, failed, stopped and not-started outcomes and knows the listing phase. |
 | AI analysis | `ai/analysis.ts` has model loading, a first-run speed check, resumable progress and a no-new-work shortcut. Model loading is not mandatory on every scan. |
-| Background lifecycle | `engine/main.ts` owns runs; `background/main.ts` starts the engine, resumes jobs and handles erase. Closing the panel does not stop a scan. |
+| Background lifecycle | `engine/main.ts` owns runs; `background/main.ts` starts the engine, resumes jobs and handles erase. Closing the popup does not stop a scan. |
 | Duplicates | `duplicates/reviewModel.ts` and `duplicates/session.ts` build groups and save decisions. Shared Kotlin rules own grouping/protection. They can offer groups from partial analysis. |
 | Search | `search/searchModel.ts` owns search, selection and confirmation; `search/session.ts` loads the text model and rechecks eligibility before a sweep. Text search has a separate model-loading failure point. |
 | Trash and undo | `duplicates/trash.ts`, `googleTrash.ts`, `reviewStore.ts`. Both features share the queue. The background page runs it independently of the review tab; the review page only reads its saved status. Approval is not confirmed trashing. |
@@ -59,8 +59,8 @@ ten steps per funnel. The old draft's twelve-row event list should not become on
 
 | Report | Steps | Initial window |
 |---|---|---|
-| Opening the side panel | Popup visible → panel open requested → Chrome accepted the launch → panel visible and rendered | Up to 1 minute between steps; known API failures shown separately |
-| Opening the review tab | Popup/panel visible → review open requested → Chrome accepted the launch → review visible and rendered | Up to 1 minute between steps; new and reused tabs both covered |
+| Opening the side panel (versions up to 0.6.21.10 only: removed on 2026-12-23) | Popup visible → panel open requested → Chrome accepted the launch → panel visible and rendered | Up to 1 minute between steps; known API failures shown separately |
+| Opening the review tab | Popup visible → review open requested → Chrome accepted the launch → review visible and rendered | Up to 1 minute between steps; new and reused tabs both covered |
 | Starting a scan | Scan requested → scan actually started → library read completed | Up to 24 hours between steps |
 | AI analysis | Analysis started with new work → model ready → first progress → analysis completed | Up to 7 days between steps |
 | Duplicates | Duplicates visible → usable groups shown → first saved decision → 10 saved decisions | Up to 7 days between steps |
@@ -85,7 +85,7 @@ Alongside funnels, show feature adoption, analysis depth (first photo, 25%, 50%,
 review depth (1, 10, 50 decisions), time between stages and returns within 1/7/28 days. Separate user
 pause, waiting for Google Photos, rate limiting, gentle-mode waiting and failure. Missing later
 events can also mean offline use, withdrawn consent or lost telemetry. Do not infer an `abandoned`
-event from closing a panel/tab.
+event from closing a popup/tab.
 
 GA4 funnels count users, not each attempt. Events can come from different scans or Google accounts
 on one installation; the first qualifying sequence can hide later attempts. Label these as
@@ -100,10 +100,10 @@ fixed milestone labels or coarse ranges; only protocol identity/session/timestam
 | Event | Trigger and distinguishing parameters |
 |---|---|
 | `usage_enabled` | After agreement is saved; `setup_state` = new/existing/unknown from current local setup, not install age. No replay of past activity. |
-| `surface_open_requested` | User invokes opening the panel/review tab; fixed `source_surface`, `target_surface` = panel/review. Record intent before the launch outcome, without delaying the launch. |
+| `surface_open_requested` | User invokes opening the review tab; fixed `source_surface`, `target_surface` = review (and `panel`, from versions that had the side panel). Record intent before the launch outcome, without delaying the launch. |
 | `surface_open_result` | Chrome launch APIs complete or reject; `source_surface`, `target_surface`, `result` = accepted/failed, fixed `reason` on failure. Accepted does not mean visible or rendered. |
 | `surface_ready` | Destination confirms first usable render while visible; `surface`, `entry_kind` = requested/direct, fixed `connection_state`. Once per local launch attempt, including reused review tabs; independent of account/scan readiness. |
-| `surface_view` | Popup/panel/review Scan/Duplicates/Clutter/Search/Settings actually becomes visible; `surface`, fixed `connection_state`. No hidden mounts or rerender counts. |
+| `surface_view` | Popup/review Scan/Duplicates/Clutter/Search/Settings actually becomes visible; `surface`, fixed `connection_state`. No hidden mounts or rerender counts. |
 | `scan_requested` | Start/restart request successfully saved; `entry_surface`, `attempt_kind` = initial/refresh. |
 | `scan_started` / `scan_finished` | Engine begins/completes library read; `duration_bucket` on completion. Resume is distinct. |
 | `analysis_started` | Engine starts analysis; `work_kind` = new_work/no_work. |
@@ -120,12 +120,12 @@ fixed milestone labels or coarse ranges; only protocol identity/session/timestam
 | `trash_approved` | Approval transaction actually queues photos; `source` = duplicates/search/clutter. A sweep or category recheck that queues nothing is a blocked outcome instead. One per decision, not per photo: a Duplicates decision is one group (a few photos), a Search sweep or a Clutter trashing a whole batch, so event counts are not comparable across sources; compare users. |
 | `trash_result` | Newly committed outcome; `source`, `result` = confirmed/failed/uncertain/blocked/cancelled/restored/deleted_for_good (an undone trashing whose photo was in neither the library nor the trash: the user had emptied Google Photos' trash, so it couldn't be restored). Aggregate by decision/outcome, not photo or queue poll. A funnel step for trashed photos filters `result` (shown in GA as Outcome) on `confirmed`, not `complete` (that is `analysis_finished`'s). |
 | `job_paused` / `job_resumed` | Saved transition; `job_stage`, fixed `reason`, `actor` = user/automatic. An automatic pause's `reason` is what stopped it: one of the failure reasons below, or `other_account`/`not_scanned` (since 0.6.17.5; before, every automatic pause but a closed Google Photos was `unknown`). Separately label bounded rate-limit/gentle-mode waiting transitions. |
-| `feature_blocked` / `feature_failed` | Cannot proceed; fixed `feature`, `reason` (for `feature_failed`, see Failure reasons below). Never raw errors or stacks. `feature` = scan/analysis/duplicates/clutter/search/trash/engine, or `account` for the popup's and panel's check of which account is signed in (since 0.6.16.2; it and Clutter's previews used to count as `trash`). |
+| `feature_blocked` / `feature_failed` | Cannot proceed; fixed `feature`, `reason` (for `feature_failed`, see Failure reasons below). Never raw errors or stacks. `feature` = scan/analysis/duplicates/clutter/search/trash/engine, or `account` for the popup's and review tab's check of which account is signed in (since 0.6.16.2; it and Clutter's previews used to count as `trash`). |
 | `google_problem` | Google changed or refused something (`logGoogleProblem`, since 0.6.16.2), beside its `feature_failed`; alone for `scan_screenshots` since 0.6.21.8, as the scan goes on without Google's screenshots. Fixed codes and one number only: `feature`; `stage` = scan_library/scan_favourites/scan_archive/scan_screenshots/scan_album_list/scan_album_contents, analysis_library/analysis_preview, review_preview, trash_send/trash_restore/trash_list, account_check; `problem_kind` = changed (PROTOCOL: an answer's shape)/refused (BAD_REQUEST: a request no longer fits)/error_code (RPC_ERROR)/unclear_sign_in (the page lost its session values and can't say whether it is signed in)/other; `request` = Google's name for a reading request (lcxiM, EzkLib, Z5xsfc, snAcKc, yQelMe, zy0IHe), `trash_write` for trashing or restoring (its name stays in `page/trashOps.ts` alone), or `none`; `status_code` = Google's error code, else the HTTP status, else 0 (a whole number 0–999). Once a day per install for each different combination (a local receipt). Never the message, the parser's path, the answer's structure, or anything about photos or the account. Feeds the owner's alert on Google changes. |
 | `undo_used` | Undo (or a Clutter batch's Restore) successfully saved; original decision's `source`. Restoration is a separate outcome. |
 | `rating_prompt` | The request to rate Photo Cleaner on the Chrome Web Store, above the review tab's tabs (since 0.6.19.2; `shared/ratingCardModel.ts`): `action` = shown (first time it shows on a page, once 100 of the account's photos are confirmed in the trash and none are on their way), rated (Rate Photo Cleaner, which opens the store's reviews), declined (No thanks). Asked once per computer. Rated means the store page was opened, not that a rating was left. |
 | `category_reviewed` | A Clutter review page's tab is closed (docs/categories-tab.md, "Feedback to the developer"); `category` = one of our own category ids (shared/usage.ts' CATEGORY_IDS, never a user's words), `verdict` = clutter/keep/neutral/tag (Hard to say counts as neutral), `size_bucket` of the page as it opened, `set_aside` count bucket of the photos kept (K) on this visit (named before Keep replaced Doesn't belong on 2026-12-08), `set_aside_place` = where those sat in the Best order when kept (top/middle/least_sure tenth, mixed, none), `trashed` = none/some, `least_sure_question` = not_asked/show_them/trash_anyway/cancelled. |
-| `page_froze` | A page of the extension froze for a second or more (since 0.6.17.8; see Freezes and slow previews below). `surface` = the page: `popup`, `panel`, the review tab's tab as `surface_view` names it (`scan`, `duplicates`, `clutter`, `search`, `settings`; `review` is not used), or `engine` (the background page); `duration_bucket` = `1s_5s`/`5s_30s`/`30s_plus`, or `closed_frozen` when the page went away while frozen (Exit page in the browser's "Page Unresponsive" dialog, or closed); `seen_by` = `page` (the page itself, once it ran again) or `service_worker` (the page's heartbeat stopped); `script` = `ours` (Photo Cleaner's own script of that page ran), `none` (none of its scripts: layout, memory clean-up, or another page of the extension sharing its process), `unknown` (the browser can't say, or `seen_by` = `service_worker`). One event per freeze; a page sends at most 50 of those it sees itself per load (`MAX_FREEZES_SENT`). |
+| `page_froze` | A page of the extension froze for a second or more (since 0.6.17.8; see Freezes and slow previews below). `surface` = the page: `popup`, `panel` (the side panel, until 0.6.21.10), the review tab's tab as `surface_view` names it (`scan`, `duplicates`, `clutter`, `search`, `settings`; `review` is not used), or `engine` (the background page); `duration_bucket` = `1s_5s`/`5s_30s`/`30s_plus`, or `closed_frozen` when the page went away while frozen (Exit page in the browser's "Page Unresponsive" dialog, or closed); `seen_by` = `page` (the page itself, once it ran again) or `service_worker` (the page's heartbeat stopped); `script` = `ours` (Photo Cleaner's own script of that page ran), `none` (none of its scripts: layout, memory clean-up, or another page of the extension sharing its process), `unknown` (the browser can't say, or `seen_by` = `service_worker`). One event per freeze; a page sends at most 50 of those it sees itself per load (`MAX_FREEZES_SENT`). |
 | `preview_speed` | How fast previews came in a tab of the review tab (since 0.6.17.8), one event per 50 previews of that tab and one for the rest when the review tab is hidden or closed. `surface` = `duplicates`/`clutter`/`search`; `typical_bucket` (the median) and `slow_bucket` (the slowest tenth: the 90th percentile) = `under_250ms`/`250ms_1s`/`1s_3s`/`3s_10s`/`10s_plus`; `at_once_bucket` = the most previews being fetched at once in the whole review tab, `1`/`2_6`/`7_20`/`21_plus`; `failed` = `none`/`some`/`most` (more than half). Large previews in the viewers count with their tab. |
 
 ### Freezes and slow previews
@@ -134,7 +134,7 @@ Since 0.6.17.8 (2026-12-10), after a big library's user saw "Page Unresponsive �
 The code is `shared/pageWatch.ts` (in each page), `background/freezeWatch.ts` (the service worker) and
 `shared/previewTiming.ts`; the details stay on the computer in the problem log, which Copy diagnostics copies.
 
-- **Two ways of seeing a freeze, for different freezes.** Each page (popup, panel, review tab, background page) reads
+- **Two ways of seeing a freeze, for different freezes.** Each page (popup, review tab, background page) reads
   its own long frames once it can run again (the browser's Long Animation Frames, or long tasks where it has none):
   frames of 1 s or more, less than 1 s apart, are one freeze, sent with `seen_by` = `page`. Each visible page also
   beats to the service worker about once a second; beats missing for 5 s while it is visible are a freeze, sent with
@@ -221,9 +221,9 @@ that aged past the limit while the question waited. A yes can therefore send few
 kept; nothing is sent at a made-up time. `test/app/usage.test.ts` checks both answers; manual checks
 section 10.2 checks that GA's DebugView shows the events at their own times.
 
-The popup, panel and review Scan tab ask once a scan has finished; the review tab's Settings offers
+The popup and review Scan tab ask once a scan has finished; the review tab's Settings offers
 the choice at any time, even without a connected Google account. The popup must still let people
-open the panel or review without answering. Persist unknown/yes/no globally. Remember refusal.
+open the review without answering. Persist unknown/yes/no globally. Remember refusal.
 People who decline, or who never answer (for example, stuck before their first scan finishes),
 remain unmeasured: their kept events never leave the computer.
 
@@ -234,7 +234,7 @@ Analytics gets which features you use, how far you get and whether they work. Ne
 searches, albums or Google account. You can change this at any time. [What is sent] [Allow] [No
 thanks]”. Both buttons keep the same weight: no highlighted Allow beside a faint refusal.
 In the review tab the question is on Scan until answered; the setting is then in Settings. The popup
-and panel keep the checkbox after an answer, a quiet second chance.
+keeps the checkbox after an answer, a quiet second chance.
 
 Say optional usage analytics rather than truly anonymous data: a persistent random ID links events,
 and network services receive connection information such as IP addresses. Never send photo/group

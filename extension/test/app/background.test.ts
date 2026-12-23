@@ -48,8 +48,6 @@ let installed: () => void;
 let startup: () => void;
 let connected: (port: chrome.runtime.Port) => void;
 let platformInfo: ReturnType<typeof vi.fn>;
-/** Chrome's side panel, with the options set for each tab so far. */
-let sidePanel: { options: Map<number, chrome.sidePanel.PanelOptions>; getOptions: ReturnType<typeof vi.fn>; setOptions: ReturnType<typeof vi.fn> };
 /** The background page (offscreen document): open until closed. */
 let offscreen: { open: boolean; hasDocument: ReturnType<typeof vi.fn>; closeDocument: ReturnType<typeof vi.fn>; createDocument: ReturnType<typeof vi.fn>; Reason: { WORKERS: string } };
 
@@ -86,12 +84,6 @@ beforeEach(async () => {
     createDocument: vi.fn(async () => { offscreen.open = true; }),
     Reason: { WORKERS: 'WORKERS' },
   };
-  sidePanel = {
-    options: new Map(),
-    // A tab without options of its own has the default ones: enabled, and no page (none in the manifest).
-    getOptions: vi.fn(async ({ tabId }: { tabId: number }) => sidePanel.options.get(tabId) ?? { enabled: true }),
-    setOptions: vi.fn(async (options: chrome.sidePanel.PanelOptions) => { sidePanel.options.set(options.tabId!, options); }),
-  };
   vi.stubGlobal('chrome', {
     runtime: {
       id: 'photo-cleaner',
@@ -108,7 +100,6 @@ beforeEach(async () => {
     windows: { update: focusWindow },
     scripting: { executeScript },
     permissions,
-    sidePanel,
     contextMenus: { create: contextCreate, onClicked: contextClicked },
     offscreen,
   });
@@ -128,74 +119,72 @@ function send(message: AppRequest) {
 }
 
 describe('opening Google Photos', () => {
-  // The page that asked opens the tab's panel, then asks for the tab to come forward (app-show-panel).
-  it('Open Google Photos names the open tab, leaving it where it is', async () => {
-    expect(await send({ kind: 'app-open-photos' })).toEqual({ tabId: 42 });
+  const popup = { id: 'photo-cleaner', url: 'chrome-extension://photo-cleaner/popup.html' };
+  const review = { id: 'photo-cleaner', url: 'chrome-extension://photo-cleaner/review.html?account=acc1#scan' };
+  const opened = { id: 51, windowId: 7, url: 'https://photos.google.com/', status: 'complete' } as chrome.tabs.Tab;
+  const openPhotos = (sender: chrome.runtime.MessageSender) => new Promise<unknown>((resolve) => {
+    expect(receive({ kind: 'app-open-photos' }, sender, resolve)).toBe(true);
+  });
+  /** No Photos tab is open: a new one, tab 51, loads and ends up as [loaded], answering the account check with [status]. */
+  function nothingOpen(loaded: chrome.tabs.Tab, status: unknown) {
+    tabs.query.mockResolvedValue([]);
+    tabs.create.mockResolvedValue({ ...opened, url: '', pendingUrl: 'https://photos.google.com/', status: 'loading' });
+    tabs.get.mockResolvedValue(loaded);
+    tabs.sendMessage.mockResolvedValue(status);
+  }
+  const hasLoaded = () => updated.emit(51, { status: 'complete' }, opened);
+
+  it.each([['popup', popup], ['review tab', review]])('from the %s, brings the open tab forward, in its window', async (_, sender) => {
+    tabs.query.mockResolvedValue([{ ...tab, id: 84, windowId: 9 }]);
+    expect(await openPhotos(sender)).toBe(true);
     expect(tabs.create).not.toHaveBeenCalled();
+    expect(tabs.update).toHaveBeenCalledExactlyOnceWith(84, { active: true });
+    expect(focusWindow).toHaveBeenCalledExactlyOnceWith(9, { focused: true });
+  });
+
+  it('from the review tab, a new tab opens in front', async () => {
+    nothingOpen(opened, null);
+    expect(await openPhotos(review)).toBe(true);
+    expect(tabs.create).toHaveBeenCalledExactlyOnceWith({ url: 'https://photos.google.com/', active: true });
+  });
+
+  it('from the popup, a new tab opens behind it and stays there once signed in, so the popup stays and offers the scan', async () => {
+    nothingOpen(opened, { ok: true, data: { accountFingerprint: 'acc1' } });
+    let answer: unknown;
+    void openPhotos(popup).then((a) => { answer = a; });
+    await vi.waitFor(() => expect(tabs.create).toHaveBeenCalledExactlyOnceWith({ url: 'https://photos.google.com/', active: false }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(answer).toBeUndefined(); // still loading
+    hasLoaded();
+    await vi.waitFor(() => expect(answer).toBe(true));
     expect(tabs.update).not.toHaveBeenCalled();
     expect(focusWindow).not.toHaveBeenCalled();
   });
 
-  it('Open Google Photos opens a tab behind the page when none is open, so a popup stays to open its panel', async () => {
-    tabs.query.mockResolvedValue([]);
-    tabs.create.mockResolvedValue({ id: 51, windowId: 7, url: '', pendingUrl: 'https://photos.google.com/', status: 'loading' });
-    expect(await send({ kind: 'app-open-photos' })).toEqual({ tabId: 51 });
-    expect(tabs.create).toHaveBeenCalledExactlyOnceWith({ url: 'https://photos.google.com/', active: false });
-    expect(tabs.update).not.toHaveBeenCalled();
+  it('from the popup, a new tab that Google sends on to its sign-in page comes forward, as nobody would see it otherwise', async () => {
+    // No address: Chrome gives none for other sites without the "tabs" permission.
+    nothingOpen({ ...opened, url: undefined }, null);
+    const answer = openPhotos(popup);
+    await vi.waitFor(() => expect(tabs.create).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    hasLoaded();
+    expect(await answer).toBe(true);
+    expect(tabs.sendMessage).not.toHaveBeenCalled();
+    expect(tabs.update).toHaveBeenCalledExactlyOnceWith(51, { active: true });
   });
 
-  it('after the popup opened a tab’s panel, that tab is brought forward, in its window', async () => {
-    const other = { ...tab, id: 84, windowId: 9 };
-    tabs.get.mockResolvedValue(other);
-    expect(await send({ kind: 'app-show-panel', tabId: 84 })).toBe(true);
-    expect(tabs.get).toHaveBeenCalledWith(84);
-    expect(tabs.update).toHaveBeenCalledExactlyOnceWith(84, { active: true });
-    expect(focusWindow).toHaveBeenCalledExactlyOnceWith(9, { focused: true });
-  });
-});
-
-describe('the panel (Chrome’s side panel)', () => {
-  const page = (id: number, url?: string) => ({ id, windowId: 7, url }) as chrome.tabs.Tab;
-
-  it('is offered on a Google Photos page as it loads, naming its tab, and taken away when the tab goes elsewhere', async () => {
-    updated.emit(5, { status: 'loading' }, page(5, 'https://photos.google.com/album/x'));
-    await vi.waitFor(() => expect(sidePanel.options.get(5)).toEqual({ tabId: 5, path: 'panel.html?tab=5', enabled: true }));
-    // Another site: Chrome gives no address without the "tabs" permission.
-    updated.emit(5, { status: 'loading' }, page(5));
-    await vi.waitFor(() => expect(sidePanel.options.get(5)).toEqual({ tabId: 5, enabled: false }));
-    updated.emit(5, { status: 'loading' }, page(5, 'https://photos.google.com/'));
-    await vi.waitFor(() => expect(sidePanel.options.get(5)).toMatchObject({ enabled: true }));
-    expect(sidePanel.setOptions).toHaveBeenCalledTimes(3);
-  });
-
-  it('is kept in a tab just opened on Google Photos, which says where it is going only as its pending address', async () => {
-    sidePanel.options.set(5, { tabId: 5, path: 'panel.html?tab=5', enabled: true }); // the popup has just opened it
-    updated.emit(5, { status: 'loading' }, { ...page(5, ''), pendingUrl: 'https://photos.google.com/' });
-    // Coming from another site (no address without the "tabs" permission), it is offered too.
-    updated.emit(6, { status: 'loading' }, { ...page(6), pendingUrl: 'https://photos.google.com/' });
-    await vi.waitFor(() => expect(sidePanel.options.get(6)).toEqual({ tabId: 6, path: 'panel.html?tab=6', enabled: true }));
-    // Tab 5's check started first and takes the same steps: by now it is done, and set nothing.
-    expect(sidePanel.getOptions).toHaveBeenCalledWith({ tabId: 5 });
-    expect(sidePanel.setOptions).toHaveBeenCalledExactlyOnceWith({ tabId: 6, path: 'panel.html?tab=6', enabled: true });
-  });
-
-  it('is set only when it changes, so a panel in use is not reloaded; and only as a page starts loading', async () => {
-    sidePanel.options.set(5, { tabId: 5, path: 'panel.html?tab=5', enabled: true });
-    updated.emit(5, { status: 'loading' }, page(5, 'https://photos.google.com/'));
-    updated.emit(5, { status: 'complete' }, page(6, 'https://photos.google.com/'));
-    updated.emit(6, { title: 'Photos' }, page(6, 'https://photos.google.com/'));
-    // A page that does need the panel, loading after them: once it has it, the others' checks are done too.
-    updated.emit(7, { status: 'loading' }, page(7, 'https://photos.google.com/'));
-    await vi.waitFor(() => expect(sidePanel.options.get(7)).toMatchObject({ enabled: true }));
-    expect(sidePanel.getOptions.mock.calls).toEqual([[{ tabId: 5 }], [{ tabId: 7 }]]);
-    expect(sidePanel.setOptions).toHaveBeenCalledExactlyOnceWith({ tabId: 7, path: 'panel.html?tab=7', enabled: true });
-  });
-
-  it('after an install or update, every open Photos tab gets it, also those asleep (which get the page script once awake)', async () => {
-    tabs.query.mockResolvedValue([page(1, 'https://photos.google.com/'), { ...page(2, 'https://photos.google.com/'), discarded: true }]);
-    installed();
-    await vi.waitFor(() => expect([...sidePanel.options.keys()].sort()).toEqual([1, 2]));
-    await vi.waitFor(() => expect(executeScript.mock.calls.map(([{ target }]) => target.tabId)).toEqual([1, 1]));
+  it('from the popup, a new tab that is signed out comes forward once it has been asked a few times', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    nothingOpen(opened, { ok: false, error: { kind: 'SESSION', message: 'signed out' } });
+    const answer = openPhotos(popup);
+    await vi.advanceTimersByTimeAsync(1_000);
+    hasLoaded();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(tabs.update).not.toHaveBeenCalled(); // Google's page may not be able to say straight away
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await answer).toBe(true);
+    expect(tabs.update).toHaveBeenCalledExactlyOnceWith(51, { active: true });
   });
 });
 
@@ -237,6 +226,14 @@ describe('opening the review tab', () => {
   });
 });
 
+describe('after an install or update', () => {
+  it('every open Photos tab that is awake gets the page script; one asleep gets it as it wakes', async () => {
+    tabs.query.mockResolvedValue([{ ...tab, id: 1 }, { ...tab, id: 2, discarded: true }]);
+    installed();
+    await vi.waitFor(() => expect(executeScript.mock.calls.map(([{ target }]) => target.tabId)).toEqual([1, 1]));
+  });
+});
+
 describe('Stats for nerds', () => {
   it('adds one native image-menu item only on the review page and tells that page when it is chosen', async () => {
     installed();
@@ -267,11 +264,11 @@ describe('which account is signed in', () => {
   function tabsAnswer(answers: Record<number, () => unknown>) {
     tabs.sendMessage.mockImplementation(async (tabId: number) => answers[tabId]());
   }
-  /** Asks as the popup does, or as the panel of tab [tabId]. */
-  function ask(tabId?: number) {
-    return send({ kind: 'app-account', tabId });
+  /** Asks as the popup and review tab do. */
+  function ask() {
+    return send({ kind: 'app-account' });
   }
-  const notResponding = { account: null, problem: 'The Google Photos tab is not responding; reload it.', photosTabOpen: true, tabId: 42 };
+  const notResponding = { account: null, problem: 'The Google Photos tab is not responding; reload it.', photosTabOpen: true };
 
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -279,7 +276,7 @@ describe('which account is signed in', () => {
 
   it('says when no Google Photos tab is open', async () => {
     tabs.query.mockResolvedValue([]);
-    expect(await ask()).toEqual({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null });
+    expect(await ask()).toEqual({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false });
   });
 
   describe("Photo Cleaner's own check for new photos as it opens (2026-12-10)", () => {
@@ -338,7 +335,7 @@ describe('which account is signed in', () => {
       if (target.tabId === 2) throw new Error('Cannot access the tab');
       return [];
     });
-    expect(await ask()).toEqual({ account: { fingerprint: 'acc3', email: 'acc3@example.com' }, problem: null, photosTabOpen: true, tabId: 3 });
+    expect(await ask()).toEqual({ account: { fingerprint: 'acc3', email: 'acc3@example.com' }, problem: null, photosTabOpen: true });
     expect(tabs.sendMessage.mock.calls.map(([tabId]) => tabId)).not.toContain(1); // a sleeping tab is not woken for this
   });
 
@@ -357,7 +354,7 @@ describe('which account is signed in', () => {
   it('without an account, gives the reason of a tab that answered before that of one asleep or not responding', async () => {
     tabs.query.mockResolvedValue([photos(1, { discarded: true }), photos(2)]);
     tabsAnswer({ 2: () => signedOut });
-    expect(await ask()).toEqual({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 2 });
+    expect(await ask()).toEqual({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true });
   });
 
   it("tells a sign-out from Google's change: a page plainly signed in without its session values is Google's change, logged; one that can't say is both (2026-12-10)", async () => {
@@ -381,7 +378,7 @@ describe('which account is signed in', () => {
     expect(warn).toHaveBeenCalledWith('Photo Cleaner: unexpected answer from Google Photos (account check)', expect.objectContaining({ kind: 'SESSION' }));
   });
 
-  it('logs a tab stuck on one problem once, not on each of the panel’s checks every 5 seconds, until its answer changes (2026-12-21)', async () => {
+  it('logs a tab stuck on one problem once, not on each of a page’s checks every 5 seconds, until its answer changes (2026-12-21)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const logged = () => warn.mock.calls.filter(([text]) => text === 'Photo Cleaner: unexpected answer from Google Photos (account check)').length;
     const unclear = () => ({ ok: false, error: { kind: 'SESSION', maybeGoogleChange: true, message: 'Google Photos session values not found' } });
@@ -409,26 +406,10 @@ describe('which account is signed in', () => {
 
   it('without any answer, gives the first tab’s reason', async () => {
     tabs.query.mockResolvedValue([photos(1, { discarded: true }), photos(2, { discarded: true })]);
-    expect(await ask()).toEqual({ account: null, problem: 'The Google Photos tab is asleep; click on it to wake it.', photosTabOpen: true, tabId: 1 });
+    expect(await ask()).toEqual({ account: null, problem: 'The Google Photos tab is asleep; click on it to wake it.', photosTabOpen: true });
     expect(tabs.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('for the panel, asks only its own tab', async () => {
-    tabs.query.mockResolvedValue([photos(1), photos(42)]);
-    tabs.get.mockResolvedValue(photos(42));
-    tabsAnswer({ 1: () => signedIn('acc1'), 42: () => signedOut });
-    expect(await ask(42)).toEqual({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 42 });
-    expect(tabs.get).toHaveBeenCalledWith(42);
-    expect(tabs.sendMessage.mock.calls.map(([tabId]) => tabId)).toEqual([42]);
-  });
-
-  it('for the panel, a frozen tab is not responding after 5 seconds', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    tabsAnswer({ 42: never });
-    const answer = ask(42);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(await answer).toEqual(notResponding);
-  });
 });
 
 describe('running a request in a Google Photos tab', () => {
@@ -671,12 +652,11 @@ describe('access to photos.google.com taken away (Site access off, or "On click"
     vi.spyOn(console, 'info').mockImplementation(() => {});
   });
 
-  it('the popup and panel are told so, and offered to allow it, not that no Google Photos tab is open', async () => {
+  it('the popup is told so, and offered to allow it, not that no Google Photos tab is open', async () => {
     // Without the access Chrome hides which tabs are Google Photos: the query finds none.
     tabs.query.mockResolvedValue([]);
-    const answer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
+    const answer = { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, noSiteAccess: true };
     expect(await send({ kind: 'app-account' })).toEqual(answer);
-    expect(await send({ kind: 'app-account', tabId: 42 })).toEqual(answer);
     expect(tabs.sendMessage).not.toHaveBeenCalled();
   });
 
@@ -687,11 +667,10 @@ describe('access to photos.google.com taken away (Site access off, or "On click"
     expect(executeScript).not.toHaveBeenCalled();
   });
 
-  it('once allowed again, every open Photos tab gets the panel and the page script, which says it is ready, so waiting work carries on', async () => {
+  it('once allowed again, every open Photos tab that is awake gets the page script, which says it is ready, so waiting work carries on', async () => {
     tabs.query.mockResolvedValue([{ ...tab, id: 1 }, { ...tab, id: 2, discarded: true }]);
     permissions.allowed = true;
     permissions.onAdded.emit({ origins: ['https://photos.google.com/*'] });
-    await vi.waitFor(() => expect([...sidePanel.options.keys()].sort()).toEqual([1, 2]));
     await vi.waitFor(() => expect(executeScript.mock.calls.map(([{ target }]) => target.tabId)).toEqual([1, 1]));
   });
 
@@ -710,7 +689,7 @@ describe('requests the service worker does not understand', () => {
     for (const message of [
       { kind: 'app-run-op', account: 'acc1', op: 'deleteEverything', params: {} },
       { kind: 'app-run-op', account: 'acc1', op: 'moveToTrash' },
-      { kind: 'app-show-panel', tabId: '42' },
+      { kind: 'app-show-panel', tabId: 42 }, // removed with Chrome's side panel
       { kind: 'app-open-review', account: null, tab: 'nowhere' },
       { kind: 'app-no-such-request' },
     ]) {
@@ -895,17 +874,17 @@ describe('pages that freeze', () => {
 
   it('a page that beats again is kept with how long it froze; one that only paused for a few seconds, or hid, is not', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
-    const page = pagePort('chrome-extension://photo-cleaner/panel.html?tab=42');
-    page.beat('panel');
+    const page = pagePort('chrome-extension://photo-cleaner/popup.html');
+    page.beat('popup');
     await vi.advanceTimersByTimeAsync(4_000);
-    page.beat('panel');
-    page.beat('panel', false);
+    page.beat('popup');
+    page.beat('popup', false);
     await vi.advanceTimersByTimeAsync(60_000);
-    page.beat('panel');
+    page.beat('popup');
     await vi.advanceTimersByTimeAsync(12_000);
-    page.beat('panel');
+    page.beat('popup');
 
-    await vi.waitFor(async () => expect(await freezes()).toMatchObject([{ surface: 'panel', ending: 'recovered', durationMs: 12_000 }]));
+    await vi.waitFor(async () => expect(await freezes()).toMatchObject([{ surface: 'popup', ending: 'recovered', durationMs: 12_000 }]));
   });
 
   it('only listens to its own pages', async () => {

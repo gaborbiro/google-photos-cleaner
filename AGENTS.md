@@ -51,7 +51,7 @@ say so, run `npm run kotlin` (or `npm run full`, which does it).
 
 | Path | What |
 |---|---|
-| `extension/src/app/` | The extension. `background/` service worker, `engine/` hidden background page (scans and AI), `content/` + `page/` scripts in photos.google.com, `popup/`, `panel/` (Chrome's side panel beside Google Photos), `review/` (the review tab: Scan, Duplicates, Categories (shown to users as Clutter), Search, Settings) |
+| `extension/src/app/` | The extension. `background/` service worker, `engine/` hidden background page (scans and AI), `content/` + `page/` scripts in photos.google.com, `popup/`, `review/` (the review tab: Scan, Duplicates, Categories (shown to users as Clutter), Search, Settings) |
 | `extension/src/app/{scan,ai,duplicates,categories,search,shared}` | The logic: models and stores. Screens only draw what these work out |
 | `extension/test/` | The extension's tests (vitest, fake-indexeddb, fakes in `test/app/fakes.ts`) |
 | `extension/local-icons/` | The black icons of a local build (`npm run build`), so it can be told from the store version (`scripts/localBuild.mjs`) |
@@ -150,7 +150,7 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
   and local time fails on every machine. The one exception is a photo's own time with its time zone
   offset (`takenAtMs` with `takenOffsetMs`, as in `trips.test.ts`): that is an instant plus a known offset, so
   it is built in UTC and the offset says where it was taken.
-- `extension/test/app/screens.test.tsx` opens each page (popup, panel, review tab and its tabs) in a pretend
+- `extension/test/app/screens.test.tsx` opens each page (popup, review tab and its tabs) in a pretend
   browser with a made-up library, clicks and presses keys as a user would, and fails on any logged
   error. When you add a page, a tab, a button or a key, add it there.
 - Some things can only be checked in Chrome by hand: loading the AI model, the real erase, resuming

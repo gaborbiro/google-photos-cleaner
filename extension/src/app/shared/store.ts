@@ -1,5 +1,5 @@
 // Where jobs are saved. Every change is one read-modify-write inside a single transaction,
-// so a pause pressed in the panel and progress saved by the background page can never
+// so a pause pressed in the popup and progress saved by the background page can never
 // overwrite each other. Saved changes are announced to every open surface.
 
 import { CHANGES_CHANNEL } from './constants';

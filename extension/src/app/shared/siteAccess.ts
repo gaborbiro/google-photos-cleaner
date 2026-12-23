@@ -20,7 +20,7 @@ export function isNoSiteAccess(error: { kind: string; message: string }): boolea
   return error.kind === NO_SITE_ACCESS.kind && error.message === NO_SITE_ACCESS.message;
 }
 
-/** What the popup and panel say without the access. */
+/** What the popup says without the access. */
 export const NO_SITE_ACCESS_TEXT = 'Photo Cleaner isn’t allowed to use photos.google.com, so it can’t read your library. Allow it to carry on.';
 
 /** What a scan or analysis waiting for the access says. */
