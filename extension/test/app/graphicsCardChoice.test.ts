@@ -15,7 +15,7 @@ it('asks the AI runtime for the high-performance graphics card', async () => {
   vi.unstubAllGlobals();
 });
 
-it('in Firefox only, results are awaited with a timer from a worker, set up once per page', async () => {
+it('in Firefox only, results are awaited with a timer from a worker and slow loops are written out, set up once per page', async () => {
   for (const [browser, workers] of [['chrome', 0], ['firefox', 1]] as const) {
     vi.resetModules();
     vi.doMock('../../src/app/shared/version', async (actual) => ({ ...(await actual<object>()), BROWSER: browser }));
@@ -26,6 +26,10 @@ it('in Firefox only, results are awaited with a timer from a worker, set up once
     const GPUBuffer = class { declare mapAsync: () => Promise<void>; };
     GPUBuffer.prototype.mapAsync = mapAsync;
     const GPUAdapter = class { requestDevice() { return Promise.resolve(); } };
+    const createShaderModule = () => {};
+    const GPUDevice = class { declare createShaderModule: () => void; };
+    GPUDevice.prototype.createShaderModule = createShaderModule;
+    vi.stubGlobal('GPUDevice', GPUDevice);
     vi.stubGlobal('GPUBuffer', GPUBuffer);
     vi.stubGlobal('GPUAdapter', GPUAdapter);
     const { TransformersEmbedder } = await import('../../src/app/ai/embedder');
@@ -36,6 +40,7 @@ it('in Firefox only, results are awaited with a timer from a worker, set up once
 
     expect(started).toEqual(Array(workers).fill('moz-extension://x/tick-worker.js'));
     expect(GPUBuffer.prototype.mapAsync === mapAsync).toBe(browser === 'chrome');
+    expect(GPUDevice.prototype.createShaderModule === createShaderModule).toBe(browser === 'chrome');
   }
   vi.doUnmock('../../src/app/shared/version');
   vi.unstubAllGlobals();

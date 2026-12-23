@@ -8,6 +8,7 @@ import { MODEL_DOWNLOAD_BYTES, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, type Detai
 import { PlainError } from '../shared/errors';
 import { BROWSER } from '../shared/version';
 import { currentOs, noGraphicsText, probeGraphics } from './graphics';
+import { speedUpLoops, type GpuPrograms } from './fastLoops';
 import { hastenResults, workerTicks, type GpuCalls } from './promptResults';
 import type { RgbaImage } from './quality';
 
@@ -81,14 +82,15 @@ export class TransformersEmbedder implements Embedder {
 }
 
 let hastened = false;
-/** Firefox: results from the graphics card as soon as they are there (promptResults.ts), once per page. */
+/** Firefox: results from the graphics card as soon as they are there (promptResults.ts), and its slow loops written out (fastLoops.ts), once per page. */
 function hastenFirefox(): void {
-  const { GPUAdapter, GPUBuffer } = globalThis as unknown as Record<string, { prototype: unknown } | undefined>;
-  if (hastened || !GPUAdapter || !GPUBuffer) return; // without WebGPU, probeGraphics says so
+  const { GPUAdapter, GPUBuffer, GPUDevice } = globalThis as unknown as Record<string, { prototype: unknown } | undefined>;
+  if (hastened || !GPUAdapter || !GPUBuffer || !GPUDevice) return; // without WebGPU, probeGraphics says so
   hastened = true;
   const worker = new Worker(chrome.runtime.getURL('tick-worker.js'), { type: 'module' });
   worker.onerror = (event) => console.warn('Photo Cleaner: the timer for Firefox did not start; the analysis is slower without it', event.message);
   hastenResults({ adapter: GPUAdapter.prototype, buffer: GPUBuffer.prototype } as GpuCalls, workerTicks(worker));
+  speedUpLoops(GPUDevice.prototype as GpuPrograms);
 }
 
 /** Refuses to start a download that the disk can't hold, rather than failing half-way. */

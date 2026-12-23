@@ -77,16 +77,18 @@ builds 0.6.20.4 and 0.6.20.5:
   | Chrome | 175–177 ms | 91–100 ms |
   | Chrome without WebGPU subgroups (which Firefox lacks) | 177 ms | 89 ms |
   | Firefox | 677–709 ms | 341–346 ms |
-  | Firefox, fixed loops written out | 203 ms | 104 ms |
+  | Firefox, fixed loops written out (0.6.20.9) | 193 ms | 103 ms |
 
   So subgroups are not the cause. Both browsers get the same 1,329 pieces of work a photo with the same programs. All
   the difference is in `MatMulNBitsWideTile` (97 → 484 ms), `FlashAttention` (39 → 221 ms) and `MatMul`
   (1 → 24 ms): tight loops of a fixed length over small arrays. Probably the safety checks Firefox adds to loops stop
   the graphics driver from unrolling them. Writing those loops out as straight-line code before Firefox gets the
-  programs gives the very same fingerprint, bit for bit. Not in the extension yet.
+  programs gives the very same fingerprint, bit for bit. Firefox's build does so since 0.6.20.9 (`ai/fastLoops.ts`), for
+  programs whose threads share an array; a loop it can't read is left as it is. After an update of the AI runtime,
+  measure again: its programs may be written differently.
 - That run was still at detail 70: "Erase the AI data, keep my choices" kept the old speed check. It forgets it since
   0.6.20.8, so the next analysis measures again.
-- Still to check: trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
+- Still to check: the speed of 0.6.20.9 in a real scan, and on a built-in graphics card (Intel, AMD) or a Mac; trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.
