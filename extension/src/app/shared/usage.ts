@@ -3,6 +3,7 @@ import { GOOGLE_READ_REQUEST_IDS } from '../../shared/protocol';
 import type { Job } from './job';
 
 // The Clutter tab is called "categories" in the code; usage says clutter, as users see it (since 0.6.17.4).
+/** 'panel' was Chrome's side panel, removed after 0.6.21.10: kept, as GA has received it, but no longer sent. */
 const surfaces = ['popup', 'panel', 'review', 'scan', 'duplicates', 'clutter', 'search', 'settings'] as const;
 /** 'account': the popup's and panel's check of which account Google Photos is signed in to. */
 const features = ['scan', 'analysis', 'duplicates', 'clutter', 'search', 'trash', 'engine', 'account'] as const;

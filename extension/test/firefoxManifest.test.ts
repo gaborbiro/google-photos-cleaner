@@ -14,8 +14,9 @@ describe('the Firefox build\'s manifest', () => {
     expect(firefox.background).toEqual({ scripts: [chrome.background.service_worker], type: chrome.background.type });
   });
 
-  it('asks for Chrome\'s permissions except those Firefox lacks (offscreen documents, the side panel), and the same sites', () => {
-    expect(firefox.permissions).toEqual(chrome.permissions.filter((p: string) => p !== 'offscreen' && p !== 'sidePanel'));
+  it('asks for Chrome\'s permissions except those Firefox lacks (offscreen documents, keeping the computer awake), and the same sites', () => {
+    expect(chrome.permissions).toEqual(expect.arrayContaining(['offscreen', 'power']));
+    expect(firefox.permissions).toEqual(chrome.permissions.filter((p: string) => p !== 'offscreen' && p !== 'power'));
     expect(firefox.host_permissions).toEqual(chrome.host_permissions);
   });
 

@@ -41,13 +41,15 @@ export class TransformersEmbedder implements Embedder {
     if (BROWSER === 'firefox') hastenFirefox();
     const access = await probeGraphics((navigator as Navigator & { gpu?: Parameters<typeof probeGraphics>[0] }).gpu);
     if (access.kind !== 'card') throw new PlainError(noGraphicsText(access, currentOs()));
-    await checkSpace();
+    // Transformers.js reports progress while it reads its own cache too: only a download is reported on.
+    const downloading = !(await modelFilesKept());
+    if (downloading) await checkSpace();
     const loaded = new Map<string, number>();
     // Every file counts, the tokenizer (fetched with the processor) included.
     const options = {
       revision: MODEL_REVISION,
       progress_callback: (p: { status: string; file?: string; loaded?: number }) => {
-        if (p.status !== 'progress' || !p.file || p.loaded === undefined) return;
+        if (!downloading || p.status !== 'progress' || !p.file || p.loaded === undefined) return;
         loaded.set(p.file, p.loaded);
         let total = 0;
         for (const bytes of loaded.values()) total += bytes;
@@ -58,7 +60,7 @@ export class TransformersEmbedder implements Embedder {
     (config as unknown as { audio_config: unknown }).audio_config = null; // images only: skips the audio encoder
     this.processor = await AutoProcessor.from_pretrained(MODEL_ID, options);
     this.model = await AutoModel.from_pretrained(MODEL_ID, { ...options, config, device: 'webgpu', dtype: MODEL_DTYPE });
-    onProgress(1);
+    if (downloading) onProgress(1);
   }
 
   async embed(image: RgbaImage, detail: Detail): Promise<Float32Array> {
@@ -93,10 +95,16 @@ function hastenFirefox(): void {
   speedUpLoops(GPUDevice.prototype as GpuPrograms);
 }
 
+/**
+ * Whether the model's files were downloaded before and the browser still keeps them (Transformers.js's
+ * cache). A download cut short counts as kept: what is left then comes without a percentage.
+ */
+function modelFilesKept(): Promise<boolean> {
+  return caches.has('transformers-cache');
+}
+
 /** Refuses to start a download that the disk can't hold, rather than failing half-way. */
 async function checkSpace(): Promise<void> {
-  const cached = await caches.has('transformers-cache');
-  if (cached) return; // downloaded before (or partly): the browser already made room
   const { quota, usage } = await navigator.storage.estimate();
   if (quota !== undefined && usage !== undefined && quota - usage < MODEL_DOWNLOAD_BYTES * SPACE_MARGIN) {
     throw new PlainError(`Not enough free disk space for the AI model: about ${Math.ceil((MODEL_DOWNLOAD_BYTES * SPACE_MARGIN) / 1e6)} MB is needed. Free up some space, then resume.`);

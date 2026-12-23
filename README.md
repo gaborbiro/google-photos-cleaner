@@ -38,7 +38,7 @@ Search for descriptions such as "receipts", then refine the results with **More 
 - **Clear clutter by category:** receipts, screenshots, meter readings, accidental shots and more, each reviewed from its least sure edge and restorable as a batch.
 - **Search and sweep:** find unwanted photos by description, refine the matches, mark the ones to go with Space and trash them together.
 - **Protect important photos:** favourites, photos in albums and archived photos are protected by default; each protection can be changed. Photos whose status is uncertain are never offered.
-- **Keep scans running in the background:** the toolbar popup, Google Photos panel and review tab share saved progress.
+- **Keep scans running in the background:** the toolbar popup and review tab share saved progress.
 - **Keep analysis local:** AI runs on the graphics card through WebGPU, with library data stored in the browser.
 
 ## Stats for nerds
@@ -87,7 +87,7 @@ workflow you start by hand ([steps](docs/chrome-web-store.md#submitting-from-git
 
 1. From `extension/`, run `npm run kotlin && npm run build`.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `extension/dist-app`.
-3. Open photos.google.com, signed in, and start a scan from the panel or the toolbar popup.
+3. Open photos.google.com, signed in, and start a scan from the toolbar popup.
 
 Before a release, or after changing browser integrations, go through the [manual Chrome checks](docs/extension-manual-checks.md).
 
@@ -110,7 +110,7 @@ Before a release, or after changing browser integrations, go through the [manual
 - Logs never contain tokens, photo keys, album titles or URLs.
 - Optional usage statistics go directly to Google Analytics only after you agree. They describe
   feature progress and fixed error categories, never photos, searches, albums or your Google account.
-  Reporting can be turned off in the popup, panel or the review tab's Settings. Developer builds send nothing;
+  Reporting can be turned off in the popup or the review tab's Settings. Developer builds send nothing;
   release configuration and reporting checks are in [usage events setup](docs/usage-events-setup.md).
 
 Read the [privacy policy](https://photocleaner.org/privacy.html) for details. Contributors and coding agents should read [AGENTS.md](AGENTS.md) before making changes.

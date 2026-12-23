@@ -4,7 +4,8 @@
 
 import { NO_SITE_ACCESS, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as usage from '../../src/app/shared/usageClient';
 import { latestReport, reportKey, reportView } from '../../src/app/scan/report';
 import { endJob, startScanJob } from '../../src/app/shared/job';
 import { OpPhotosSource, SourceError } from '../../src/app/scan/source';
@@ -101,13 +102,87 @@ describe("Google's own screenshots in the scan", () => {
     expect(snapshot.googleScreenshotMediaKeys.sort()).toEqual(['lib-0', 'lib-6', 'lib-7', 'lib-8', 'lib-9']);
   });
 
-  it('an answer that doesn’t fit stops the scan as Google’s other listings do', async () => {
+  // Until 2026-12-21 a changed answer here stopped the scan for good, as Google's other listings do: two users' scans
+  // never got past it. The album only adds photos to the Screenshots tag, so the scan logs the problem and goes on.
+  describe('when Google answers in a way Photo Cleaner can’t use, the scan logs it and goes on without them', () => {
+    const watchUsage = () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const sent: { name: string; params: Record<string, unknown> }[] = [];
+      vi.spyOn(usage, 'emitUsage').mockImplementation((event) => void sent.push(event as (typeof sent)[number]));
+      return sent;
+    };
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it.each([
+      ['the Documents albums don’t fit', (op: string) => (op === 'documents' ? new SourceError('PROTOCOL', 'Documents album has 13 fields, expected 14') : null), 'changed'],
+      ['a page of the album doesn’t fit', (op: string, i: number) => (op === 'document:doc-screenshots' && i > 0 ? new SourceError('PROTOCOL', 'Parser item count differs from raw item count') : null), 'changed'],
+      ['the album keeps answering with an error code', (op: string) => (op === 'document:doc-screenshots' ? new SourceError('RPC_ERROR', 'RPC EzkLib returned error code 3', null, 3) : null), 'error_code'],
+      ['the request no longer fits', (op: string) => (op === 'documents' ? new SourceError('BAD_REQUEST', 'HTTP 400', 400) : null), 'refused'],
+    ])('%s', async (_, failure, problemKind) => {
+      const sent = watchUsage();
+      const store = newStore();
+      const source = standardAccount();
+      source.googleScreenshots = shots(0, 6, 7);
+      // The album's second page fails ([a page]); the others fail at once.
+      let albumPages = 0;
+      source.failure = (op) => failure(op, op === 'document:doc-screenshots' ? albumPages++ : 0);
+      const { outcome, progress } = await scan(source, store);
+
+      expect(outcome).toEqual({ kind: 'completed' });
+      // The albums after it were read.
+      expect(source.calls).toContain('albums');
+      const snapshot = await store.snapshot((await store.latestRun('account-a'))!.id);
+      expect(snapshot.albums.length).toBeGreaterThan(0);
+      // All of Google's screenshots or none: a first page read before the failure is dropped, and no cursor says they were read.
+      expect(snapshot.googleScreenshotMediaKeys).toEqual([]);
+      expect(snapshot.cursors.find((c) => c.phase === 'SCREENSHOTS')).toBeUndefined();
+      expect(progress.at(-1)).toMatchObject({ googleProblem: null, notice: null, googleScreenshotEntries: 0 });
+      // Logged for us, not reported as a failed scan.
+      expect(sent).toContainEqual({ name: 'google_problem', params: expect.objectContaining({ stage: 'scan_screenshots', problem_kind: problemKind }) });
+      expect(sent.filter((e) => e.name === 'feature_failed')).toEqual([]);
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('scan: Google’s screenshots'), expect.anything());
+    });
+
+    it('changes nothing about what is protected', async () => {
+      watchUsage();
+      const failing = standardAccount();
+      failing.googleScreenshots = shots(0, 3, 6);
+      failing.failure = (op) => (op === 'documents' ? new SourceError('PROTOCOL', 'Documents album has 13 fields, expected 14') : null);
+      const [a, b] = [newStore(), newStore()];
+      await scan(failing, a);
+      await scan(standardAccount(), b);
+      expect(eligibleIndexes(await classifyLatest(a))).toEqual(eligibleIndexes(await classifyLatest(b)));
+    });
+
+    it('the next scan reads them again', async () => {
+      watchUsage();
+      const store = newStore();
+      const source = standardAccount();
+      source.googleScreenshots = shots(0, 6);
+      source.failure = (op) => (op === 'documents' ? new SourceError('PROTOCOL', 'Documents album has 13 fields, expected 14') : null);
+      await scan(source, store);
+      source.failure = () => null;
+      expect((await scan(source, store, { fullRead: true })).outcome).toEqual({ kind: 'completed' });
+      const snapshot = await store.snapshot((await store.latestRun('account-a'))!.id);
+      expect(snapshot.googleScreenshotMediaKeys.sort()).toEqual(['lib-0', 'lib-6']);
+    });
+
+    it('a sign-out there still pauses the scan, as everywhere', async () => {
+      const store = newStore();
+      const source = standardAccount();
+      source.failure = (op) => (op === 'documents' ? new SourceError('SESSION', 'signed out') : null);
+      expect((await scan(source, store)).outcome).toMatchObject({ kind: 'paused' });
+      expect(source.calls).not.toContain('albums');
+    });
+  });
+
+  it('an answer that doesn’t fit in Google’s other listings still stops the scan', async () => {
     const store = newStore();
     const source = standardAccount();
-    source.failure = (op) => (op === 'documents' ? new SourceError('PROTOCOL', 'Documents album has 13 fields, expected 14') : null);
+    source.failure = (op) => (op === 'albums' ? new SourceError('PROTOCOL', 'Album row 3 has no key') : null);
     const { outcome, progress } = await scan(source, store);
     expect(outcome).toEqual({ kind: 'failed', reason: INCOMPATIBLE_TEXT, why: 'google_changed' });
-    expect(progress.at(-1)!.googleProblem).toMatchObject({ where: 'scan: Google’s screenshots', kind: 'PROTOCOL' });
+    expect(progress.at(-1)!.googleProblem).toMatchObject({ where: 'scan: album list', kind: 'PROTOCOL' });
   });
 
   it('an older completed run has no screenshots and no cursor for them; a new run drops it with what it read', async () => {

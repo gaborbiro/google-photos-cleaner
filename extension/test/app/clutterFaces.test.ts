@@ -146,6 +146,15 @@ describe('the face vote: a face as one more description of People', () => {
     expect(shown.sides[0]!.rows.find((r) => r.description === 'a selfie')!.note).toBeNull();
     expect(faceRow(axisBreakdown(w.rows.get(mk('b'))!, w.scored, w.overlap, settings, [], 'large', null)).note).toBe('not looked at yet');
     expect(faceRow(axisBreakdown(w.rows.get(mk('a'))!, w.scored, w.overlap, settings, [], 'large')).note).toBeNull();
+    // A face that doesn't count scores below everything, yet its row is listed, however few rows are shown (2026-12-21).
+    const unseen = axisBreakdown(w.rows.get(mk('b'))!, w.scored, w.overlap, settings, [], 1, [face(0.005)]);
+    expect(unseen.sides[0]!.rows.map((r) => r.description)).toEqual(['a selfie', FACE_DESCRIPTION]);
+    expect(faceRow(unseen).note).toMatch(/^a face that doesn’t count: 0.5% of the photo/);
+    // Its score is a floor, not a score: a dash; a face that counts shows its score.
+    expect(faceRow(unseen).score).toBe('—');
+    expect(faceRow(shown).score).toMatch(/^\d\.\d{3}$/);
+    // Without the photo's faces, no face row unless it scores among the shown.
+    expect(axisBreakdown(w.rows.get(mk('b'))!, w.scored, w.overlap, settings, [], 1).sides[0]!.rows.map((r) => r.description)).toEqual(['a selfie']);
     expect(reviewText('t', 's', [{ number: 1, sample: 'x', caption: 'c', breakdown: shown }])).toContain(`${FACE_DESCRIPTION} (strongest: 20% of the photo`);
     // Before and after a change alike.
     const c = axisComparison({ row: w.rows.get(mk('a'))!, scored: w.scored, overlap: w.overlap, settings, exceptions: [], faces: faces.get(mk('a')) }, { row: w.rows.get(mk('a'))!, scored: w.scored, overlap: w.overlap, settings: { ...settings, descriptionWeights: { 'a selfie': 0.1 } }, exceptions: [], faces: faces.get(mk('a')) }, ['Now', 'After'], 'large');

@@ -1,15 +1,15 @@
 import { isReadOp, isWriteOp, type PageOp } from '../../shared/protocol';
 import type { UsageEnvelope } from './usageSender';
 
-// Messages from the surfaces (popup, panel, review tab) and the background page to the
+// Messages from the surfaces (popup, review tab) and the background page to the
 // service worker. The service worker starts and stops the background page and talks to
 // the Photos tabs; job state itself goes through the job store.
 
 export type AppRequest =
   | { kind: 'app-usage-event'; input: UsageEnvelope }
   | { kind: 'app-usage-consent'; answer: 'yes' | 'no' }
-  /** Which Google account a Photos tab is signed in to: the panel's tab [tabId], or else the best Photos tab. */
-  | { kind: 'app-account'; tabId?: number }
+  /** Which Google account the best Photos tab is signed in to. */
+  | { kind: 'app-account' }
   /** A job was started or resumed: make sure the background page is running. */
   | { kind: 'app-wake-engine' }
   /** The background page has nothing left to run and may be closed. */
@@ -23,6 +23,8 @@ export type AppRequest =
   | { kind: 'app-restart-engine' }
   /** Gentle mode: has the keyboard or mouse been used in the last minute? Answers 'active', 'idle' or 'locked'. */
   | { kind: 'app-idle-state' }
+  /** From the background page: keep the computer from going to sleep by itself while its work gets on, or no longer. */
+  | { kind: 'app-keep-awake'; on: boolean }
   /**
    * One operation in a Photos tab signed in to [account]: a read for a scan or a preview, or a trash
    * request (only from the trash queue, which checks every photo again first).
@@ -34,12 +36,10 @@ export type AppRequest =
    */
   | { kind: 'app-open-review'; account: string | null; tab: ReviewTab | null }
   /**
-   * The best Photos tab, or a new one opened behind the page asking (a popup closes as another tab
-   * comes forward, and must stay to open the tab's panel); answers `{ tabId }`. See [photosTabOf].
+   * Brings the best Photos tab forward, or opens one: for the popup behind it, as a popup closes when another tab comes
+   * forward, and this one goes on to offer the scan. Answers true; see [checkPhotosOpened].
    */
   | { kind: 'app-open-photos' }
-  /** Bring Photos tab [tabId] forward: the popup has just opened its panel (see [panelOptions]). */
-  | { kind: 'app-show-panel'; tabId: number }
   /** A Google Photos page has loaded (from its content script): jobs waiting for it may carry on. */
   | { kind: 'app-photos-ready' }
   /** Erase everything Photo Cleaner saved on this computer; answers `{ ok: true }` or `{ error }`. */
@@ -98,25 +98,8 @@ export interface AccountAnswer {
   problem: string | null;
   /** Whether a Google Photos tab is open; null when unknown (the extension itself did not answer). */
   photosTabOpen: boolean | null;
-  /** The Photos tab this answer is about (the popup opens its panel); null when none. */
-  tabId: number | null;
   /** True when Photo Cleaner isn't allowed to use photos.google.com (shared/siteAccess.ts): the pages offer to allow it. */
   noSiteAccess?: boolean;
-}
-
-/**
- * The panel is Chrome's side panel, one for each Google Photos tab, beside the page rather than on
- * it. Its address names its tab (`panel.html?tab=42`): the panel asks about that tab's account.
- */
-export function panelOptions(tabId: number): chrome.sidePanel.PanelOptions {
-  return { tabId, path: `panel.html?tab=${tabId}`, enabled: true };
-}
-
-/** The panel's tab, from its address (see [panelOptions]). */
-export function panelTab(search: string): number {
-  const tabId = Number(new URLSearchParams(search).get('tab'));
-  if (!Number.isInteger(tabId) || tabId <= 0) throw new Error(`The panel's address names no tab: "${search}"`);
-  return tabId;
 }
 
 const EXTENSION_SILENT = 'The extension did not answer. Try again; if it keeps happening, reload the extension.';
@@ -128,12 +111,12 @@ const EXTENSION_SILENT = 'The extension did not answer. Try again; if it keeps h
 export function accountAnswer(reply: unknown): AccountAnswer {
   if (typeof reply === 'object' && reply !== null && 'account' in reply && 'problem' in reply) return reply as AccountAnswer;
   const error = typeof reply === 'object' && reply !== null ? (reply as { error?: unknown }).error : undefined;
-  return { account: null, problem: typeof error === 'string' ? error : EXTENSION_SILENT, photosTabOpen: null, tabId: null };
+  return { account: null, problem: typeof error === 'string' ? error : EXTENSION_SILENT, photosTabOpen: null };
 }
 
-/** The Photos tab in the background's reply to `app-open-photos`; a failed request (`{ error }`, or no answer) throws, saying why. */
-export function photosTabOf(reply: unknown): number {
-  if (typeof reply === 'object' && reply !== null && typeof (reply as { tabId?: unknown }).tabId === 'number') return (reply as { tabId: number }).tabId;
+/** The background's reply to `app-open-photos`: a failed request (`{ error }`, or no answer) throws, saying why. */
+export function checkPhotosOpened(reply: unknown): void {
+  if (reply === true) return;
   const error = typeof reply === 'object' && reply !== null ? (reply as { error?: unknown }).error : undefined;
   throw new Error(typeof error === 'string' ? error : EXTENSION_SILENT);
 }
@@ -150,7 +133,6 @@ export function isAppRequest(value: unknown): value is AppRequest {
     case 'app-usage-consent':
       return m.answer === 'yes' || m.answer === 'no';
     case 'app-account':
-      return m.tabId === undefined || Number.isInteger(m.tabId);
     case 'app-wake-engine':
     case 'app-engine-idle':
     case 'app-restart-engine':
@@ -160,14 +142,14 @@ export function isAppRequest(value: unknown): value is AppRequest {
     case 'app-erase-all':
     case 'app-erase-ai':
       return true;
+    case 'app-keep-awake':
+      return typeof m.on === 'boolean';
     case 'app-engine-error':
       return typeof m.started === 'boolean' && typeof m.message === 'string' && (m.stack === null || typeof m.stack === 'string');
     case 'app-run-op':
       return typeof m.account === 'string' && (isReadOp(m.op) || isWriteOp(m.op)) && isRecord(m.params);
     case 'app-open-review':
       return (m.account === null || typeof m.account === 'string') && (m.tab === null || (REVIEW_TABS as readonly unknown[]).includes(m.tab));
-    case 'app-show-panel':
-      return Number.isInteger(m.tabId);
     default:
       return false;
   }

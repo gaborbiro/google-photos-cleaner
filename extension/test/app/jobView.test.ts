@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import { SourceError, waitingForPhotosText } from '../../src/app/scan/source';
 import { NO_ANALYSIS } from '../../src/app/ai/analysis';
@@ -8,7 +8,7 @@ import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
   protectionBoxes, protectionText, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, surfaceView, versionLabel, versionLine, withProtectionChoice,
 } from '../../src/app/shared/jobView';
-import { accountAnswer, markScanning, panelOptions, panelTab, photosTabOf, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
+import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
 
 const NOW = new Date(2026, 9, 14, 21, 40).getTime();
@@ -236,7 +236,7 @@ describe('one Scan in two stages', () => {
 
   it('stage 2 analyses the new photos: the bar fills for the model download, then for the photos', () => {
     const downloading = scanView(scanned, reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: 42, photos: 17_202 }, 1), NOW, 'tab');
-    expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready (once)', percent: 42, target: 'analysis' });
+    expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
     const view = scanView(scanned, analysing, NOW, 'tab');
     expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: 24, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
@@ -244,14 +244,22 @@ describe('one Scan in two stages', () => {
     expect(view.steps[0].detailText).toBe('Detail 140');
   });
 
+  it('with the model’s files already on this computer, says nothing of a download: the bar moves without a measure', () => {
+    const readying = reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: null, photos: 17_202 }, 1);
+    const view = scanView(scanned, readying, NOW, 'tab');
+    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: null, indeterminate: true });
+    expect(view.lines[0]).toBe('Getting the AI model ready on the graphics card (about 10–20 s)…');
+    expect(view.lines.join(' ')).not.toContain('Download');
+    expect(view.steps[1]).toMatchObject({ percent: null, indeterminate: true, phase: 'Getting the AI model ready' });
+    // Paused while getting it ready: the bar stands still.
+    expect(scanView(scanned, endJob(readying, 'paused', 'Paused.', 2), NOW, 'tab')).toMatchObject({ title: 'Scan paused', indeterminate: false });
+  });
+
   it('shows where each photo’s time goes in the review tab only', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 120.4, preview: 30.6, save: 5, pace: 40, other: 2 } }, 1);
     const perPhoto = 'Per photo (ms): AI 120 · preview 31 · save 5 · gentle 40 · other 2';
     expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines).toContain(perPhoto);
-    for (const surface of ['popup', 'panel'] as const) {
-      const lines = scanView(scanned, timed, NOW, surface).steps[1].lines;
-      expect(lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
-    }
+    expect(scanView(scanned, timed, NOW, 'popup').steps[1].lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
   });
 
   it('shows the AI\'s two steps on their own: they run side by side, so they don\'t add up to its time', () => {
@@ -585,73 +593,70 @@ describe('the review tab', () => {
   });
 });
 
-describe('the popup and the panel', () => {
+describe('the popup', () => {
   it("say where things stand: still looking, no Google Photos, a tab that can't say, or the account", () => {
     expect(surfaceView(undefined)).toMatchObject({ state: 'looking', account: null, offerPhotos: false });
-    expect(surfaceView({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null }))
+    expect(surfaceView({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false }))
       .toMatchObject({ state: 'no-photos', problemText: 'No Google Photos tab is open.', offerPhotos: true });
-    expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 3 }))
+    expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true }))
       .toMatchObject({ state: 'problem', problemText: 'Google Photos is signed out in this tab.', offerPhotos: true });
-    expect(surfaceView({ account: { fingerprint: 'acc1', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: 3 }))
-      .toEqual({ state: 'account', problemText: null, account: 'acc1', accountName: 'someone@example.com', offerPhotos: false, offerAccess: false, panelTab: 3 });
-    // The panel is offered only with an account: a signed-out tab's panel would have nothing to show.
-    expect(surfaceView({ account: null, problem: 'Google Photos is signed out in this tab.', photosTabOpen: true, tabId: 3 })).toMatchObject({ panelTab: null });
+    expect(surfaceView({ account: { fingerprint: 'acc1', email: 'someone@example.com' }, problem: null, photosTabOpen: true }))
+      .toEqual({ state: 'account', problemText: null, account: 'acc1', accountName: 'someone@example.com', offerPhotos: false, offerAccess: false });
   });
 
-  it('in Firefox, which has no side panel, offer no panel', async () => {
-    vi.resetModules();
-    vi.doMock('../../src/app/shared/version', async (actual) => ({ ...(await actual<object>()), BROWSER: 'firefox' }));
-    const firefox = await import('../../src/app/shared/jobView');
-    vi.doUnmock('../../src/app/shared/version');
-    expect(firefox.surfaceView({ account: { fingerprint: 'acc1', email: 'someone@example.com' }, problem: null, photosTabOpen: true, tabId: 3 }))
-      .toMatchObject({ state: 'account', account: 'acc1', panelTab: null });
+  it('while Google Photos is being opened says so, offering no second tab; an account ends it at once', () => {
+    const noTab = { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false };
+    expect(surfaceView(noTab, true)).toMatchObject({ state: 'opening', problemText: null, offerPhotos: false });
+    expect(surfaceView(noTab, false)).toMatchObject({ state: 'no-photos', offerPhotos: true });
+    expect(surfaceView({ account: { fingerprint: 'acc1', email: null }, problem: null, photosTabOpen: true }, true)).toMatchObject({ state: 'account', account: 'acc1' });
+    expect(surfaceView({ account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, noSiteAccess: true }, true)).toMatchObject({ state: 'problem', offerAccess: true });
   });
 
   it('offer to allow access, not to open Google Photos, when Photo Cleaner may no longer use photos.google.com', () => {
-    expect(surfaceView({ account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true }))
-      .toEqual({ state: 'problem', problemText: NO_SITE_ACCESS_TEXT, account: null, accountName: null, offerPhotos: false, offerAccess: true, panelTab: null });
+    expect(surfaceView({ account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, noSiteAccess: true }))
+      .toEqual({ state: 'problem', problemText: NO_SITE_ACCESS_TEXT, account: null, accountName: null, offerPhotos: false, offerAccess: true });
     // Every other answer without an account offers Google Photos instead.
-    expect(surfaceView({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null })).toMatchObject({ offerAccess: false });
+    expect(surfaceView({ account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false })).toMatchObject({ offerAccess: false });
   });
 
   it('say why when the extension itself failed, not that no Google Photos tab is open', () => {
-    expect(surfaceView({ account: null, problem: 'The extension is restarting; try again in a moment.', photosTabOpen: null, tabId: null }))
+    expect(surfaceView({ account: null, problem: 'The extension is restarting; try again in a moment.', photosTabOpen: null }))
       .toMatchObject({ state: 'problem', problemText: 'The extension is restarting; try again in a moment.', offerPhotos: true });
   });
 });
 
 describe("the background's answer to which account is signed in", () => {
   it('is used as it is', () => {
-    const answer = { account: { fingerprint: 'acc1', email: null }, problem: null, photosTabOpen: true, tabId: 3 };
+    const answer = { account: { fingerprint: 'acc1', email: null }, problem: null, photosTabOpen: true };
     expect(accountAnswer(answer)).toBe(answer);
   });
 
   it('when the request failed, has no account and the error as its reason', () => {
-    expect(accountAnswer({ error: 'Could not open the saved data.' })).toEqual({ account: null, problem: 'Could not open the saved data.', photosTabOpen: null, tabId: null });
+    expect(accountAnswer({ error: 'Could not open the saved data.' })).toEqual({ account: null, problem: 'Could not open the saved data.', photosTabOpen: null });
   });
 
   it('when nobody answered, has no account and says the extension did not answer', () => {
     for (const reply of [undefined, null, true, {}]) {
-      expect(accountAnswer(reply)).toEqual({ account: null, problem: expect.stringContaining('The extension did not answer'), photosTabOpen: null, tabId: null });
+      expect(accountAnswer(reply)).toEqual({ account: null, problem: expect.stringContaining('The extension did not answer'), photosTabOpen: null });
     }
   });
 });
 
 describe("the background's answer to Open Google Photos", () => {
-  it('names the Photos tab', () => {
-    expect(photosTabOf({ tabId: 3 })).toBe(3);
+  it('is taken as done when it says so', () => {
+    expect(() => checkPhotosOpened(true)).not.toThrow();
   });
 
   it('when the request failed, throws its error', () => {
-    expect(() => photosTabOf({ error: 'Could not open the saved data.' })).toThrow('Could not open the saved data.');
+    expect(() => checkPhotosOpened({ error: 'Could not open the saved data.' })).toThrow('Could not open the saved data.');
   });
 
   it('when nobody answered, throws saying the extension did not answer', () => {
-    for (const reply of [undefined, null, true, {}, { tabId: '3' }]) expect(() => photosTabOf(reply)).toThrow('The extension did not answer');
+    for (const reply of [undefined, null, false, {}, { tabId: 3 }]) expect(() => checkPhotosOpened(reply)).toThrow('The extension did not answer');
   });
 });
 
-describe("the popup's and the panel's button to the review tab", () => {
+describe("the popup's button to the review tab", () => {
   const scanned = endJob(startScanJob('acc1', NOW - 60_000), 'completed', null, NOW);
   const summary = { account: 'acc1', groupsToReview: 1_731, atMs: NOW + 1_000, protection: ALL_PROTECTED };
   const toLast = { text: 'Open in tab', tab: null };
@@ -699,17 +704,6 @@ describe("the review tab's address", () => {
     expect(markScanning(`${page}?scanning`, false)).toBe(page);
     expect(markScanning(`${page}?erased`, false)).toBe(`${page}?erased`);
     expect(markScanning(`${page}?account=scanningx`, false)).toBe(`${page}?account=scanningx`);
-  });
-});
-
-describe("the panel's address", () => {
-  it('names its Photos tab, and is read back for it', () => {
-    expect(panelOptions(42)).toEqual({ tabId: 42, path: 'panel.html?tab=42', enabled: true });
-    expect(panelTab('?tab=42')).toBe(42);
-  });
-
-  it('naming no tab is a mistake, not a panel for some other tab', () => {
-    for (const search of ['', '?tab=', '?tab=x', '?tab=0', '?tab=1.5']) expect(() => panelTab(search)).toThrow("The panel's address names no tab");
   });
 });
 

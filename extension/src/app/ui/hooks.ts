@@ -5,7 +5,7 @@ import { requestSiteAccess } from '../shared/siteAccess';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emitUsage } from '../shared/usageClient';
 import { jobId, type AnalysisJob, type Job, type JobKind, type ScanJob } from '../shared/job';
-import { accountAnswer, markScanning, panelOptions, photosTabOf, type AccountAnswer, type AppRequest } from '../shared/messages';
+import { accountAnswer, checkPhotosOpened, markScanning, type AccountAnswer, type AppRequest } from '../shared/messages';
 import { openDatabase, storageProblemText } from '../shared/db';
 import { IndexedDbJobStore, onErased, onJobsChanged, type Erased } from '../shared/store';
 import { IndexedDbInventoryStore } from '../scan/inventoryStore';
@@ -217,39 +217,13 @@ export function send(request: AppRequest): Promise<unknown> {
   return chrome.runtime.sendMessage(request);
 }
 
-/**
- * Opens the panel of Photos tab [tabId] and brings that tab forward. Chrome opens a side panel only
- * straight from a click, so it is asked here, at once, rather than by the service worker after a message.
- */
-export async function showPanel(tabId: number): Promise<void> {
-  emitUsage({ name: 'surface_open_requested', params: { source_surface: 'popup', target_surface: 'panel' } });
-  try {
-    // Firefox has no side panel (background/main.ts, offerPanel): there the Photos tab only comes forward.
-    const panel = chrome.sidePanel;
-    const offered = panel?.setOptions(panelOptions(tabId)); // in case this tab has not been given it yet
-    const opened = panel?.open({ tabId });
-    await Promise.all([offered, opened, send({ kind: 'app-show-panel', tabId })]);
-    emitUsage({ name: 'surface_open_result', params: { source_surface: 'popup', target_surface: 'panel', result: 'accepted' } });
-  } catch (error) {
-    emitUsage({ name: 'surface_open_result', params: { source_surface: 'popup', target_surface: 'panel', result: 'failed' } });
-    console.error('Photo Cleaner: could not open the panel', error);
-  }
-}
-
-/**
- * Opens Google Photos with its panel: the best Photos tab, or a new one, which the service worker
- * finds or opens; then its panel, as [showPanel] does. A click lets its page open a side panel for a
- * few seconds, so the panel can still open after asking the service worker.
- */
+/** Brings Google Photos forward, or opens it: behind the popup, which stays and offers the scan (see app-open-photos). */
 export async function openPhotos(): Promise<void> {
-  let tabId: number;
   try {
-    tabId = photosTabOf(await send({ kind: 'app-open-photos' }));
+    checkPhotosOpened(await send({ kind: 'app-open-photos' }));
   } catch (error) {
     console.error('Photo Cleaner: could not open Google Photos', error);
-    return;
   }
-  await showPanel(tabId);
 }
 
 /**
@@ -267,24 +241,31 @@ export function extensionVersion(): string {
 }
 
 /**
- * The popup's and the panel's data: which account is signed in (in the panel's [tabId], for the panel),
- * its Scan (undefined while loading), and the one button to the review tab ("Review 1,731 groups" or
- * "Open in tab").
+ * The popup's data: which account is signed in, its Scan (undefined while loading), and the one button to the
+ * review tab ("Review 1,731 groups" or "Open in tab").
  */
-export function useSignedInScan(tabId?: number): {
+export function useSignedInScan(): {
   view: SurfaceView; scan: ScanJob | null | undefined; analysis: AnalysisJob | null | undefined; report: ReportView | null | undefined; launch: LaunchButton;
   /** Asks for access to photos.google.com again (from a click), then checks the account at once. */
   allowAccess: () => void;
+  /** Opens Google Photos (the popup says so meanwhile), then checks the account at once. */
+  showPhotos: () => void;
 } {
-  const { answer, refresh } = useAccount(tabId);
-  const view = surfaceView(answer);
+  const { answer, refresh } = useAccount();
+  const [opening, setOpening] = useState(false);
+  const view = surfaceView(answer, opening);
   const allowAccess = useCallback(() => void allowSiteAccess().then(refresh), [refresh]);
+  const showPhotos = useCallback(() => {
+    setOpening(true);
+    // Opening until the account is asked again: the last answer still says no Google Photos tab is open.
+    void openPhotos().then(refresh).then(() => setOpening(false));
+  }, [refresh]);
   const scan = useScanJob(view.account);
   const analysis = useAnalysisJob(view.account);
   const choices = useProtectionChoices(view.account);
   const report = useReport(view.account, scan, choices);
   const launch = launchButton(useReviewSummary(view.account), scan, analysis, choices, Date.now());
-  return { view, scan, analysis, report, launch, allowAccess };
+  return { view, scan, analysis, report, launch, allowAccess, showPhotos };
 }
 
 /** How many duplicate groups [account] has waiting, as last worked out, kept up to date; null when unknown. */
@@ -403,35 +384,35 @@ export function useAllJobs(): Job[] {
 const ACCOUNT_REFRESH_MS = 5_000;
 
 /**
- * Which Google account the Photos tab is signed in to: the panel's own tab [tabId], or for the popup
- * and review tab the most relevant Photos tab. Checked again every few seconds and on focus,
+ * Which Google account the most relevant Photos tab is signed in to. Checked again every few seconds and on focus,
  * so switching accounts in Google Photos shows up by itself. Answers can arrive out of order: one
  * older than the answer shown is dropped (rather than all but the latest: when each check takes
  * about as long as the gap between checks, every answer would be outrun by the next request).
  */
-export function useAccount(tabId?: number): { answer: AccountAnswer | undefined; refresh: () => void } {
+export function useAccount(): { answer: AccountAnswer | undefined; refresh: () => Promise<void> } {
   const [answer, setAnswer] = useState<AccountAnswer | undefined>(undefined);
   const asked = useRef(0);
   const shown = useRef(0);
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
     const request = ++asked.current;
     const show = (latest: AccountAnswer) => {
       if (request < shown.current) return;
       shown.current = request;
       setAnswer(latest);
     };
-    send({ kind: 'app-account', tabId }).then((reply) => show(accountAnswer(reply)), (error: unknown) => {
+    await send({ kind: 'app-account' }).then((reply) => show(accountAnswer(reply)), (error: unknown) => {
       console.warn('Photo Cleaner: the extension did not answer which account is signed in', error);
-      show({ account: null, problem: 'The extension is restarting; try again in a moment.', photosTabOpen: null, tabId: null });
+      show({ account: null, problem: 'The extension is restarting; try again in a moment.', photosTabOpen: null });
     });
-  }, [tabId]);
+  }, []);
   useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, ACCOUNT_REFRESH_MS);
-    window.addEventListener('focus', refresh);
+    void refresh();
+    const check = () => void refresh();
+    const timer = setInterval(check, ACCOUNT_REFRESH_MS);
+    window.addEventListener('focus', check);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', check);
     };
   }, [refresh]);
   return { answer, refresh };

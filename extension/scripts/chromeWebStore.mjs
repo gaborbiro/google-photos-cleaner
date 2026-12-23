@@ -50,9 +50,13 @@ export async function submitToChromeWebStore({ publisherId, extensionId, version
   return { state: published.state, warnings: (published.warningInfo?.warnings ?? []).map((w) => w.description ?? w.reason), alreadySubmitted: false };
 }
 
-/** Marks the commit of release v<version> as sent to the store with store-v<version>. A rerun finds it in place. */
-export async function tagStoreSubmission({ repository, version, token, fetcher = fetch }) {
+/**
+ * Marks the commit of release v<version> as sent to a store with <prefix>-v<version>: store-v<version> for the
+ * Chrome Web Store, edge-v<version> for Edge Add-ons (edgeAddOns.mjs). A rerun finds it in place.
+ */
+export async function tagStoreSubmission({ repository, version, token, prefix = 'store', fetcher = fetch }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+\.\d+\.\d+$/.test(version ?? '') || !token) throw new Error('Repository, version and GitHub token are required to tag the submission.');
+  if (!['store', 'edge'].includes(prefix)) throw new Error(`Unknown store tag prefix ${prefix}.`);
   const base = `https://api.github.com/repos/${repository}/git`;
   const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
   const request = async (method, url, body, missing = false) => {
@@ -64,7 +68,7 @@ export async function tagStoreSubmission({ repository, version, token, fetcher =
   };
   const release = await request('GET', `${base}/ref/tags/v${version}`);
   if (release.object?.type !== 'commit' || !/^[a-f0-9]{40}$/.test(release.object.sha ?? '')) throw new Error(`Release tag v${version} does not point to a commit.`);
-  const tag = `store-v${version}`;
+  const tag = `${prefix}-v${version}`;
   const existing = await request('GET', `${base}/ref/tags/${tag}`, undefined, true);
   if (existing) {
     if (existing.object?.sha !== release.object.sha) throw new Error(`Tag ${tag} already points to a different commit.`);

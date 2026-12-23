@@ -23,8 +23,9 @@ import { HEARTBEAT_PORT, libraryPhotosFrom } from '../shared/pageWatch';
 import { aboutPhotos, hasSiteAccess, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT } from '../shared/siteAccess';
 import { checkedBeat, FreezeWatch, TICK_MS, type HeartbeatFreeze } from './freezeWatch';
 import { engineHost } from './engineHost';
+import { BROWSER } from '../shared/version';
 import { IndexedDbJobStore } from '../shared/store';
-import { isAppRequest, isMalformedAppRequest, markScanning, panelOptions, reviewUrl, SHOW_EMBEDDING_STATS, type AccountAnswer, type AppRequest, type ReviewTab } from '../shared/messages';
+import { isAppRequest, isMalformedAppRequest, markScanning, reviewUrl, SHOW_EMBEDDING_STATS, type AccountAnswer, type AppRequest, type ReviewTab } from '../shared/messages';
 
 const PHOTOS_URL = 'https://photos.google.com/';
 const STATS_MENU_ID = 'photo-cleaner-stats-for-nerds';
@@ -117,7 +118,7 @@ function readStatus(result: OpResult): { fingerprint: string; email: string | nu
   return { fingerprint: data.accountFingerprint, email: data.accountEmail ?? null };
 }
 
-/** How long a Photos tab has to say which account it is signed in to, so the popup and panel never wait on a frozen tab. */
+/** How long a Photos tab has to say which account it is signed in to, so the popup never waits on a frozen tab. */
 const ACCOUNT_CHECK_MS = 5_000;
 
 /** A tab that gave no answer within a time limit. */
@@ -138,31 +139,32 @@ function timeLimit<T>(work: Promise<T>, ms: number): Promise<T> {
  */
 async function askAccount(tab: chrome.tabs.Tab): Promise<{ answer: AccountAnswer; answered: boolean }> {
   const tabId = tab.id ?? null;
-  if (tab.discarded) return { answer: { account: null, problem: 'The Google Photos tab is asleep; click on it to wake it.', photosTabOpen: true, tabId }, answered: false };
+  if (tab.discarded) return { answer: { account: null, problem: 'The Google Photos tab is asleep; click on it to wake it.', photosTabOpen: true }, answered: false };
   let result: OpResult;
   try {
     if (tabId === null) throw new Error('the tab has no id');
     result = await timeLimit(sendToTab(tabId, { kind: 'pc-command', op: 'status', params: {} }), ACCOUNT_CHECK_MS);
   } catch (error) {
     console.warn('Photo Cleaner: a Google Photos tab did not answer the account check', error);
-    return { answer: { account: null, problem: 'The Google Photos tab is not responding; reload it.', photosTabOpen: true, tabId }, answered: false };
+    return { answer: { account: null, problem: 'The Google Photos tab is not responding; reload it.', photosTabOpen: true }, answered: false };
   }
   const status = readStatus(result);
-  if ('failure' in status) return { answer: { account: null, problem: accountProblem(status.failure), photosTabOpen: true, tabId }, answered: true };
-  return { answer: { account: status, problem: null, photosTabOpen: true, tabId }, answered: true };
+  if ('failure' in status) return { answer: { account: null, problem: accountProblem(tabId, status.failure), photosTabOpen: true }, answered: true };
+  loggedAccountProblems.delete(tabId);
+  return { answer: { account: status, problem: null, photosTabOpen: true }, answered: true };
 }
 
 /**
- * Which account is signed in: in [tab] when it is a Photos tab (the panel's), else in the first open Photos tab
+ * Which account is signed in: in [tab] when it is a Photos tab (one that has just loaded), else in the first open Photos tab
  * that can say (active first, then most recently used). Every tab is asked at once, so one that doesn't
  * answer costs the time limit once. Without an account, why: a tab that answered gives the reason
  * (signed out…), before one that is asleep or not responding.
  */
-async function accountOf(tab: chrome.tabs.Tab | undefined): Promise<AccountAnswer> {
+async function accountOf(tab?: chrome.tabs.Tab): Promise<AccountAnswer> {
   // Without the access Chrome hides which tabs are Google Photos, so this comes first: not "no tab is open".
-  if (!(await hasSiteAccess())) return { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, tabId: null, noSiteAccess: true };
+  if (!(await hasSiteAccess())) return { account: null, problem: NO_SITE_ACCESS_TEXT, photosTabOpen: null, noSiteAccess: true };
   const tabs = tab?.url?.startsWith(PHOTOS_URL) ? [tab] : await photosTabs();
-  if (tabs.length === 0) return { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false, tabId: null };
+  if (tabs.length === 0) return { account: null, problem: 'No Google Photos tab is open.', photosTabOpen: false };
   const asked = tabs.map(askAccount);
   let reason: { answer: AccountAnswer; answered: boolean } | null = null;
   for (const pending of asked) {
@@ -175,12 +177,28 @@ async function accountOf(tab: chrome.tabs.Tab | undefined): Promise<AccountAnswe
 }
 
 /**
- * What the popup and panel say when a Photos tab couldn't say which account is signed in. A sign-out the page plainly
- * shows is said as one; the rest is logged, and a sign-out that may be Google's change says both (page/rpc.ts).
+ * The problem last logged for each Photos tab's account check. The open pages ask every 5 seconds, so a tab stuck
+ * on one problem is logged (and counted in usage statistics) once, not on every check, until its answer changes
+ * (2026-12-21: one open page sent 104 `feature_failed` in an hour, and pushed everything else out of the problem log).
+ * Only for as long as this worker runs: after Chrome restarts it, a problem still there is logged once more.
  */
-function accountProblem(error: OpError): string {
-  if (error.kind === 'SESSION' && !error.maybeGoogleChange) return 'Google Photos is signed out in this tab.';
-  logGoogleProblem(ACCOUNT_CHECK, error);
+const loggedAccountProblems = new Map<number | null, string>();
+
+/**
+ * What the popup says when Photos tab [tabId] couldn't say which account is signed in. A sign-out the page
+ * plainly shows is said as one; the rest is logged, once while it lasts, and a sign-out that may be Google's change
+ * says both (page/rpc.ts).
+ */
+function accountProblem(tabId: number | null, error: OpError): string {
+  if (error.kind === 'SESSION' && !error.maybeGoogleChange) {
+    loggedAccountProblems.delete(tabId);
+    return 'Google Photos is signed out in this tab.';
+  }
+  const seen = [error.kind, error.maybeGoogleChange === true, error.rpcCode ?? '', error.httpStatus ?? '', error.message].join('|');
+  if (loggedAccountProblems.get(tabId) !== seen) {
+    loggedAccountProblems.set(tabId, seen);
+    logGoogleProblem(ACCOUNT_CHECK, error);
+  }
   if (error.kind === 'SESSION') return SIGNED_OUT_OR_CHANGED_TEXT;
   if (isIncompatible(error.kind)) return INCOMPATIBLE_TEXT;
   return 'Google Photos is not answering right now. Reload the Google Photos tab, or try again in a minute.';
@@ -207,15 +225,12 @@ const reloading = new Map<number, Promise<void>>();
 /** How many times each tab was reloaded here: a request sent before the latest reload needn't reload it again. */
 const reloads = new Map<number, number>();
 
-/** Reloads tab [tabId] and waits for it to load, or [RELOAD_TIMEOUT_MS]. A sleeping or frozen tab runs its scripts again. */
-function reload(tabId: number): Promise<void> {
-  const under = reloading.get(tabId);
-  if (under) return under;
-  reloads.set(tabId, (reloads.get(tabId) ?? 0) + 1);
-  const loaded = new Promise<void>((resolve) => {
+/** Once tab [tabId], now loading, has loaded, or after [RELOAD_TIMEOUT_MS]. */
+function loaded(tabId: number): Promise<void> {
+  return new Promise<void>((resolve) => {
     const timer = setTimeout(() => {
       // Asked all the same: a tab still loading then does not answer, and says so.
-      console.warn(`Photo Cleaner: a Google Photos tab did not finish reloading within ${RELOAD_TIMEOUT_MS} ms`);
+      console.warn(`Photo Cleaner: a Google Photos tab did not finish loading within ${RELOAD_TIMEOUT_MS} ms`);
       done();
     }, RELOAD_TIMEOUT_MS);
     function done() {
@@ -228,7 +243,15 @@ function reload(tabId: number): Promise<void> {
     }
     chrome.tabs.onUpdated.addListener(listener);
   });
-  const reloaded = chrome.tabs.reload(tabId).then(() => loaded).finally(() => reloading.delete(tabId));
+}
+
+/** Reloads tab [tabId] and waits for it to load, or [RELOAD_TIMEOUT_MS]. A sleeping or frozen tab runs its scripts again. */
+function reload(tabId: number): Promise<void> {
+  const under = reloading.get(tabId);
+  if (under) return under;
+  reloads.set(tabId, (reloads.get(tabId) ?? 0) + 1);
+  const isLoaded = loaded(tabId);
+  const reloaded = chrome.tabs.reload(tabId).then(() => isLoaded).finally(() => reloading.delete(tabId));
   reloading.set(tabId, reloaded);
   return reloaded;
 }
@@ -288,6 +311,17 @@ async function letPhotosTabsSleep(): Promise<void> {
   await Promise.all(awake.map((tab) => chrome.tabs.update(tab.id!, { autoDiscardable: true }).catch((error: unknown) => {
     console.warn('Photo Cleaner: could not let a Google Photos tab sleep again', error);
   })));
+}
+
+/**
+ * Keeps the computer from going to sleep by itself, or no longer. The screen may still turn off. Chrome holds the
+ * request for the extension, also while this service worker is stopped, until it is released or Chrome closes.
+ * Firefox has nothing like it: there the computer sleeps as it is set to.
+ */
+function keepComputerAwake(on: boolean): void {
+  if (BROWSER === 'firefox') return;
+  if (on) chrome.power.requestKeepAwake('system');
+  else chrome.power.releaseKeepAwake();
 }
 
 /** The account [tab] is signed in to; its failed account check; or null when the tab did not answer at all. */
@@ -431,6 +465,7 @@ async function engineError(started: boolean, message: string, stack: string | nu
 async function restartEngine(): Promise<void> {
   console.warn('Photo Cleaner: restarting the background page');
   if (await engineRunning()) await engine.close();
+  keepComputerAwake(false); // the new page asks for it again
   await wakeEngine();
 }
 
@@ -440,9 +475,10 @@ async function closeEngineIfIdle(): Promise<void> {
   if (!jobs.some((job) => job.status === 'running') && trashWork.length === 0) await closeEngine();
 }
 
-/** Closes the background page, if open, and lets the Photos tabs it kept awake sleep again. */
+/** Closes the background page, if open, and lets the computer and the Photos tabs it kept awake sleep again. */
 async function closeEngine(): Promise<void> {
   if (await engineRunning()) await engine.close();
+  keepComputerAwake(false);
   await letPhotosTabsSleep();
 }
 
@@ -459,15 +495,19 @@ const READY_RETRY_MS = 2_000;
 
 /**
  * A Photos page has just loaded. Google's page may not be able to say which account it is signed in
- * to straight away, so it is asked a few times, briefly, before giving up (the panel asks again later).
+ * to straight away, so it is asked a few times, briefly, before giving up (the open pages ask again later). Answers whether it could say.
  */
-async function photosReady(tab: chrome.tabs.Tab | undefined): Promise<void> {
+async function photosReady(tab: chrome.tabs.Tab | undefined): Promise<boolean> {
   for (let attempt = 1; attempt <= READY_ATTEMPTS; attempt++) {
     const answer = await accountOf(tab);
-    if (answer.account) return carryOn(answer.account.fingerprint);
+    if (answer.account) {
+      await carryOn(answer.account.fingerprint);
+      return true;
+    }
     console.info(`Photo Cleaner: a Photos page loaded but its account is not known yet (${answer.problem}); attempt ${attempt} of ${READY_ATTEMPTS}`);
     if (attempt < READY_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, READY_RETRY_MS));
   }
+  return false;
 }
 
 /**
@@ -517,31 +557,25 @@ async function bringForward(tab: chrome.tabs.Tab): Promise<void> {
 }
 
 /**
- * The best Photos tab, or a new one, not brought forward: the page that asked opens its panel and
- * then asks for it to come forward (`app-show-panel`), as a popup closes once another tab does.
+ * Brings the best Photos tab forward, or opens one. For the popup ([stay]) a new tab opens behind it, as a popup closes
+ * once another tab comes forward, and this one goes on to offer the scan. A tab that turns out to need the person
+ * (Google asks them to sign in, or can't say who they are) comes forward after all.
  */
-async function photosTab(): Promise<{ tabId: number }> {
-  const tab = (await photosTabs())[0] ?? (await chrome.tabs.create({ url: PHOTOS_URL, active: false }));
-  if (tab.id === undefined) throw new Error('The Google Photos tab has no id');
-  return { tabId: tab.id };
+async function openPhotos(stay: boolean): Promise<true> {
+  const open = (await photosTabs())[0];
+  if (open) {
+    await bringForward(open);
+    return true;
+  }
+  const opened = await chrome.tabs.create({ url: PHOTOS_URL, active: !stay });
+  if (!stay) return true;
+  if (opened.id === undefined) throw new Error('The Google Photos tab has no id');
+  await loaded(opened.id);
+  const tab = await chrome.tabs.get(opened.id);
+  // Sent on to Google's sign-in page: without the "tabs" permission, Chrome gives no address for it.
+  if (!tab.url?.startsWith(PHOTOS_URL) || !(await photosReady(tab))) await bringForward(tab);
+  return true;
 }
-
-/**
- * The panel is offered on Google Photos tabs only: Chrome hides it on a tab that leaves Google Photos
- * and shows it again on coming back. Without the "tabs" permission, Chrome gives no address for other
- * sites' tabs. A tab still on its way to Google Photos (just opened, nothing loaded yet) says where it
- * is going only as its pending address, and keeps the panel the popup has just opened in it. Options
- * already set are left alone, so a panel in use is not reloaded.
- */
-async function offerPanel(tab: chrome.tabs.Tab): Promise<void> {
-  // Firefox has no side panel (its sidebar is one per window): the popup and review tab do without.
-  if (tab.id === undefined || chrome.sidePanel === undefined) return;
-  const wanted = (tab.pendingUrl ?? tab.url)?.startsWith(PHOTOS_URL) ? panelOptions(tab.id) : { tabId: tab.id, enabled: false };
-  const current = await chrome.sidePanel.getOptions({ tabId: tab.id });
-  if (current.enabled === wanted.enabled && (!wanted.enabled || current.path === wanted.path)) return;
-  await chrome.sidePanel.setOptions(wanted);
-}
-
 /**
  * Opens the review tab on [tab], or brings the open one forward. For the account it already shows, only
  * the part after # changes: Chrome then switches its tab without a reload, keeping selections and place.
@@ -565,13 +599,13 @@ async function openReview(account: string | null, tab: ReviewTab | null): Promis
 async function handle(request: AppRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   switch (request.kind) {
     case 'app-usage-event': {
-      if (!sentFrom(sender, ['popup.html', 'panel.html', 'review.html', 'engine.html'])) return false;
+      if (!sentFrom(sender, ['popup.html', 'review.html', 'engine.html'])) return false;
       usageLaunches.record(request.input);
       await usage.settled();
       return true;
     }
     case 'app-usage-consent': {
-      if (!sentFrom(sender, ['popup.html', 'panel.html', 'review.html'])) return false;
+      if (!sentFrom(sender, ['popup.html', 'review.html'])) return false;
       usageContext = null;
       usageLaunches.clear();
       usage.stop();
@@ -591,9 +625,9 @@ async function handle(request: AppRequest, sender: chrome.runtime.MessageSender)
       return { ok: true };
     }
     case 'app-account': {
-      // The popup, panel and review tab ask this as they open (and every few seconds while open): a good moment to
+      // The popup and review tab ask this as they open (and every few seconds while open): a good moment to
       // carry on, and to check for new photos once the last check is old, so trashing needn't wait for one.
-      const answer = await accountOf(request.tabId === undefined ? undefined : await chrome.tabs.get(request.tabId));
+      const answer = await accountOf();
       if (answer.account) {
         await carryOn(answer.account.fingerprint);
         if (await checkForNewPhotosOnOpen(store, answer.account.fingerprint, Date.now())) await wakeEngine();
@@ -623,8 +657,11 @@ async function handle(request: AppRequest, sender: chrome.runtime.MessageSender)
       return runOp(request.account, request.op, request.params);
     case 'app-idle-state':
       return chrome.idle.queryState(60);
+    case 'app-keep-awake':
+      keepComputerAwake(request.on);
+      return true;
     case 'app-open-review': {
-      const source = sender.url?.startsWith(chrome.runtime.getURL('panel.html')) ? 'panel' : 'popup';
+      const source = 'popup';
       emitUsage({ name: 'surface_open_requested', params: { source_surface: source, target_surface: 'review' } });
       try {
         await openReview(request.account, request.tab);
@@ -636,10 +673,7 @@ async function handle(request: AppRequest, sender: chrome.runtime.MessageSender)
       }
     }
     case 'app-open-photos':
-      return photosTab();
-    case 'app-show-panel':
-      await bringForward(await chrome.tabs.get(request.tabId));
-      return true;
+      return openPhotos(sentFrom(sender, ['popup.html']));
   }
 }
 
@@ -675,7 +709,7 @@ function freezeTick(): void {
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== HEARTBEAT_PORT) return;
-  if (port.sender?.id !== chrome.runtime.id || !port.sender || !sentFrom(port.sender, ['popup.html', 'panel.html', 'review.html'])) {
+  if (port.sender?.id !== chrome.runtime.id || !port.sender || !sentFrom(port.sender, ['popup.html', 'review.html'])) {
     port.disconnect();
     return;
   }
@@ -716,14 +750,17 @@ async function closeLeftoverEngine(): Promise<void> {
   if (await engineRunning()) await engine.close();
 }
 chrome.runtime.onStartup.addListener(carryOnSavedWork);
+// A background page that crashed never said it was done: seen the next time this service worker starts, which is often.
+engineRunning().then((running) => {
+  if (!running) keepComputerAwake(false);
+}).catch((error: unknown) => console.warn('Photo Cleaner: could not check whether the background page is open', error));
 /**
  * Photos tabs open before Photo Cleaner could use them (opened before an install, or while its access to
- * photos.google.com was taken away) get the panel, and the page script once awake. The page script announces itself
+ * photos.google.com was taken away) get the page script; those asleep get it as they wake. The page script announces itself
  * (app-photos-ready), so a scan waiting for Google Photos carries on.
  */
 function setUpOpenPhotosTabs(after: string): void {
   photosTabs().then((tabs) => tabs.forEach((tab) => {
-    offerPanel(tab).catch((e: unknown) => console.warn('Photo Cleaner: could not offer the panel in a Photos tab', e));
     if (tab.id !== undefined && !tab.discarded) injectInto(tab.id).catch((e: unknown) => console.warn('Photo Cleaner: could not put the page script into a Photos tab', e));
   }), (error: unknown) => console.warn(`Photo Cleaner: could not list the Google Photos tabs after ${after}`, error));
 }
@@ -743,7 +780,7 @@ chrome.permissions.onAdded.addListener((permissions) => {
   console.info('Photo Cleaner: allowed to use photos.google.com again');
   setUpOpenPhotosTabs('access was allowed');
 });
-// Taken away: said where it shows (the popup, panel and review tab ask every few seconds), and the work waits.
+// Taken away: said where it shows (the popup and review tab ask every few seconds), and the work waits.
 chrome.permissions.onRemoved.addListener((permissions) => {
   if (aboutPhotos(permissions.origins)) console.info('Photo Cleaner: no longer allowed to use photos.google.com');
 });
@@ -760,8 +797,4 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   if (!engine.closedFromOutside(tabId)) return;
   console.info("Photo Cleaner: the background page's tab was closed; pausing its work");
   pauseRunningJobs(store, ENGINE_CLOSED_TEXT, Date.now()).catch((error: unknown) => console.error('Photo Cleaner: could not pause the work of the closed tab', error));
-});
-// Each page that starts loading: Google Photos gets the panel, any other page has it taken away.
-chrome.tabs.onUpdated.addListener((_, info, tab) => {
-  if (info.status === 'loading') offerPanel(tab).catch((e) => console.warn('Could not offer or remove the panel in a tab', e));
 });

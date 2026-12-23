@@ -168,7 +168,28 @@ describe("Photo Cleaner's own check for new photos as it opens (2026-12-10)", ()
     await finishedScan(store, 1_000);
     await startAnalysis(store, send, 'acc1', 2_000);
     expect(await checkForNewPhotosOnOpen(store, 'acc1', 20 * HOUR)).toBe(false);
+  });
+
+  it('waits while the user has paused the analysis: step 1 must not move by itself while step 2 sits paused (2026-12-23)', async () => {
+    const store = new IndexedDbJobStore(new IDBFactory());
+    const { send } = recorder();
+    await finishedScan(store, 1_000);
+    await startAnalysis(store, send, 'acc1', 2_000);
     await pause(store, 'analysis', 'acc1', 3_000);
+    expect(await checkForNewPhotosOnOpen(store, 'acc1', 20 * HOUR)).toBe(false);
+    expect(await store.get(scanOf('acc1'))).toMatchObject({ status: 'finished' });
+    // Resumed and finished, the check is due again.
+    await resume(store, send, 'analysis', 'acc1', 4_000);
+    await store.update(jobId('analysis', 'acc1'), (job) => (job ? endJob(job, 'completed', null, 5_000) : null));
+    expect(await checkForNewPhotosOnOpen(store, 'acc1', 20 * HOUR)).toBe(true);
+  });
+
+  it('does not wait for an analysis paused only for want of Google Photos: that is not the user\'s pause', async () => {
+    const store = new IndexedDbJobStore(new IDBFactory());
+    const { send } = recorder();
+    await finishedScan(store, 1_000);
+    await startAnalysis(store, send, 'acc1', 2_000);
+    await store.update(jobId('analysis', 'acc1'), (job) => (job ? endJob(job, 'paused', 'Open Google Photos', 3_000, true) : null));
     expect(await checkForNewPhotosOnOpen(store, 'acc1', 20 * HOUR)).toBe(true);
   });
 

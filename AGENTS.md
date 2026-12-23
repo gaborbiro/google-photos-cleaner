@@ -51,7 +51,7 @@ say so, run `npm run kotlin` (or `npm run full`, which does it).
 
 | Path | What |
 |---|---|
-| `extension/src/app/` | The extension. `background/` service worker, `engine/` hidden background page (scans and AI), `content/` + `page/` scripts in photos.google.com, `popup/`, `panel/` (Chrome's side panel beside Google Photos), `review/` (the review tab: Scan, Duplicates, Categories (shown to users as Clutter), Search, Settings) |
+| `extension/src/app/` | The extension. `background/` service worker, `engine/` hidden background page (scans and AI), `content/` + `page/` scripts in photos.google.com, `popup/`, `review/` (the review tab: Scan, Duplicates, Categories (shown to users as Clutter), Search, Settings) |
 | `extension/src/app/{scan,ai,duplicates,categories,search,shared}` | The logic: models and stores. Screens only draw what these work out |
 | `extension/test/` | The extension's tests (vitest, fake-indexeddb, fakes in `test/app/fakes.ts`) |
 | `extension/local-icons/` | The black icons of a local build (`npm run build`), so it can be told from the store version (`scripts/localBuild.mjs`) |
@@ -90,6 +90,10 @@ does, and Google can change that any day. When an answer doesn't fit (`PROTOCOL`
 stop and show the shared message in `extension/src/app/shared/googleProblems.ts`, saying nothing in
 the library was changed; log the details with `logGoogleProblem`. Never count such an answer as one
 failed photo, never retry it as if the connection dropped, and never carry on guessing.
+- The one exception: the scan's read of Google's own screenshots album, which only adds photos to the Screenshots tag
+  and protects nothing. A problem there is logged (`stops: false`, no `feature_failed`), what was read of the album is
+  dropped, and the scan goes on without it (`screenshotsPhase` in `scan/session.ts`). Don't extend this to a read
+  that protection or the trash depends on.
 - `logGoogleProblem` also keeps the problem in the problem log (`shared/problemLog.ts`, shown by
   Copy diagnostics), with what the page script saw: the request, where the parser gave up
   (`within(...)` paths in `page/normalize.ts`) and the answer's structure (`page/skeleton.ts`),
@@ -146,7 +150,7 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
   and local time fails on every machine. The one exception is a photo's own time with its time zone
   offset (`takenAtMs` with `takenOffsetMs`, as in `trips.test.ts`): that is an instant plus a known offset, so
   it is built in UTC and the offset says where it was taken.
-- `extension/test/app/screens.test.tsx` opens each page (popup, panel, review tab and its tabs) in a pretend
+- `extension/test/app/screens.test.tsx` opens each page (popup, review tab and its tabs) in a pretend
   browser with a made-up library, clicks and presses keys as a user would, and fails on any logged
   error. When you add a page, a tab, a button or a key, add it there.
 - Some things can only be checked in Chrome by hand: loading the AI model, the real erase, resuming
@@ -155,7 +159,50 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
 
 **Git.**
 - Stage only your own changes. Write a fresh commit message for each commit.
-- Don't push or open pull requests unless asked.
+- Push only your own working branches. Never push to `master`, `main` or `release`: only the developer does (the
+  branches' rules on GitHub say so too; see "CI/CD and releases").
+- Open pull requests only when asked.
+
+## CI/CD and releases
+
+The same headings are used in the CLAUDE.md of the developer's other projects (DailyMacros, Investments).
+Details: `docs/github-releases.md`, `docs/chrome-web-store.md`, `docs/test-account-gate.md`, `docs/edge-add-ons.md`.
+
+**Workflows** (`.github/workflows/`)
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| `build-and-package.yml` (Build and Package) | every PR, push to master, by hand, and called by Submit | `npm run full` on Windows. On master, if the manifest version has three parts and is above every published release: builds the ZIP with production Analytics settings and publishes GitHub Release `v<version>`. A four-part version is checked, releases nothing, and warns "No release" |
+| `submit-to-chrome-web-store.yml` (Submit to Chrome Web Store and Edge) | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, then two jobs side by side: uploads the ZIP to the Chrome Web Store for review and tags `store-v<version>`; sends it to Edge Add-ons for certification and tags `edge-v<version>` |
+| `publish-website.yml` | push to master touching `site/**` (or by hand) | Deploys `site/` to GitHub Pages: https://photocleaner.org/, the privacy policy and the pause switch (`site/status.json`) |
+
+**Versioning.** One number, in `extension/static-app/manifest.json`. Local builds raise the fourth part
+(`0.6.21.1`); only the Submit workflow sets a three-part release version (see "Extension versions" above).
+Tags: `v<version>` = GitHub Release, `store-v<version>` = sent to the Chrome Web Store, `edge-v<version>` = sent to
+Edge Add-ons.
+
+**Release ceremony** (everything the developer does to ship)
+1. Merge to master.
+2. On the laptop, `tools/test-account`: `npm run check` on master's build, or `npm run certify` after pushing a
+   commit checked before the push. It marks the commit "Photo Cleaner test account" on GitHub.
+3. Hand checks in Chrome, as the change needs (`docs/extension-manual-checks.md`).
+4. Actions → **Submit to Chrome Web Store and Edge** → Run workflow on master → "the next patch version" (usual)
+   or "the next minor version"; "publish straight away" or "wait for me" (Chrome only: Edge publishes once
+   certified). Only an urgent release ticks "Release without the test account check", with a reason.
+5. If a job fails: **Re-run failed jobs** on that run (not a new run). An Edge failure doesn't stop Chrome, or the
+   other way round.
+6. `git pull` master (the "Release x.y.z" commit); the next local build is `x.y.z.1`.
+7. If the store description or screenshots changed: paste them in the dashboards (no workflow touches listings).
+
+**Other manual operations**
+- Pause trashing for every user: edit `site/status.json` on master (`docs/pause-switch.md`).
+
+**Secrets and settings** (GitHub → Settings → Secrets and variables → Actions)
+- `GA4_MEASUREMENT_ID` (variable or secret), `GA4_API_SECRET` (secret): production Analytics in release ZIPs.
+- `CWS_WORKLOAD_IDENTITY_PROVIDER`, `CWS_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID` (variables):
+  Google sign-in without a stored key (Workload Identity Federation, master only). Environment `chrome-web-store`.
+- `EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID` (variables), `EDGE_API_KEY` (secret, **expires**: renew it in Partner Center →
+  Publish API). Environment `edge-add-ons`.
 
 ## Running the extension
 

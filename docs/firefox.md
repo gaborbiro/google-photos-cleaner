@@ -11,7 +11,7 @@ things differ:
 |---|---|---|
 | Background service worker | Event page (`background.scripts`); the same `background.js` | `scripts/firefoxManifest.mjs` |
 | Background page (scans and AI) in a hidden offscreen document | A **pinned tab** opened behind the others, closed when the work is done | `src/app/background/engineHost.ts` |
-| Side panel beside each Google Photos tab | None, by choice (2026-12-23: the popup shows the same, and nothing in it needs Google Photos beside it): the popup has no "Open panel" button; otherwise the popup and review tab work as in Chrome | `background/main.ts` (`offerPanel`), `ui/hooks.ts` (`showPanel`) |
+| Keeps the computer awake while it works (`power` permission) | Can't: Firefox has nothing like it, so the computer sleeps as it is set to. For a long analysis, set its sleep timer longer by hand | `background/main.ts` (`keepComputerAwake`), `scripts/firefoxManifest.mjs` |
 | Name of up to 75 characters | "Photo Cleaner" (addons.mozilla.org allows 45) | `scripts/firefoxManifest.mjs` |
 | `key`, `minimum_chrome_version` | Add-on id `photo-cleaner@photocleaner.org`, Firefox 142 or later, declared data: none required, the optional usage statistics as "technical and interaction" | `scripts/firefoxManifest.mjs` |
 
@@ -88,7 +88,9 @@ builds 0.6.20.4 and 0.6.20.5:
   measure again: its programs may be written differently.
 - That run was still at detail 70: "Erase the AI data, keep my choices" kept the old speed check. It forgets it since
   0.6.20.8, so the next analysis measures again.
-- Still to check: the speed of 0.6.20.9 in a real scan, and on a built-in graphics card (Intel, AMD) or a Mac; trashing, and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
+- Trashing works: the user trashed photos from Firefox (2026-12-23).
+- Still to check: the speed of 0.6.20.9 in a real scan, and on a built-in graphics card (Intel, AMD) or a Mac; and a scan carrying on after Firefox restarts (fixed in 0.6.20.5).
+
 ## What the trial must answer
 
 Go through these in order; each one can end the trial.

@@ -1,5 +1,5 @@
 // The app extension's content script on photos.google.com: relays requests to the page script,
-// and says when Google Photos has loaded. The panel is Chrome's side panel, beside the page.
+// and says when Google Photos has loaded.
 
 import { installRelay } from '../../content/relay';
 import { APP_PAGE_CHANNEL } from '../shared/constants';

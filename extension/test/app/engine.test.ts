@@ -95,7 +95,8 @@ describe('the background page', () => {
     const sent = () => sentKinds(sendMessage);
     await vi.waitFor(() => expect(sent().lastIndexOf('app-engine-idle')).toBeGreaterThan(sent().indexOf('listLibraryPage')), { timeout: 3_000 });
     // (It also says it is idle each time a saved change finds nothing new to run; the service worker closes it only with no job running.)
-    expect(sent().filter((kind) => kind !== 'app-engine-idle')).toEqual(['status', 'listLibraryPage']);
+    // Keeping the computer awake is asked beside the scan's reads, in no fixed order with them (tested below).
+    expect(sent().filter((kind) => kind !== 'app-engine-idle' && kind !== 'app-keep-awake')).toEqual(['status', 'listLibraryPage']);
     expect(await new IndexedDbProblemLog(indexedDB).recent(Date.now())).toMatchObject([{
       where: 'scan: library', kind: 'PROTOCOL', version: '0.0.0-test', request: { op: 'listLibraryPage', sent: [] }, answer: { rpcId: 'lcxiM', answer: { k1: 's:6' } },
     }]);
@@ -271,6 +272,26 @@ describe('the background page', () => {
     }]);
     await vi.waitFor(async () => expect((await new IndexedDbProblemLog(indexedDB).recentRuns(Date.now()))[0]).toMatchObject({ outcome: 'ai failed' }));
   }, 15_000);
+
+  it('keeps the computer awake while a scan runs, and no longer once on battery (2026-12-23)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    let charging = true;
+    Object.defineProperty(navigator, 'getBattery', { value: async () => ({ charging }), configurable: true });
+    try {
+      await new IndexedDbJobStore(indexedDB).update(jobId('library-scan', 'account-a'), () => startScanJob('account-a', 1_000));
+      const { chrome, sendMessage } = offscreenChrome((message) => (message.kind === 'app-run-op' ? new Promise(() => {}) : undefined));
+      vi.stubGlobal('chrome', chrome);
+      const asked = () => sendMessage.mock.calls.map(([m]) => m as { kind: string; on?: boolean }).filter((m) => m.kind === 'app-keep-awake').map((m) => m.on);
+      await import('../../src/app/engine/main');
+      await vi.waitFor(() => expect(asked()).toEqual([true]), { timeout: 3_000 });
+      charging = false;
+      vi.advanceTimersByTime(ALIVE_EVERY_MS);
+      await vi.waitFor(() => expect(asked()).toEqual([true, false]), { timeout: 3_000 });
+    } finally {
+      delete (navigator as { getBattery?: unknown }).getBattery;
+      vi.useRealTimers();
+    }
+  });
 
   it('says it has started, and while a request takes long, keeps saying the job is in hand', async () => {
     vi.useFakeTimers({ toFake: ['setInterval'] });

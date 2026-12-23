@@ -22,9 +22,13 @@ import { fakeItem, FakePhotos, scan, mk } from './fakes';
 class FakeEmbedder implements Embedder {
   readonly calls: { index: number; detail: Detail }[] = [];
   loadError: Error | null = null;
+  /** The model's files are on this computer already: no download, so no progress (as ai/embedder.ts). */
+  filesKept = false;
   constructor(private readonly clock: { now: number }, private readonly msPerPhoto: number) {}
   async load(onProgress: (fraction: number) => void) {
     if (this.loadError) throw this.loadError;
+    if (this.filesKept) return;
+    this.clock.now += 2_000; // a download takes a while: its progress is reported
     onProgress(0.5);
     onProgress(1);
   }
@@ -142,7 +146,7 @@ describe('AI analysis', () => {
     // From the scan's list, with its preview links: the library is not read a second time.
     expect(env.source.calls.filter((c) => c !== 'preview')).toEqual(['session']);
     expect(outcome).toEqual({ kind: 'completed' });
-    expect(progress.some((p) => p.stage === 'model' && p.modelPercent !== null)).toBe(true);
+    expect(progress.some((p) => p.stage === 'model' && p.modelPercent === 50)).toBe(true);
     const last = progress.at(-1)!;
     expect(last).toMatchObject({ photos: 10, analysed: 10, failed: 0, detail: 140 });
     expect(last.speedCheckText).toContain('10.0 photos a second at detail 140');
@@ -159,6 +163,18 @@ describe('AI analysis', () => {
     const info = await env.store.photoInfo('account-a');
     expect(info).toHaveLength(10);
     expect(info.find((i) => i.mediaKey === 'lib-3')).toEqual({ account: 'account-a', mediaKey: 'lib-3', uploadedAtMs: fakeItem(3).uploadedAtMs, width: 100, height: 100 });
+  });
+
+  it('with the model’s files on this computer already, getting it ready reports no download percentage', async () => {
+    const env = await setup();
+    const clock = { now: 1_000 };
+    const embedder = new FakeEmbedder(clock, 100);
+    embedder.filesKept = true;
+    const { outcome, progress } = await analyse(env, embedder, clock);
+    expect(outcome).toEqual({ kind: 'completed' });
+    const model = progress.filter((p) => p.stage === 'model');
+    expect(model.length).toBeGreaterThan(0);
+    expect(model.every((p) => p.modelPercent === null)).toBe(true);
   });
 
   it('a scan from before upload times were kept: the library is read again for them, then not again', async () => {

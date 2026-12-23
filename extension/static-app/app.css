@@ -166,10 +166,10 @@ body.review .card.utility { padding: var(--space-4) var(--space-5); }
 /* The trash queue's problems, above the review tab's tabs: one warning a line. */
 .queue-problems { flex-direction: column; align-items: flex-start; gap: 4px; }
 
-/* --- Surface headers (popup, panel, review) --- */
+/* --- Surface headers (popup, review) --- */
 
 .surface-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
-/* The version, quietly: in the panel's foot and in the review tab's Settings. */
+/* The version, quietly: in the review tab's Settings. */
 .version { color: var(--pc-muted); font-size: 13px; }
 /* The Google account whose library this is: just its email, quietly. */
 .account { color: var(--pc-muted); overflow-wrap: anywhere; margin-top: var(--space-1); }
@@ -183,15 +183,13 @@ body.popup .launch {
   padding: var(--space-3) var(--space-4) var(--space-4);
   background: var(--pc-bg); border-top: 1px solid var(--pc-border);
 }
-.explanation { color: var(--pc-muted); line-height: 25px; display: flex; flex-direction: column; gap: var(--space-3); }
-.explanation strong { color: var(--pc-text); }
 
 /* --- Scan card --- */
 
 .scan-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .scan-title h2 { display: flex; align-items: center; gap: var(--space-2); font-size: 18px; }
-/* Popup and panel: the action is a full-width row under the title. */
-body.popup .scan-title, body.panel .scan-title { flex-direction: column; align-items: stretch; }
+/* Popup: the action is a full-width row under the title. */
+body.popup .scan-title { flex-direction: column; align-items: stretch; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
 .scan-card .lines { display: flex; flex-direction: column; gap: 6px; }
 .scan-card .setting { border-top: 1px solid var(--pc-border); padding-top: var(--space-3); margin-top: var(--space-1); }
@@ -211,7 +209,7 @@ body.popup .scan-title, body.panel .scan-title { flex-direction: column; align-i
 .scan-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; min-width: 0; }
 .scan-notice p { flex: 1 1 520px; min-width: 0; }
 .scan-notice button { flex: 0 0 auto; }
-body.popup .scan-step, body.panel .scan-step { padding: var(--space-3); }
+body.popup .scan-step { padding: var(--space-3); }
 
 .bar { height: 6px; background: var(--pc-hover); border-radius: 3px; overflow: hidden; margin: var(--space-1) 0; }
 .bar > div { height: 100%; background: var(--pc-accent); transition: width 0.15s linear; }
@@ -252,7 +250,7 @@ th, td { text-align: left; border-bottom: 1px solid var(--pc-border); padding: 8
 th { color: var(--pc-muted); font-weight: 400; }
 /* No wider than the review tab's text, so each count stays close to its label. */
 .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; margin-top: var(--space-2); max-width: var(--text-max); }
-body.popup .tables, body.panel .tables { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+body.popup .tables { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 table.counts caption { text-align: left; font-size: 18px; line-height: 24px; font-weight: 650; margin-bottom: var(--space-2); }
 table.counts th { padding-right: var(--space-4); overflow-wrap: anywhere; }
 table.counts td.num { text-align: right; white-space: nowrap; padding-left: var(--space-2); }

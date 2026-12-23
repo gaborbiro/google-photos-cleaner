@@ -1,5 +1,5 @@
 // The background page (offscreen document): runs every account's library scans and analyses,
-// independent of any tab or panel. Google is reached through the service worker (this page has
+// independent of any tab. Google is reached through the service worker (this page has
 // no tab access), which runs each request in a Photos tab signed in to the account. One analysis
 // at a time uses the graphics card. With nothing left to run it asks to be closed.
 
@@ -20,7 +20,8 @@ import { ENGINE_STARTED_KEY } from '../shared/constants';
 import { runPageOp } from '../shared/pageOps';
 import { ALIVE_EVERY_MS, endJob, markAlive, reportProgress, type AnalysisJob, type Job, type ScanJob } from '../shared/job';
 import { IndexedDbPreferences } from '../shared/preferences';
-import { IndexedDbProblemLog, keepProblemsHere, problemsSaved, recordUnexpected, type RunOutcome } from '../shared/problemLog';
+import { IndexedDbProblemLog, keepProblemsHere, problemsSaved, recordUnexpected, type RunEntry, type RunOutcome } from '../shared/problemLog';
+import { keepRun as keepRunSummary, type KeptRun } from './runSummary';
 import { AnalysisStats, ScanStats, type RunStats } from '../shared/runStats';
 import { IndexedDbJobStore, onJobsChanged } from '../shared/store';
 import { analyseAfterScan, checkForNewPhotosForQueue } from '../shared/actions';
@@ -29,6 +30,7 @@ import { emitUsage } from '../shared/usageClient';
 import { watchThisPage } from '../shared/pageWatch';
 import { reportFailure } from '../shared/failureReason';
 import type { PauseReason } from '../shared/usage';
+import { shouldStayAwake, TrashProgress } from './stayAwake';
 
 keepProblemsHere();
 // Its long tasks can block the other pages of the extension too, which usually share its process: watched, without a heartbeat (it is never visible).
@@ -44,40 +46,17 @@ const diagnostics = new IndexedDbProblemLog();
 const preferences = new IndexedDbPreferences();
 const active = new Set<string>();
 let trashRunning = false;
+const trashProgress = new TrashProgress();
 /** Set once this page has asked to be replaced by a fresh one: it starts nothing more. */
 let replacing = false;
 
 // --- run summaries (Copy diagnostics) ---
 
-/** How often a running run's summary is saved, so a slow run shows before it ends (or if the page closes). */
-const SAVE_RUN_EVERY_MS = 5 * 60_000;
-
-/**
- * Keeps the summary of this run of [job] in the problem log: now, every few minutes while it runs
- * ([refresh] first brings what may have changed meanwhile up to date), and once with its outcome.
- */
-function keepRun(job: Job, run: { stats: RunStats }, refresh: () => Promise<void> = async () => {}) {
-  const startedAtMs = Date.now();
-  const save = async (outcome: RunOutcome) => {
-    try {
-      await refresh();
-      await diagnostics.saveRun({ type: 'run', runKey: `${job.id}@${startedAtMs}`, version: BUILT_VERSION, startedAtMs, atMs: Date.now(), outcome, stats: structuredClone(run.stats) });
-    } catch (error) {
-      console.warn('Photo Cleaner: could not save the run summary', error);
-    }
-  };
-  const timer = setInterval(() => void save('running'), SAVE_RUN_EVERY_MS);
-  void save('running');
-  return {
-    async end(outcome: RunOutcome): Promise<void> {
-      clearInterval(timer);
-      await save(outcome);
-    },
-  };
-}
+const runSummaryDeps = { saveRun: (run: RunEntry) => diagnostics.saveRun(run), version: BUILT_VERSION, nowMs: () => Date.now() };
+const keepRun = (job: Job, run: { stats: RunStats }, refresh?: () => Promise<void>) => keepRunSummary(runSummaryDeps, job.id, run, refresh);
 
 /** Runs [work], keeping its run's summary to the end, also when it stops unexpectedly. */
-async function withRunSummary<O extends { kind: RunOutcome }>(kept: ReturnType<typeof keepRun>, work: () => Promise<O>): Promise<O> {
+async function withRunSummary<O extends { kind: RunOutcome }>(kept: KeptRun, work: () => Promise<O>): Promise<O> {
   let outcome: O;
   try {
     outcome = await work();
@@ -227,6 +206,30 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
   }
 }
 
+// --- keeping the computer awake (stayAwake.ts) ---
+
+/** What the service worker was last told; it lets the computer sleep by itself once this page is closed. */
+let keptAwake = false;
+
+/** Tells the service worker when the computer should be kept awake, or no longer. Only this page knows what is getting on. */
+async function keepComputerAwake(): Promise<void> {
+  const running = (await jobs.all()).filter((job) => job.status === 'running' && active.has(job.id));
+  const on = shouldStayAwake(running, trashProgress.gettingOn(Date.now()), await onBattery());
+  if (on === keptAwake) return;
+  keptAwake = on;
+  try {
+    await chrome.runtime.sendMessage({ kind: 'app-keep-awake', on });
+  } catch (error) {
+    keptAwake = !on; // asked again at the next look
+    throw error;
+  }
+}
+
+/** Looked at when a job starts and every [ALIVE_EVERY_MS]: the charger, Full speed and the trash queue change meanwhile. */
+function lookAtKeepingAwake(): void {
+  keepComputerAwake().catch((error: unknown) => console.warn('Photo Cleaner: could not say whether to keep the computer awake', error));
+}
+
 // --- trash queue ---
 
 /** The review tab used this interval before the queue moved here. It stays responsive without hammering Google. */
@@ -241,9 +244,10 @@ async function runTrashQueues(): Promise<void> {
         const deps = trashQueueDeps(account);
         await recoverInterrupted(deps);
         // Queued photos on a scan out of date: the queue starts "Check for new photos" here, and they go once it is done.
-        await trashQueuePass(account, undefined, undefined, async () => {
+        const { counts } = await trashQueuePass(account, undefined, undefined, async () => {
           if (await checkForNewPhotosForQueue(jobs, account, Date.now())) void check();
         });
+        trashProgress.passed(account, counts, Date.now());
       } catch (error) {
         // A passing Google/Photos-tab problem is retried on the next pass. The queue's saved states
         // make every retry safe, including when this page or the browser closes in between.
@@ -276,6 +280,7 @@ async function check(): Promise<void> {
     if (job.status !== 'running' || active.has(job.id)) continue;
     if (job.kind === 'analysis' && [...active].some((id) => id.startsWith('analysis:'))) continue; // the graphics card is busy
     active.add(job.id);
+    lookAtKeepingAwake();
     (job.kind === 'library-scan' ? runScanJob(job) : runAnalysisJob(job))
       .catch(async (error: unknown) => {
         // A bug or something truly unexpected: the details go to the console and the problem log (Copy diagnostics).
@@ -305,6 +310,7 @@ setInterval(() => {
   for (const id of active) {
     jobs.update(id, (j) => (j ? markAlive(j, Date.now()) : null)).catch((error: unknown) => console.warn('Photo Cleaner: could not say a job is still running', error));
   }
+  lookAtKeepingAwake();
 }, ALIVE_EVERY_MS);
 
 // A job started or resumed anywhere is picked up straight away.

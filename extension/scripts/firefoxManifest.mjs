@@ -1,8 +1,9 @@
 // The Firefox build (`npm run build:firefox`, into dist-firefox/) has the same pages and code as Chrome's, with a
 // manifest for Firefox made from Chrome's here. What differs, and why:
 // - The background is an event page (`background.scripts`): Firefox runs no extension service workers.
-// - No offscreen documents and no side panel: the background page is a pinned tab there (background/engineHost.ts),
-//   and the popup and review tab do without the panel. Their permissions would only be warned about.
+// - No offscreen documents and no keeping the computer awake (chrome.power): the background page is a pinned tab
+//   there (background/engineHost.ts), and the computer sleeps as it is set to (background/main.ts,
+//   keepComputerAwake). Their permissions would only be warned about.
 // - A shorter name: addons.mozilla.org allows 45 characters (Chrome 75), so only "Photo Cleaner", marked as a local
 //   build like Chrome's. The store listing's own title can say more.
 // - No Chrome-only keys (`key`, `minimum_chrome_version`, `version_name`); instead Firefox's add-on id, its oldest
@@ -20,7 +21,7 @@ export const FIREFOX_MIN_VERSION = '142.0';
 /** The name, within addons.mozilla.org's limit of 45 characters. */
 export const FIREFOX_NAME = 'Photo Cleaner';
 /** Chrome's permissions that Firefox doesn't have. */
-const CHROME_ONLY_PERMISSIONS = ['offscreen', 'sidePanel'];
+const CHROME_ONLY_PERMISSIONS = ['offscreen', 'power'];
 
 /** [manifest] (Chrome's, as built: local or release) for Firefox. */
 export function firefoxManifest(manifest) {

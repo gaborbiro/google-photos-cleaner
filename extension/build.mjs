@@ -75,7 +75,7 @@ const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github
   await bundle({
     ...react,
     entryPoints: {
-      popup: 'src/app/popup/main.tsx', panel: 'src/app/panel/main.tsx', review: 'src/app/review/main.tsx',
+      popup: 'src/app/popup/main.tsx', review: 'src/app/review/main.tsx',
       // Developer tool, not linked from the app: chrome-extension://<id>/dev-calibration.html
       'dev-calibration': 'src/app/dev/calibration.tsx',
       // Developer tool, not linked from the app: chrome-extension://<id>/dev-clutter.html
