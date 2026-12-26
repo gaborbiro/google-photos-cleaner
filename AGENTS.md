@@ -166,7 +166,8 @@ log photo keys, URLs, album titles, tokens or account details. Never commit secr
 ## CI/CD and releases
 
 The same headings are used in the CLAUDE.md of the developer's other projects (DailyMacros, Investments).
-Details: `docs/github-releases.md`, `docs/chrome-web-store.md`, `docs/test-account-gate.md`, `docs/edge-add-ons.md`.
+Details: `docs/github-releases.md`, `docs/chrome-web-store.md`, `docs/test-account-gate.md`, `docs/edge-add-ons.md`,
+`docs/firefox-add-ons.md`.
 
 **Workflows** (`.github/workflows/`)
 
@@ -212,8 +213,9 @@ Edge Add-ons.
 3. Open photos.google.com, signed in.
 4. After changes, press ↻ on the extension, then reload the Google Photos tab.
 
-**Firefox (a trial, not released):** `npm run build:firefox` builds into `extension/dist-firefox/`; load it from
+**Firefox (not released yet):** `npm run build:firefox` builds into `extension/dist-firefox/`; load it from
 `about:debugging`. What differs from Chrome, and what the trial must answer: `docs/firefox.md`.
+`npm run package:firefox` makes the add-on and its source ZIP for Mozilla from a release commit (`docs/firefox-add-ons.md`).
 
 **Side by side, from a worktree:** `cd extension && npm run try` opens this checkout's build in a Microsoft Edge
 of its own (its own data, sign-in and lab folder; the first time, a copy of the main checkout's), and reopens

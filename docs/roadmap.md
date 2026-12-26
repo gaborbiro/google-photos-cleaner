@@ -457,7 +457,7 @@ Photos web app and the extension breaks until it's updated.
 - Edge can install straight from the Chrome Web Store after a one-time "allow extensions from other
   stores" switch. Brave and Vivaldi install from it directly; Opera needs a small helper add-on.
 - Firefox: a Mozilla-signed file can be offered on our own site and installs with one click.
-  Firefox support would need checking (WebGPU and extension differences).
+  Photo Cleaner works in Firefox and is ready to submit (2026-12-23, `docs/firefox-add-ons.md`).
 
 ### Glossary
 

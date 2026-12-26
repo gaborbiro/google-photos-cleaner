@@ -32,7 +32,7 @@ describe('the Firefox build\'s manifest', () => {
   it('has no Chrome-only keys, and Firefox\'s add-on id, oldest version and declared data instead', () => {
     for (const key of ['key', 'minimum_chrome_version', 'version_name']) expect(firefox).not.toHaveProperty(key);
     expect(firefox.browser_specific_settings).toEqual({
-      gecko: { id: FIREFOX_ID, strict_min_version: FIREFOX_MIN_VERSION, data_collection_permissions: { required: ['none'], optional: ['technicalAndInteraction'] } },
+      gecko: { id: FIREFOX_ID, strict_min_version: FIREFOX_MIN_VERSION, data_collection_permissions: { required: ['none'] } },
     });
     // WebGPU (Windows) since 141; data_collection_permissions since 142; the page script in Google Photos' own page
     // ("world": "MAIN") since 128.

@@ -8,6 +8,7 @@
     "build": "node build.mjs",
     "build:firefox": "node build.mjs --firefox",
     "package": "node build.mjs --usage --release && node scripts/package.mjs",
+    "package:firefox": "node scripts/firefoxPackage.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:cpu": "vitest run --config vitest.cpu.config.mjs",

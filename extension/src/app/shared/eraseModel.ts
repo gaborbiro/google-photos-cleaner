@@ -8,6 +8,7 @@
 
 import { TRASH_DAYS } from './constants';
 import type { AppRequest } from './messages';
+import { BROWSER, BROWSER_NAME } from './version';
 
 /** all: everything Photo Cleaner saved; ai: what the AI worked out from the photos and the scan, keeping the choices. */
 export type EraseChoice = 'all' | 'ai';
@@ -46,7 +47,7 @@ export interface EraseView {
 export const ERASE_NOTE_TEXT =
   "Everything Photo Cleaner saves (the scan, the analysis, your choices) is kept only in this browser, on this computer. " +
   "Uninstalling Photo Cleaner deletes it, and starting again means scanning (minutes) and analysing (about an hour) again; " +
-  "turning Photo Cleaner off in Chrome's extensions page keeps it.";
+  `turning Photo Cleaner off in ${BROWSER_NAME}'s ${BROWSER === 'firefox' ? 'add-ons' : 'extensions'} page keeps it.`;
 
 export const ERASE_ALL_LABEL = "Erase Photo Cleaner's data from this computer";
 export const ERASE_AI_LABEL = 'Erase the AI data, keep my choices';

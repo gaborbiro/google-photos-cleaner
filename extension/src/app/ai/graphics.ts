@@ -3,6 +3,8 @@
 // Chrome), and one that has WebGPU but offers no graphics card. The second is the usual case on
 // Linux, where Chrome turns WebGPU on only for some graphics cards and drivers.
 
+import { BROWSER } from '../shared/version';
+
 /** What the browser offers: no WebGPU, WebGPU without a graphics card, or a card (named when it says). */
 export type GraphicsAccess =
   | { kind: 'no-webgpu' }
@@ -30,6 +32,10 @@ export async function probeGraphics(gpu: GpuLike | undefined): Promise<GraphicsA
 export function noGraphicsText(access: Exclude<GraphicsAccess, { kind: 'card' }>, os: Os): string {
   if (access.kind === 'no-webgpu') {
     return 'This browser cannot use the graphics card (WebGPU), which the AI analysis needs. Update the browser, or try Chrome or Edge.';
+  }
+  if (BROWSER === 'firefox') {
+    return 'Firefox could not use this computer\'s graphics card (WebGPU), which the AI analysis needs. Firefox has WebGPU on Windows and on Macs with Apple chips. '
+      + 'There, update Firefox and the graphics driver. The page about:support shows whether WebGPU is available, under Graphics.';
   }
   if (os === 'linux') {
     return 'Chrome on Linux uses the graphics card (WebGPU), which the AI analysis needs, only with some graphics cards and drivers, and not with this one. '
