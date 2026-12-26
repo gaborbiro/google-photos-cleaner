@@ -490,6 +490,6 @@ export function normalizeTrashPage(payload: unknown): TrashPageDto {
     dedupKeys: items.map((item, i) => within([0, i, 3], () => requireDedupKey(item[3]))),
     // The last page is just [items] (one real page seen, of a bin with a few photos). Null is read
     // as the end too, as on the album list, in case the trash gains fields after the marker.
-    nextPageToken: nextMarker(raw, 1, 'absent-or-null', items.length, 'Trash page'),
+    nextPageToken: nextMarker(raw, 1, 'absent-or-null', items.length, 'Trash page', true),
   };
 }

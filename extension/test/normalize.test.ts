@@ -456,6 +456,13 @@ describe('the trash', () => {
     expect(normalizeTrashPage([]).dedupKeys).toEqual([]);
   });
 
+  it('follows the marker of an empty page: [null, marker] (the 23 Dec 2026 answer) and [[], marker]', () => {
+    const next = marker('after-empty-trash-page');
+    expect(normalizeTrashPage([null, next])).toEqual({ dedupKeys: [], nextPageToken: next });
+    expect(normalizeTrashPage([[], next])).toEqual({ dedupKeys: [], nextPageToken: next });
+    for (const value of [...NOT_MARKERS.filter((v) => v !== null && v !== undefined && v !== '')]) protocolFailure(() => normalizeTrashPage([null, value]));
+  });
+
   it('refuses anything else where the marker belongs, keys of the wrong form, and rows of another length', () => {
     for (const value of [...NOT_MARKERS.filter((v) => v !== null), '']) protocolFailure(() => normalizeTrashPage([[rawTrashItem(dedupKey('a'))], value]));
     expect(normalizeTrashPage([[rawTrashItem(dedupKey('a'))], null, [1]])).toEqual({ dedupKeys: [dedupKey('a')], nextPageToken: null });
