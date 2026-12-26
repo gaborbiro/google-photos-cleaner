@@ -1,14 +1,15 @@
-# Started by hand: releases master and sends it to the Chrome Web Store and Microsoft Edge Add-ons for review.
+# Started by hand: releases master and sends it to the Chrome Web Store, Microsoft Edge Add-ons and Firefox Add-ons for review.
 # 0. prepare first checks that the test account check passed on master's exact commit, as marked on GitHub by
 #    tools/test-account (npm run check / certify), unless skipped with a reason (docs/test-account-gate.md).
 # 1. prepare: master's manifest version is a local build version (0.6.14.23), so it commits the next
 #    release version (0.6.15, or 0.7.0 when asked) to master. A three-part version is used as it is.
 # 2. build: Build and Package checks that commit and publishes its GitHub Release, unless published.
 # 3. submit: uploads that release's ZIP for review, then tags its commit store-v<version>.
-#    submit-edge, beside it: sends the same ZIP to Edge Add-ons, then tags the commit edge-v<version>. Either can fail
-#    without stopping the other; Re-run failed jobs retries only the one that failed.
-# One-time setup: docs/chrome-web-store.md and docs/edge-add-ons.md, "Submitting from GitHub".
-name: Submit to Chrome Web Store and Edge
+#    submit-edge, beside it: sends the same ZIP to Edge Add-ons, then tags the commit edge-v<version>.
+#    submit-firefox, beside them: sends the release's Firefox ZIPs to Mozilla, then tags the commit firefox-v<version>.
+#    Any can fail without stopping the others; Re-run failed jobs retries only the ones that failed.
+# One-time setup: docs/chrome-web-store.md, docs/edge-add-ons.md and docs/firefox-add-ons.md, "Submitting from GitHub".
+name: Submit to Chrome Web Store, Edge and Firefox
 
 on:
   workflow_dispatch:
@@ -29,6 +30,10 @@ on:
         default: publish straight away
       edge:
         description: 'Also send it to Microsoft Edge Add-ons (published there after certification)'
+        type: boolean
+        default: true
+      firefox:
+        description: 'Also send it to Firefox Add-ons (published there once Mozilla signs it)'
         type: boolean
         default: true
       skip-test-account-check:
@@ -233,3 +238,60 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
           RELEASE_ASSET_PATH: release/photo-cleaner-${{ steps.release.outputs.version }}.zip
         run: node extension/scripts/edgeAddOns.mjs
+
+  submit-firefox:
+    needs: [prepare, build]
+    if: ${{ !cancelled() && inputs.firefox && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: firefox-add-ons
+    permissions:
+      contents: write # the firefox-v<version> tag
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Check the Firefox settings
+        id: settings
+        env:
+          FIREFOX_API_KEY: ${{ secrets.FIREFOX_API_KEY }}
+          FIREFOX_API_SECRET: ${{ secrets.FIREFOX_API_SECRET }}
+        run: |
+          if [ -z "$FIREFOX_API_KEY" ] || [ -z "$FIREFOX_API_SECRET" ]; then
+            echo "::warning title=Not sent to Firefox::Firefox Add-ons isn't set up (FIREFOX_API_KEY, FIREFOX_API_SECRET; docs/firefox-add-ons.md, \"Submitting from GitHub\"). Upload the release's two photo-cleaner-firefox ZIPs in Mozilla's Developer Hub by hand."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the release's Firefox ZIPs
+        if: steps.settings.outputs.ready == 'true'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error title=Not a release version::$VERSION is not a release version; nothing was submitted."; exit 1; fi
+          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq 'if .isDraft then error("draft") else "" end' > /dev/null 2>&1; then
+            echo "::error title=No release::Release v$VERSION isn't published (see the build job), so nothing was submitted. Run this workflow again."
+            exit 1
+          fi
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "photo-cleaner-firefox-$VERSION*.zip" --dir release
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload, send for review and tag
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FIREFOX_API_KEY: ${{ secrets.FIREFOX_API_KEY }}
+          FIREFOX_API_SECRET: ${{ secrets.FIREFOX_API_SECRET }}
+          FIREFOX_RELEASE_NOTES: What changed - ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ steps.release.outputs.version }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_ASSET_PATH: release/photo-cleaner-firefox-${{ steps.release.outputs.version }}.zip
+          RELEASE_SOURCE_PATH: release/photo-cleaner-firefox-${{ steps.release.outputs.version }}-source.zip
+        run: node extension/scripts/firefoxAddOns.mjs

@@ -5,7 +5,7 @@
 //    README's own commands, so the two match, line endings included (a Windows checkout has other ones).
 // It packages the last commit, so everything must be committed, and only a release version (three parts), as for
 // Chrome. `--trial` allows any version, to check the packaging itself: never upload what it makes.
-// How to submit them: docs/firefox-add-ons.md.
+// On GitHub, Build and Package runs it and attaches both to the release (docs/firefox-add-ons.md).
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -42,8 +42,9 @@ if (import.meta.main) {
 
   const { version } = JSON.parse(readFileSync(join(extension, 'static-app', 'manifest.json'), 'utf8'));
   assertReleaseVersion(version, process.argv.includes('--trial'));
-  if (git(['status', '--porcelain'], { stdio: 'pipe', encoding: 'utf8' }).stdout.trim() !== '') {
-    throw new Error('Commit everything first: the package is made from the last commit.');
+  const uncommitted = git(['status', '--porcelain'], { stdio: 'pipe', encoding: 'utf8' }).stdout.trimEnd();
+  if (uncommitted !== '') {
+    throw new Error(`Commit everything first: the package is made from the last commit. Uncommitted:\n${uncommitted}`);
   }
 
   const release = join(extension, 'release');

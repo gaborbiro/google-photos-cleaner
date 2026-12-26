@@ -74,12 +74,23 @@ jobs:
           PHOTO_CLEANER_GA4_API_SECRET: ${{ secrets.GA4_API_SECRET }}
         run: npm run package
 
-      - name: Save checked release ZIP
+      # The add-on for Firefox and the sources Mozilla rebuilds it from. Tried on every other run too, so a change that
+      # breaks the packaging shows before a release.
+      - name: Build Firefox ZIPs
+        working-directory: extension
+        env:
+          TRIAL: ${{ steps.version.outputs.version == '' && '--trial' || '' }}
+        run: npm run package:firefox -- $env:TRIAL
+
+      - name: Save checked release ZIPs
         if: steps.version.outputs.version != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: photo-cleaner-${{ steps.version.outputs.version }}
-          path: extension/release/photo-cleaner-${{ steps.version.outputs.version }}.zip
+          path: |
+            extension/release/photo-cleaner-${{ steps.version.outputs.version }}.zip
+            extension/release/photo-cleaner-firefox-${{ steps.version.outputs.version }}.zip
+            extension/release/photo-cleaner-firefox-${{ steps.version.outputs.version }}-source.zip
           if-no-files-found: error
           retention-days: 7
 

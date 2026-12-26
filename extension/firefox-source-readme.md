@@ -10,7 +10,7 @@ package, in `extension/dist-firefox/`.
   with `JAVA_HOME` pointing to it or `java` on the PATH. Only the Kotlin part needs it. Gradle is started by the
   included wrapper (`gradlew`), which downloads Gradle itself from gradle.org.
 - Network access to the npm registry, Maven Central, the Gradle Plugin Portal and gradle.org.
-- Any operating system: the output doesn't depend on it. The uploaded package was built on Windows 11 (x64), from
+- Any operating system: the output doesn't depend on it. The uploaded package was built on Windows (x64), from
   this very archive.
 
 All tools are open source, and every npm package is pinned by `extension/package-lock.json`.

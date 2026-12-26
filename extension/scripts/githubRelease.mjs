@@ -1,15 +1,24 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
-/** Draft → upload → publish. Retry resumes a draft, never replaces a published ZIP. */
-export async function publishRelease({ repository, commit, version, assetPath, token, runUrl, fetcher = fetch }) {
+/** The Firefox add-on and the sources Mozilla's reviewers build it from (scripts/firefoxPackage.mjs), beside the Chrome and Edge ZIP. */
+const otherAssets = (version) => [`photo-cleaner-firefox-${version}.zip`, `photo-cleaner-firefox-${version}-source.zip`];
+
+/**
+ * Draft → upload → publish. Retry resumes a draft, never replaces a published ZIP. [otherPaths]: the Firefox ZIPs.
+ */
+export async function publishRelease({ repository, commit, version, assetPath, otherPaths = [], token, runUrl, fetcher = fetch }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^[a-f0-9]{40}$/.test(commit ?? '') || !/^\d+\.\d+\.\d+$/.test(version ?? '') || !token) throw new Error('Release repository, commit, version and GitHub token are required.');
   const assetName = `photo-cleaner-${version}.zip`;
   if (basename(assetPath) !== assetName) throw new Error('Release asset name does not match its version.');
-  const bytes = readFileSync(assetPath);
-  if (!bytes.length) throw new Error('Release ZIP is empty.');
-  const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  const files = [assetPath, ...otherPaths].map((path) => {
+    const name = basename(path);
+    if (path !== assetPath && !otherAssets(version).includes(name)) throw new Error('Release asset name does not match its version.');
+    const bytes = readFileSync(path);
+    if (!bytes.length) throw new Error('Release ZIP is empty.');
+    return { name, bytes, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}` };
+  });
   const tag = `v${version}`;
   const base = `https://api.github.com/repos/${repository}`;
   const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
@@ -30,24 +39,25 @@ export async function publishRelease({ repository, commit, version, assetPath, t
   if (release && release.target_commitish !== commit) throw new Error('Existing release belongs to a different source commit.');
   if (!release) release = await request('POST', `${base}/releases`, {
     tag_name: tag, target_commitish: commit, name: `Photo Cleaner ${version}`, draft: true, prerelease: false,
-    body: `Automatic build of ${commit}.\n\n[Checks and build](${runUrl})\n\nDownload ${assetName} below. Chrome Web Store submission remains a separate step.\n\nZIP ${digest}`,
+    body: `Automatic build of ${commit}.\n\n[Checks and build](${runUrl})\n\nDownload ${assetName} below (Chrome, Edge). Submitting to the stores remains a separate step.\n\n${files.map((file) => `${file.name} ${file.digest}`).join('\n')}`,
   });
-  const asset = release.assets?.find((item) => item.name === assetName);
-  const matches = asset?.state === 'uploaded' && asset.size === bytes.length && (!asset.digest || asset.digest === digest);
+  const assetOf = (file) => release.assets?.find((item) => item.name === file.name);
+  const matches = (file) => { const asset = assetOf(file); return asset?.state === 'uploaded' && asset.size === file.bytes.length && (!asset.digest || asset.digest === file.digest); };
   if (!release.draft) {
-    if (!matches) throw new Error('Published release is missing the expected ZIP or has different contents; refusing to overwrite it.');
+    if (!files.every(matches)) throw new Error('Published release is missing the expected ZIP or has different contents; refusing to overwrite it.');
     return release.html_url;
   }
-  if (!matches) {
+  for (const file of files.filter((candidate) => !matches(candidate))) {
     // Remove failed/starter uploads only on our matching, unpublished draft.
+    const asset = assetOf(file);
     if (asset) await request('DELETE', `${base}/releases/assets/${asset.id}`);
     const upload = new URL(release.upload_url.split('{')[0]);
     if (upload.origin !== 'https://uploads.github.com') throw new Error('Unexpected GitHub asset upload host.');
-    upload.searchParams.set('name', assetName);
-    const response = await fetcher.call(globalThis, upload.href, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/zip' }, body: bytes, signal: AbortSignal.timeout(120_000) });
+    upload.searchParams.set('name', file.name);
+    const response = await fetcher.call(globalThis, upload.href, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/zip' }, body: file.bytes, signal: AbortSignal.timeout(120_000) });
     if (!response.ok) throw new Error(`ZIP upload failed (HTTP ${response.status}); release remains unpublished.`);
     const uploaded = await response.json();
-    if (uploaded.state !== 'uploaded' || uploaded.size !== bytes.length || (uploaded.digest && uploaded.digest !== digest)) throw new Error('ZIP upload could not be verified; release remains unpublished.');
+    if (uploaded.state !== 'uploaded' || uploaded.size !== file.bytes.length || (uploaded.digest && uploaded.digest !== file.digest)) throw new Error('ZIP upload could not be verified; release remains unpublished.');
   }
   // Let semantic version ordering pick Latest when parallel builds finish out of order.
   return (await request('PATCH', `${base}/releases/${release.id}`, { draft: false, make_latest: 'legacy' })).html_url;
@@ -56,7 +66,8 @@ export async function publishRelease({ repository, commit, version, assetPath, t
 if (import.meta.main) {
   try {
     console.log(`Published release: ${await publishRelease({ repository: process.env.GITHUB_REPOSITORY, commit: process.env.RELEASE_COMMIT || process.env.GITHUB_SHA,
-      version: process.env.RELEASE_VERSION, assetPath: process.env.RELEASE_ASSET_PATH, token: process.env.GITHUB_TOKEN,
+      version: process.env.RELEASE_VERSION, assetPath: process.env.RELEASE_ASSET_PATH,
+      otherPaths: otherAssets(process.env.RELEASE_VERSION).map((name) => join(dirname(process.env.RELEASE_ASSET_PATH), name)), token: process.env.GITHUB_TOKEN,
       runUrl: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` })}`);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

@@ -173,25 +173,25 @@ Details: `docs/github-releases.md`, `docs/chrome-web-store.md`, `docs/test-accou
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `build-and-package.yml` (Build and Package) | every PR, push to master, by hand, and called by Submit | `npm run full` on Windows. On master, if the manifest version has three parts and is above every published release: builds the ZIP with production Analytics settings and publishes GitHub Release `v<version>`. A four-part version is checked, releases nothing, and warns "No release" |
-| `submit-to-chrome-web-store.yml` (Submit to Chrome Web Store and Edge) | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, then two jobs side by side: uploads the ZIP to the Chrome Web Store for review and tags `store-v<version>`; sends it to Edge Add-ons for certification and tags `edge-v<version>` |
+| `build-and-package.yml` (Build and Package) | every PR, push to master, by hand, and called by Submit | `npm run full` on Windows. On master, if the manifest version has three parts and is above every published release: builds the ZIP with production Analytics settings, and the two Firefox ZIPs, and publishes GitHub Release `v<version>`. A four-part version is checked, releases nothing, and warns "No release" |
+| `submit-to-chrome-web-store.yml` (Submit to Chrome Web Store, Edge and Firefox) | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, then three jobs side by side: uploads the ZIP to the Chrome Web Store for review and tags `store-v<version>`; sends it to Edge Add-ons for certification and tags `edge-v<version>`; sends the Firefox ZIPs to Firefox Add-ons and tags `firefox-v<version>` |
 | `publish-website.yml` | push to master touching `site/**` (or by hand) | Deploys `site/` to GitHub Pages: https://photocleaner.org/, the privacy policy and the pause switch (`site/status.json`) |
 
 **Versioning.** One number, in `extension/static-app/manifest.json`. Local builds raise the fourth part
 (`0.6.21.1`); only the Submit workflow sets a three-part release version (see "Extension versions" above).
 Tags: `v<version>` = GitHub Release, `store-v<version>` = sent to the Chrome Web Store, `edge-v<version>` = sent to
-Edge Add-ons.
+Edge Add-ons, `firefox-v<version>` = sent to Firefox Add-ons.
 
 **Release ceremony** (everything the developer does to ship)
 1. Merge to master.
 2. On the laptop, `tools/test-account`: `npm run check` on master's build, or `npm run certify` after pushing a
    commit checked before the push. It marks the commit "Photo Cleaner test account" on GitHub.
 3. Hand checks in Chrome, as the change needs (`docs/extension-manual-checks.md`).
-4. Actions → **Submit to Chrome Web Store and Edge** → Run workflow on master → "the next patch version" (usual)
+4. Actions → **Submit to Chrome Web Store, Edge and Firefox** → Run workflow on master → "the next patch version" (usual)
    or "the next minor version"; "publish straight away" or "wait for me" (Chrome only: Edge publishes once
-   certified). Only an urgent release ticks "Release without the test account check", with a reason.
-5. If a job fails: **Re-run failed jobs** on that run (not a new run). An Edge failure doesn't stop Chrome, or the
-   other way round.
+   certified, Firefox once signed). Only an urgent release ticks "Release without the test account check", with a reason.
+5. If a job fails: **Re-run failed jobs** on that run (not a new run). A store that fails doesn't stop the
+   others.
 6. `git pull` master (the "Release x.y.z" commit); the next local build is `x.y.z.1`.
 7. If the store description or screenshots changed: paste them in the dashboards (no workflow touches listings).
 
@@ -204,6 +204,8 @@ Edge Add-ons.
   Google sign-in without a stored key (Workload Identity Federation, master only). Environment `chrome-web-store`.
 - `EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID` (variables), `EDGE_API_KEY` (secret, **expires**: renew it in Partner Center →
   Publish API). Environment `edge-add-ons`.
+- `FIREFOX_API_KEY`, `FIREFOX_API_SECRET` (secrets): Mozilla's JWT issuer and secret (Developer Hub → Manage API Keys).
+  Environment `firefox-add-ons`. The first version goes by hand (`docs/firefox-add-ons.md`).
 
 ## Running the extension
 
@@ -215,7 +217,8 @@ Edge Add-ons.
 
 **Firefox (not released yet):** `npm run build:firefox` builds into `extension/dist-firefox/`; load it from
 `about:debugging`. What differs from Chrome, and what the trial must answer: `docs/firefox.md`.
-`npm run package:firefox` makes the add-on and its source ZIP for Mozilla from a release commit (`docs/firefox-add-ons.md`).
+`npm run package:firefox` makes the add-on and its source ZIP for Mozilla; the release workflow runs it
+(`docs/firefox-add-ons.md`).
 
 **Side by side, from a worktree:** `cd extension && npm run try` opens this checkout's build in a Microsoft Edge
 of its own (its own data, sign-in and lab folder; the first time, a copy of the main checkout's), and reopens
