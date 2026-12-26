@@ -141,6 +141,7 @@ export class GoogleTrash implements TrashService {
     const wanted = new Set(dedupKeys);
     const found = new Set<DedupKey>();
     let token: string | null = null;
+    const seenTokens = new Set<string>();
     let pages = 0;
     do {
       if (++pages > MAX_TRASH_PAGES) throw new Error(`The trash is longer than ${MAX_TRASH_PAGES} pages; it can't be checked`);
@@ -155,6 +156,12 @@ export class GoogleTrash implements TrashService {
       if (page.accountFingerprint !== account) throw new Error('The trash was read in a tab signed in to another account');
       for (const key of page.dedupKeys) if (wanted.has(key)) found.add(key);
       token = page.nextPageToken;
+      if (token !== null && seenTokens.has(token)) {
+        // A listing that repeats a page token would never end: Google's answer doesn't fit, so stop, changing nothing.
+        this.noteProblem({ kind: 'PROTOCOL', message: 'Trash page repeated a page token' }, 'list');
+        throw new StopTrashQueue(INCOMPATIBLE_TEXT);
+      }
+      if (token !== null) seenTokens.add(token);
     } while (token !== null && found.size < wanted.size);
     return new Map(dedupKeys.map((k) => [k, found.has(k)]));
   }

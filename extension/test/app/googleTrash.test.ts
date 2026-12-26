@@ -282,6 +282,38 @@ describe('the trash queue with the real trash', () => {
     warn.mockRestore();
   });
 
+  it('a trash listing that repeats a page token stops the account instead of looping', async () => {
+    const { review, google, deps } = await setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let trashReads = 0;
+    deps.trash = new GoogleTrash(async (account, op, params) => {
+      if (op === 'listTrashPage') {
+        trashReads++;
+        return { ok: true, data: { dedupKeys: [], nextPageToken: 'same-token', accountFingerprint: account } };
+      }
+      return google.run(account, op, params);
+    });
+    deps.batchSize = 1;
+    await review.recordDecision('account-a', 'g1', 'APPROVED', [target(1), target(2)], [mk('lib-0'), mk('lib-1'), mk('lib-2')], NOW);
+
+    expect((await processTrashQueue(deps)).waitingReason).toBe(INCOMPATIBLE_TEXT);
+    expect(trashReads).toBe(2);
+    warn.mockRestore();
+  });
+
+  it('an empty trash page that carries a next-page token is followed to the photos after it', async () => {
+    const { review, google, deps } = await setup();
+    deps.trash = new GoogleTrash(async (account, op, params) => {
+      if (op === 'listTrashPage' && params['pageToken'] === undefined) {
+        return { ok: true, data: { dedupKeys: [], nextPageToken: '0', accountFingerprint: account } };
+      }
+      return google.run(account, op, params);
+    });
+    await review.recordDecision('account-a', 'g1', 'APPROVED', [target(1)], [mk('lib-0'), mk('lib-1')], NOW);
+    await processTrashQueue(deps);
+    expect(await review.jobs('account-a', ['COMPLETED'])).toHaveLength(1);
+  });
+
   it('while Google is limiting requests the queue waits, saying so, and contacts Google not at all', async () => {
     const { review, google, deps, later } = await setup();
     await review.recordDecision('account-a', 'g1', 'APPROVED', [target(1)], [mk('lib-0'), mk('lib-1')], NOW);
