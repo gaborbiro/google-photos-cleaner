@@ -110,5 +110,7 @@ The API can't mark favourites, archive or share. In the test account's Edge, on 
   141 duplicate groups are 19 more than planned: the made-up pictures look alike to the AI (92–94% for different
   pictures), so duplicate finding is judged in a second round with real-looking pictures, which the Clutter
   categories need too.
-- Shared: from a second test account (`test2`, its own Edge folder), share an album with `test1` and add photos to
-  it; note it in `by-hand.json`.
+- Shared (done 2026-12-26, `by-hand.json`, `sharedAlbum`): `node shared.mjs` signs in as `test2` (its own Edge folder and
+  `token-test2.json`; test2 must be on the Cloud project's Test users) and uploads 8 made-up photos into one album.
+  Google discontinued the API's album sharing, so by hand: in test2's Edge share the album with test1; in test1's Edge
+  accept it and use "Save photos" on 2 of the 8. Library +2, albums +1; the other 6 are only in the shared album.

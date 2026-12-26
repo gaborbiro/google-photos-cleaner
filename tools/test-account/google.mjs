@@ -40,7 +40,7 @@ function openInTestEdge(url, browserDir) {
 const base64url = (bytes) => bytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 /** The one-time consent: a loopback redirect with PKCE. Resolves with the token answer. */
-async function consent(client, browserDir) {
+async function consent(client, browserDir, scopes = SCOPES) {
   const verifier = base64url(randomBytes(48));
   const challenge = base64url(createHash('sha256').update(verifier).digest());
   const state = base64url(randomBytes(16));
@@ -58,7 +58,7 @@ async function consent(client, browserDir) {
       else reject(new Error(error ? `Google said: ${error}` : 'The answer did not match this sign-in (state).'));
     });
     const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    for (const [k, v] of Object.entries({ client_id: client.id, redirect_uri: redirect, response_type: 'code', scope: SCOPES.join(' '), code_challenge: challenge, code_challenge_method: 'S256', state, access_type: 'offline', prompt: 'consent' })) auth.searchParams.set(k, v);
+    for (const [k, v] of Object.entries({ client_id: client.id, redirect_uri: redirect, response_type: 'code', scope: scopes.join(' '), code_challenge: challenge, code_challenge_method: 'S256', state, access_type: 'offline', prompt: 'consent' })) auth.searchParams.set(k, v);
     console.log('Opening Google\'s sign-in in the test account\'s Edge. Allow access there; this waits.');
     openInTestEdge(auth.toString(), browserDir);
   }).finally(() => server.close());
@@ -76,9 +76,9 @@ async function tokenRequest(form) {
  * Access to the API: the saved tokens in [localDir]/token.json, refreshed when out of date, else a new consent.
  * A testing app's refresh token lasts 7 days; after that it asks for consent again.
  */
-export function signIn(localDir, browserDir) {
+export function signIn(localDir, browserDir, { tokenName = 'token.json', scopes = SCOPES } = {}) {
   const client = readClient(localDir);
-  const tokenPath = join(localDir, 'token.json');
+  const tokenPath = join(localDir, tokenName);
   let saved = existsSync(tokenPath) ? JSON.parse(readFileSync(tokenPath, 'utf8')) : null;
   const save = (answer) => {
     saved = { refresh_token: answer.refresh_token ?? saved?.refresh_token, access_token: answer.access_token, expires_at_ms: Date.now() + (answer.expires_in - 60) * 1000 };
@@ -100,7 +100,7 @@ export function signIn(localDir, browserDir) {
         console.log(`The saved sign-in no longer works (${e.message}); asking again.`);
       }
     }
-    save(await consent(client, browserDir));
+    save(await consent(client, browserDir, scopes));
     return saved.access_token;
   }
 }
