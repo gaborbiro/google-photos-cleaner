@@ -1310,3 +1310,26 @@ describe('other tabs', () => {
     expect(events).toContainEqual({ name: 'feature_failed', params: { feature: 'clutter', reason: 'out_of_memory' } });
   });
 });
+
+describe('photos that leave the library while a review page is open (diagnostics 2026-12-23, "clutter: sorting")', () => {
+  it('the page drops them before the "Sorting…" state is drawn, with no error, and never offers a protected or unknown photo', async () => {
+    const { fake, model, view } = await opened();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    model.openReview('receipts');
+    expect(view().page!.count).toBe(30);
+    // A scan finished: r-10 and r-11 are no longer in the library, so the categories are sorted again.
+    for (const key of ['r-10', 'r-11']) { fake.photos.delete(mk(key)); fake.places = fake.places.filter((p) => p.mediaKey !== mk(key)); }
+    const seen: (number | undefined)[] = [];
+    model.subscribe(() => seen.push(model.getView().page?.count));
+    model.libraryChanged();
+    await settle();
+    expect(errors).not.toHaveBeenCalled();
+    expect(view().failureText).toBeNull();
+    expect(view().page!.count).toBe(28);
+    expect(seen.every((c) => c === 28)).toBe(true);
+    // Protection is still checked: the album photo and the (unprotected) favourite are not trashable, the rest are.
+    model.selectAll();
+    model.markSelected();
+    expect(view().page!.trashButtonText).toBe('Trash marked (27)');
+  });
+});

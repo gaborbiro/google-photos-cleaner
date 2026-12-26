@@ -724,6 +724,10 @@ export class CategoriesModel {
       this.library = library;
       this.kept = new Set(library.kept.keys());
       this.batchList = batches;
+      // Every open page shows the new library's photos at once: it is drawn at the "Sorting…" step below, before the
+      // sorting is done, and a photo that left the library since the page was built must not still be on it.
+      this.regroup();
+      this.refreshPages();
       if (!library.blocked) {
         // Sorted again when the photos change, or which of them are in Google's screenshot album (a new scan).
         const keys = [...library.photos.values()].map((p) => `${p.mediaKey}${p.googleScreenshot ? ' google' : ''}`).sort().join('\n');
