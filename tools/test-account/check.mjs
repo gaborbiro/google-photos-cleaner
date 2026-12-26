@@ -21,8 +21,8 @@ import { compareSpeed } from './speed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
-/** --local: don't mark the tested commit on GitHub (release.mjs). */
-const LOCAL = process.argv.includes('--local');
+/** --mark: mark the tested commit on GitHub (release.mjs). Off by default: the mark comes from npm run release-check, which runs this check as its last step. */
+const MARK = process.argv.includes('--mark');
 const ACCOUNT = 'test1';
 const PORT = 9333;
 /** How long the library read may take: about 6 minutes on 2026-12-14; slow days took 8 times as long for others. */
@@ -162,11 +162,11 @@ try {
 }
 writeFileSync(join(checksDir, `${name}.json`), JSON.stringify(saved, null, 2));
 say(saved.commit ? `It counts for commit ${saved.commit.slice(0, 7)}.` : `It counts for no commit: ${saved.notForCommit}.`);
-if (!LOCAL) {
+if (MARK) {
   try {
     say(markOnGitHub(REPO, saved));
   } catch (e) {
-    say(`NOT MARKED ON GITHUB: ${e.message} Run npm run certify to try again.`);
+    say(`NOT MARKED ON GITHUB: ${e.message}`);
   }
 }
 say(`Result in ${join(checksDir, `${name}.json`)}`);

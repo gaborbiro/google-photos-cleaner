@@ -7,14 +7,18 @@ the laptop hasn't vouched for (the user, 2026-12-18).
 
 ## How
 
-1. `npm run check` (in `tools/test-account`) works out which commit it tests (`release.mjs`). It counts for a commit
+1. `npm run release-check` (in `tools/test-account`) runs, in order, the shared-photo trash-and-restore check, the write
+   canary (an ordinary eligible photo trashed and restored through the real queue) and the library check (a read
+   compared with the baseline, speed included). A step that fails doesn't stop the next. The daily `npm run check`
+   alone marks nothing (`--mark` makes it). The run works out which commit it tests (`release.mjs`). It counts for a commit
    only when nothing in the build's sources (`extension`, `features`, `repositories`, the Gradle files) is
    uncommitted, and the build (`extension/dist-app`) was made after the last change to them, and neither changed
    during the check. Otherwise it still checks, but says what it counts for no commit and why.
 2. When it counts for a commit that GitHub has, it marks that commit with a commit status named **Photo Cleaner test
-   account**: passed, or failed with what it found (a count, "slower than usual", "Scan not responding"). A check that
-   couldn't run (a sign-in is needed) marks nothing. `npm run check -- --local` marks nothing.
+   account**: passed only if every step passed, or failed with the steps that did ("shared-photo trash failed"). A run
+   where a step couldn't run (a sign-in is needed) marks nothing. `npm run release-check -- --local` marks nothing.
 3. A commit checked before it was pushed: after pushing, `npm run certify` marks it from the saved result
+   (`~/PhotoCleaner-test/checks/releases/`)
    (`npm run certify -- <commit>` for another). A push keeps a commit's ID; a rebase or amend doesn't, and then it is
    other code and needs another check.
 4. Submit to Chrome Web Store first runs `extension/scripts/testAccountGate.mjs`: master's commit (the one before its
@@ -35,4 +39,6 @@ written in the run's summary, as a warning, and in the "Release x.y.z" commit.
 
 - How old the check is: a pass a week ago on the same commit still counts. The daily check would have marked it
   failed since, if Google had changed.
-- Step 2 (the AI analysis) and the other tabs: that is M7's release run, not built yet.
+- Step 2 (the AI analysis from a clean start), Duplicates and Clutter on real-looking pictures, restart and resume,
+  and erasing data: M7's release run, not built yet. (Search, protection and the trash queue are exercised by the
+  two write steps.)

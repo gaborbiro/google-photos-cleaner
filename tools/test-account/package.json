@@ -8,6 +8,8 @@
     "open": "node open.mjs",
     "check": "node check.mjs",
     "trash": "node trash.mjs",
+    "canary": "node canary.mjs",
+    "release-check": "node release-check.mjs",
     "certify": "node certify.mjs",
     "media": "node fill.mjs --media",
     "expected": "node fill.mjs --expected",

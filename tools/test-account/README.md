@@ -86,8 +86,9 @@ Register-ScheduledTask -TaskName 'Photo Cleaner test check' -Action $action -Tri
 **The release gate** (`release.mjs`, `docs/test-account-gate.md`): a check of a committed build marks that commit on
 GitHub ("Photo Cleaner test account": passed or failed), and Submit to Chrome Web Store won't release a commit
 without a pass, unless told to skip it with a reason. It says which commit it counts for, or why none (uncommitted
-changes, a build older than the sources). Checked before pushing: push, then `npm run certify`. `npm run check --
---local` marks nothing.
+changes, a build older than the sources). The mark comes from `npm run release-check` (below), not from the daily
+check (`npm run check -- --mark` still marks). Checked before pushing: push, then `npm run certify`.
+`npm run release-check -- --local` marks nothing.
 
 **Speed** (`speed.mjs`): this laptop is the benchmark. Each result keeps Step 1's timings by part, whether the laptop
 was plugged in (at the start and the end) and Edge's version. Photo Cleaner's own share of the read (its pauses and
@@ -114,6 +115,21 @@ The API can't mark favourites, archive or share. In the test account's Edge, on 
   `token-test2.json`; test2 must be on the Cloud project's Test users) and uploads 8 made-up photos into one album.
   Google discontinued the API's album sharing, so by hand: in test2's Edge share the album with test1; in test1's Edge
   accept it and use "Save photos" on 2 of the 8. Library +2, albums +1; the other 6 are only in the shared album.
+
+## The release check
+
+```
+cd tools/test-account
+npm run release-check          # npm run release-check -- --local marks nothing on GitHub
+```
+
+Run it before every release (about 15 to 25 minutes). It runs, one after the other, `trash.mjs` (below), `canary.mjs`
+(the top Search result, an ordinary eligible photo, is trashed through the real queue, confirmed in Google's trash,
+restored) and `check.mjs` (the library read compared with the baseline, last, so it also shows the two write steps
+left the library as it was). A failing step doesn't stop the next. All three must pass for the mark on GitHub that
+Submit to Chrome Web Store asks for (`docs/test-account-gate.md`). Result: `checks/releases/<time>.json`. Exit code 0:
+all passed; 1: a step failed; 2: a step couldn't run. Each step also runs alone: `npm run trash`, `npm run canary`,
+`npm run check`. `driver.mjs` is what the two write steps share.
 
 ## The shared-photo trash check
 
