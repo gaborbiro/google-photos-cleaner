@@ -114,3 +114,20 @@ The API can't mark favourites, archive or share. In the test account's Edge, on 
   `token-test2.json`; test2 must be on the Cloud project's Test users) and uploads 8 made-up photos into one album.
   Google discontinued the API's album sharing, so by hand: in test2's Edge share the album with test1; in test1's Edge
   accept it and use "Save photos" on 2 of the 8. Library +2, albums +1; the other 6 are only in the shared album.
+
+## The shared-photo trash check
+
+```
+cd tools/test-account
+npm run trash          # npm run trash -- --dry stops before anything is trashed
+```
+
+Writes to test1 (made-up photos only): the 2 photos saved from test2's shared album are copies in test1's library
+that the shared album keeps protected ("in an album", matched by dedup key). It finds them in the extension's
+database, checks Search does not offer them, turns "in an album" protection off in Settings, finds them in Search
+(its model, by key: Search keeps only a query's 300 best matches, so it tries several queries), marks exactly those
+two, presses Trash and "Move to trash", waits until the queue has read both back from Google Photos' trash
+(COMPLETED), presses Undo and waits until both are RESTORED, and always turns the protection back on. Exit code 0:
+passed; 1: differs or failed; 2: couldn't run. It needs the scan to have read the shared album (run `npm run check`
+first after changing the shared album) and the analysis to have covered the 2 photos.
+
