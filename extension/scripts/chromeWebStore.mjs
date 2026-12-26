@@ -52,11 +52,12 @@ export async function submitToChromeWebStore({ publisherId, extensionId, version
 
 /**
  * Marks the commit of release v<version> as sent to a store with <prefix>-v<version>: store-v<version> for the
- * Chrome Web Store, edge-v<version> for Edge Add-ons (edgeAddOns.mjs). A rerun finds it in place.
+ * Chrome Web Store, edge-v<version> for Edge Add-ons (edgeAddOns.mjs), firefox-v<version> for Firefox Add-ons (firefoxAddOns.mjs). A rerun
+ * finds it in place.
  */
 export async function tagStoreSubmission({ repository, version, token, prefix = 'store', fetcher = fetch }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !/^\d+\.\d+\.\d+$/.test(version ?? '') || !token) throw new Error('Repository, version and GitHub token are required to tag the submission.');
-  if (!['store', 'edge'].includes(prefix)) throw new Error(`Unknown store tag prefix ${prefix}.`);
+  if (!['store', 'edge', 'firefox'].includes(prefix)) throw new Error(`Unknown store tag prefix ${prefix}.`);
   const base = `https://api.github.com/repos/${repository}/git`;
   const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
   const request = async (method, url, body, missing = false) => {
@@ -76,6 +77,16 @@ export async function tagStoreSubmission({ repository, version, token, prefix = 
   }
   await request('POST', `${base}/refs`, { ref: `refs/tags/${tag}`, sha: release.object.sha });
   return { tag, commit: release.object.sha, created: true };
+}
+
+/** Whether <prefix>-v<version> exists: that version went to that store already, so a rerun sends nothing. */
+export async function sentToStore({ repository, version, token, prefix, fetcher = fetch }) {
+  const tag = `${prefix}-v${version}`;
+  const response = await fetcher.call(globalThis, `https://api.github.com/repos/${repository}/git/ref/tags/${tag}`, {
+    method: 'GET', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(60_000) });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`GitHub GET failed (HTTP ${response.status}) while looking for tag ${tag}.`);
+  return true;
 }
 
 if (import.meta.main) {

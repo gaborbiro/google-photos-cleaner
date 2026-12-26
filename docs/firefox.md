@@ -121,8 +121,8 @@ Go through these in order; each one can end the trial.
 ## What remains after a good trial
 
 - **Releasing.** The package, the sources for Mozilla's reviewers and the listing are ready
-  ([firefox-add-ons.md](firefox-add-ons.md)). Still missing: a Firefox step in the release workflow
-  (`docs/github-releases.md`), and "Add to Firefox" on the website once the listing is live.
+  ([firefox-add-ons.md](firefox-add-ons.md)), and the release workflow sends each version to Mozilla once the
+  first is submitted by hand. Still missing: "Add to Firefox" on the website once the listing is live.
 - **Firefox in `npm run full` and CI**, `npm run try` for Firefox (`web-ext run`), and a Firefox column in
   `extension-manual-checks.md`.
 - **Usage statistics** (above).

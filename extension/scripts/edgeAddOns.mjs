@@ -4,7 +4,7 @@
 // certification), wait for that. Microsoft publishes it after certification; the API has no way to hold it.
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { tagStoreSubmission } from './chromeWebStore.mjs';
+import { sentToStore, tagStoreSubmission } from './chromeWebStore.mjs';
 
 const API = 'https://api.addons.microsoftedge.microsoft.com/v1';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,12 +66,8 @@ export async function submitToEdgeAddOns({ productId, clientId, apiKey, version,
 }
 
 /** Whether edge-v<version> exists: that version went to Edge already, so a rerun sends nothing. */
-export async function sentToEdge({ repository, version, token, fetcher = fetch }) {
-  const response = await fetcher.call(globalThis, `https://api.github.com/repos/${repository}/git/ref/tags/edge-v${version}`, {
-    method: 'GET', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(60_000) });
-  if (response.status === 404) return false;
-  if (!response.ok) throw new Error(`GitHub GET failed (HTTP ${response.status}) while looking for tag edge-v${version}.`);
-  return true;
+export function sentToEdge(options) {
+  return sentToStore({ ...options, prefix: 'edge' });
 }
 
 if (import.meta.main) {

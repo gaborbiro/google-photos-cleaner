@@ -30,7 +30,7 @@ It is the same ZIP the Chrome Web Store gets: the manifest has no `key`, so Edge
 and no developer pages. Edge runs Chrome extensions as they are: everything Photo Cleaner uses (offscreen
 documents, WebGPU) works in Edge, which `npm run try` already uses.
 
-Each later release goes to Edge with the Chrome one: **Submit to Chrome Web Store and Edge** (Actions) sends the same
+Each later release goes to Edge with the Chrome one: **Submit to Chrome Web Store, Edge and Firefox** (Actions) sends the same
 ZIP to both (see [Submitting from GitHub](#submitting-from-github)). It sends only the package: the listing below is
 still typed in Partner Center by hand. By hand instead: Partner Center → the extension → **Update** → upload that
 release's ZIP → Publish.

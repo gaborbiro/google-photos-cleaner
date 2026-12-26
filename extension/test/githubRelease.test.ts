@@ -84,3 +84,22 @@ it('never publishes when GitHub cannot verify the uploaded ZIP', async () => {
   await expect(publishRelease(options)).rejects.toThrow('could not be verified');
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
+
+it('publishes only once the Firefox ZIPs are up too, and refuses ones named for another version', async () => {
+  const responses: Array<[number, unknown]> = [];
+  const { options, asset, release, fetcher } = fixture(responses);
+  const otherPaths = ['photo-cleaner-firefox-0.4.73.zip', 'photo-cleaner-firefox-0.4.73-source.zip'].map((name) => join(dir, name));
+  for (const path of otherPaths) writeFileSync(path, 'synthetic Firefox archive');
+  const uploaded = { state: 'uploaded', size: 'synthetic Firefox archive'.length };
+  // The first ZIP is up from an earlier try; the second Firefox upload fails: still a draft.
+  responses.push([404, {}], [200, { ...release, assets: [asset] }], [201, uploaded], [500, {}]);
+  await expect(publishRelease({ ...options, otherPaths })).rejects.toThrow('release remains unpublished');
+  responses.push([404, {}], [200, { ...release, assets: [asset] }], [201, uploaded], [201, uploaded], [200, { ...release, draft: false }]);
+  expect(await publishRelease({ ...options, otherPaths })).toBe(release.html_url);
+  const calls = fetcher.mock.calls as unknown as Array<[string, RequestInit]>;
+  expect(calls.slice(6, 8).map(([url]) => new URL(url).searchParams.get('name'))).toEqual(['photo-cleaner-firefox-0.4.73.zip', 'photo-cleaner-firefox-0.4.73-source.zip']);
+  // Published without them: never changed afterwards.
+  responses.push([404, {}], [200, { ...release, draft: false, assets: [asset] }]);
+  await expect(publishRelease({ ...options, otherPaths })).rejects.toThrow('refusing to overwrite');
+  await expect(publishRelease({ ...options, otherPaths: [join(dir, 'photo-cleaner-firefox-0.4.74.zip')] })).rejects.toThrow('does not match its version');
+});

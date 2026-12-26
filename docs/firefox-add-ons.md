@@ -18,26 +18,50 @@ Developer Hub: https://addons.mozilla.org/developers/
 
 ## Each release
 
-1. Release as usual: Actions → **Submit to Chrome Web Store and Edge**. It makes the commit "Release x.y.z".
-2. `git pull` master. Before any other commit, make the two files (a few minutes; JDK 21 or later):
+Actions → **Submit to Chrome Web Store, Edge and Firefox**, as for the other stores. Nothing to build or upload by
+hand: Build and Package makes the two Firefox ZIPs and attaches them to the GitHub Release, and the `submit-firefox`
+job sends them to Mozilla.
 
-   ```
-   cd extension
-   npm run package:firefox
-   ```
+- `photo-cleaner-firefox-x.y.z.zip`: the add-on.
+- `photo-cleaner-firefox-x.y.z-source.zip`: the sources, with build steps for the reviewers. The add-on is built from
+  an unpacked copy of it with the reviewers' own commands, so theirs matches.
 
-   - `release/photo-cleaner-firefox-x.y.z.zip`: the add-on.
-   - `release/photo-cleaner-firefox-x.y.z-source.zip`: the sources, with build steps for the reviewers.
+`npm run package:firefox -- --trial` makes them on the laptop, to check the packaging; never upload those.
 
-   The add-on is built from an unpacked copy of the source ZIP with the reviewers' own commands, so theirs matches.
-   `npm run package:firefox -- --trial` tries the packaging on a local version; never upload what it makes.
-3. Developer Hub → **Submit a New Add-on** (later: the add-on → **Upload New Version**) → **On this site**.
-4. Upload the add-on ZIP. Expect no errors and about a dozen warnings; the source ZIP's README explains each kind.
-   Platforms: **Firefox** only, not Firefox for Android.
-5. "Do you need to submit source code?" → **Yes** → the source ZIP. Every version needs its own.
-6. First time: fill in the listing below. Then submit.
+## First submission
 
-The release workflow doesn't send anything to Mozilla yet.
+By hand, once, as the listing is written then:
+
+1. Run the release workflow. Without a listing, its Firefox job only warns.
+2. Download the two `photo-cleaner-firefox` ZIPs from the
+   [latest release](https://github.com/gaborbiro/google-photos-cleaner/releases/latest).
+3. Developer Hub → **Submit a New Add-on** → **On this site**. Upload the add-on ZIP. Expect no errors and about a
+   dozen warnings; the source ZIP's README explains each kind. Platforms: **Firefox** only, not Firefox for Android.
+4. "Do you need to submit source code?" → **Yes** → the source ZIP.
+5. Fill in the listing below, with the notes for the reviewers, and submit.
+
+## Submitting from GitHub
+
+The `submit-firefox` job of `.github/workflows/submit-to-chrome-web-store.yml` runs beside the Chrome and Edge jobs,
+unless "Also send it to Firefox Add-ons" is unticked (`extension/scripts/firefoxAddOns.mjs`, with
+[Mozilla's API](https://mozilla.github.io/addons-server/topics/api/addons.html) v5). It uploads the add-on, waits for
+Mozilla's checks, sends it with its sources, copies the last version's notes for the reviewers (so the test account
+stays at Mozilla and is in no GitHub setting), and tags the commit `firefox-v<version>`. A rerun sends nothing twice.
+Mozilla publishes it once signed; the API can't hold it back. It changes nothing else on the listing.
+
+Until it is set up, or while there is no listing, the job warns "Not sent to Firefox" and does nothing else.
+
+One-time setup:
+
+1. Developer Hub → [Manage API Keys](https://addons.mozilla.org/developers/addon/api/key/) → generate credentials.
+2. GitHub → Settings → Secrets and variables → Actions → **Secrets**:
+
+   | Name | Value |
+   |---|---|
+   | `FIREFOX_API_KEY` | JWT issuer (`user:…`) |
+   | `FIREFOX_API_SECRET` | JWT secret |
+
+3. Optional: Settings → Environments → `firefox-add-ons` (the first run creates it) → Required reviewers.
 
 ## Listing
 
