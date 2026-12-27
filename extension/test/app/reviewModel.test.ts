@@ -157,7 +157,7 @@ describe('the Duplicates review', () => {
   it('shows the first group with the proposals selected for the trash', async () => {
     const { view } = await opened();
     expect(view()).toMatchObject({
-      groupsText: '2 groups (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null,
+      groupsText: '2 groups (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null, stillLookingText: null,
       ruleText: 'Photos count as duplicates when they are at least 91.5% similar and taken within 2 minutes of each other. ' +
         'Each says how close it is to the keeper: practically identical from 97.0%, very close from 95.0%, otherwise similar, check it. ' +
         'Nothing is trashed without your approval.',
@@ -722,6 +722,19 @@ describe('the Duplicates review', () => {
     review.show();
     await settle();
     expect(view().notAnalysedText).toBeNull();
+  });
+
+  it('while the analysis runs, a quiet "still looking" note (with a spinner) stands in for the warning about photos not analysed yet', async () => {
+    const fakes = new Fakes();
+    fakes.notAnalysed = 437;
+    const { review, view } = await opened(fakes);
+    expect(view().stillLookingText).toBeNull();
+    review.setAnalysing(true);
+    expect(view().stillLookingText).toBe('Still looking through your photos, more may turn up.');
+    expect(view().notAnalysedText).toBeNull();
+    review.setAnalysing(false);
+    expect(view().stillLookingText).toBeNull();
+    expect(view().notAnalysedText).toMatch(/^437 photos are not analysed yet,/);
   });
 
   it('a missing preview says so; the trash queue line counts the jobs', async () => {

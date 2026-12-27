@@ -5,7 +5,7 @@
 // what applies to all of them: the protection choices, usage statistics, diagnostics, the version
 // and erasing.
 
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addressAccount, erasedNotice, erasedSearch, reviewAccount, reviewPageView } from '../shared/jobView';
 import type { Erased } from '../shared/store';
@@ -15,6 +15,7 @@ import { tabSurface } from '../shared/usageClient';
 import { LOCAL_BUILD, WORKTREE } from '../shared/version';
 import { extensionVersion, openPhotos, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
+import { useRevealView, useTabReveal } from '../ui/revealHooks';
 import { QueueProblemsModel } from '../duplicates/queueProblems';
 import { DuplicatesReview } from '../duplicates/reviewModel';
 import { reviewDeps } from '../duplicates/session';
@@ -43,6 +44,15 @@ function afterErase(erased: Erased): void {
 }
 
 const ERASED = erasedNotice(location.search);
+
+/** Sparks flying out of a tab that bursts in (drawn by CSS; each flies along its own angle). */
+function Sparkles() {
+  return (
+    <span className="sparkles" aria-hidden="true">
+      {Array.from({ length: 10 }, (_, i) => <span key={i} className="spark" style={{ '--a': `${i * 36}deg`, '--d': `${i % 2 === 0 ? 46 : 34}px` } as CSSProperties} />)}
+    </span>
+  );
+}
 
 /** The Settings tab's gear (Tabler's "settings" icon, MIT). */
 function GearIcon() {
@@ -92,7 +102,6 @@ function Review() {
   useEffect(() => {
     document.title = documentTitle;
   }, [documentTitle]);
-  useSpinningTabIcon(page.tabIconSpinning);
   const { refreshKey, workTabs } = page;
   // A tab that isn't drawn (a library never scanned shows Scan alone) is not left open, whatever the address or memory asked for.
   useEffect(() => {
@@ -103,6 +112,10 @@ function Review() {
   const search = useMemo(() => (selected === null ? null : new SearchModel(searchDeps(selected))), [selected]);
   const categories = useMemo(() => (selected === null ? null : new CategoriesModel(categoriesDeps(selected))), [selected]);
   const stats = useMemo(() => (selected === null ? null : new EmbeddingStats(embeddingStatsDeps(selected))), [selected]);
+  // The work tabs appear when there is something in them, bursting in while the Scan tab is looked at (tabReveal.ts).
+  const reveal = useTabReveal(selected, page.revealFacts, duplicates, page.duplicatesStep, tab);
+  const revealView = useRevealView(reveal);
+  useSpinningTabIcon(page.tabIconSpinning, revealView.waiting);
   useEffect(() => {
     if (stats === null) return;
     let alive = true;
@@ -174,6 +187,11 @@ function Review() {
   // The pinned action bars sit right under the tabs, however tall they wrap.
   const tabs = useRef<HTMLElement>(null);
   usePinnedHeight(tabs, '--tabs-h');
+  // Each burst brings the tab bar into view first, so it is seen happening.
+  const { bursts } = revealView;
+  useEffect(() => {
+    if (bursts > 0) tabs.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [bursts]);
   // Where the Categories tab draws the categories open for review: in this row, right after its own tab.
   const [pageTabsSlot, setPageTabsSlot] = useState<HTMLElement | null>(null);
   // A click on a main tab. Categories shows its list: each category open for review has a tab of its own after it.
@@ -211,9 +229,12 @@ function Review() {
         )}
       </header>
       <nav className="tabs" ref={tabs}>
-        {page.workTabs.map((t) => (
+        {reveal.shownTabs(page.workTabs).map((t) => (
           <Fragment key={t}>
-            <button tabIndex={-1} className={t === tab ? 'tab selected' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>{page.tabLabels[t]}</button>
+            <button tabIndex={-1} className={`${t === tab ? 'tab selected' : 'tab'}${reveal.playing(t) ? ` reveal-burst reveal-${t}` : ''}`} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>
+              {page.tabLabels[t]}
+              {reveal.playing(t) && <Sparkles />}
+            </button>
             {t === 'categories' && <span className="page-tabs-slot" ref={setPageTabsSlot} />}
           </Fragment>
         ))}
@@ -244,7 +265,7 @@ function Review() {
           {opened.has('scan') && (
             <ScrollFrame className="scan-tab" active={tab === 'scan'}>
               <UsageCard place="question" />
-              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" />}
+              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" duplicatesShown={revealView.state.duplicates !== 'hidden' && revealView.state.duplicates !== 'waiting'} />}
               {page.otherAccounts.length > 0 && (
                 <section className="card other-accounts">
                   <h2>Other accounts on this computer</h2>

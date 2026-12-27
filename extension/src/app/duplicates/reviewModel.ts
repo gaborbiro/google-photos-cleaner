@@ -137,6 +137,8 @@ export interface DuplicatesView {
   ruleText: string | null;
   /** Photos the AI has not analysed yet are in no group, so a moment already decided can come back with one. */
   notAnalysedText: string | null;
+  /** While the analysis still runs: a quiet note, drawn with a small spinner, that more may turn up (in place of [notAnalysedText]). */
+  stillLookingText: string | null;
   blockedText: string | null;
   emptyText: string | null;
   problemText: string | null;
@@ -254,6 +256,8 @@ export class DuplicatesReview {
   private settings: ReviewQueue['settings'] | null = null;
   private similarityBreaks: SimilarityBreaks | null = null;
   private notAnalysed = 0;
+  /** The analysis is running: photos not analysed yet are being looked at, not forgotten. */
+  private analysing = false;
   private notice: Notice | null = null;
   private sequence = 0;
   private kept: ReadonlyMap<MediaKey, KeptBy> = new Map();
@@ -321,6 +325,27 @@ export class DuplicatesReview {
   show(): void {
     this.analysisChanged = true;
     this.rebuild();
+  }
+
+  /** How many groups are known (decided ones too): none before the first build. */
+  groupsFound(): number {
+    return this.totalGroups;
+  }
+
+  /**
+   * The Duplicates tab hasn't appeared yet, and the analysis went on: finds out whether there is a group to show it for. The
+   * first time it builds, after that as [analysisGrew] does.
+   */
+  /** Whether the analysis is running now (the Scan tab's job), which changes what is said of photos not analysed yet. */
+  setAnalysing(analysing: boolean): void {
+    if (this.analysing === analysing) return;
+    this.analysing = analysing;
+    this.publish();
+  }
+
+  buildForReveal(): void {
+    if (this.loaded) this.analysisGrew();
+    else this.show();
   }
 
   /**
@@ -878,7 +903,8 @@ export class DuplicatesReview {
           `${VERY_CLOSE.toLowerCase()} from ${percent(this.similarityBreaks.veryClose)}, otherwise ${SIMILAR_CHECK_IT.toLowerCase()}. ` +
           'Nothing is trashed without your approval.'
         : null,
-      notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0
+      stillLookingText: loaded && this.blocked === null && this.analysing ? 'Still looking through your photos, more may turn up.' : null,
+      notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0 && !this.analysing
         ? `${count(this.notAnalysed, 'photo is', 'photos are')} not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. ` +
           'Check for new photos on the Scan tab to analyse them.'
         : null,

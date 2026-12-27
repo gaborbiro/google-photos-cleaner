@@ -6,7 +6,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -238,6 +238,8 @@ describe('one Scan in two stages', () => {
     const downloading = scanView(scanned, reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: 42, photos: 17_202 }, 1), NOW, 'tab');
     expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
+    // Until the Duplicates tab has appeared, the hint says it is coming; "start reviewing now" only once it is there.
+    expect(scanView(scanned, analysing, NOW, 'tab', false).hint).toBe(DUPLICATES_COMING_HINT);
     const view = scanView(scanned, analysing, NOW, 'tab');
     expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hint: START_NOW_HINT, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
     // No total and no time left: going newest first, either would read as nearly done (2026-12-27).

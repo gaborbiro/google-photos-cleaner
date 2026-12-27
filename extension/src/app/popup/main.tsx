@@ -11,6 +11,10 @@ function Popup() {
   usePageWatch('popup');
   useStartOverWhenErased();
   const { view, scan, analysis, report, launch, allowAccess, showPhotos } = useSignedInScan();
+  // Firefox leaves the popup open after the review tab opens (Chrome closes it on its own), so it is closed here once the request is sent.
+  const openReview = () => {
+    void send({ kind: 'app-open-review', account: view.account, tab: launch.tab }).then(() => window.close());
+  };
   return (
     <main className="popup">
       <header>
@@ -29,7 +33,7 @@ function Popup() {
       {view.account && (
         <div className="launch">
           {/* Pinned to the popup's bottom (app.css), so the way on is one click away however long the card above is. */}
-          <button className="primary" onClick={() => void send({ kind: 'app-open-review', account: view.account, tab: launch.tab })}>{launch.text} <span aria-hidden="true">↗</span></button>
+          <button className="primary" onClick={openReview}>{launch.text} <span aria-hidden="true">↗</span></button>
         </div>
       )}
     </main>

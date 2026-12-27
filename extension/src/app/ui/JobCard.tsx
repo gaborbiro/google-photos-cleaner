@@ -11,8 +11,8 @@ import { USAGE_CONFIG } from '../shared/usage';
 import { allowSiteAccess, extensionVersion, logFailure, openPhotos, send, setAutoAnalysisLimit, setProtectionChoices, store, useClock, useProblems, useStorageProblem, useUsageAnswer } from './hooks';
 
 /** One Scan in two stages: reading the photo list, then analysing the new photos. */
-export function ScanCard({ account, scan, analysis, report, surface }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface }) {
-  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion());
+export function ScanCard({ account, scan, analysis, report, surface, duplicatesShown = true }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface; duplicatesShown?: boolean }) {
+  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion(), duplicatesShown);
   const act = (action: ScanAction, target: typeof view.target, actionLabel: string) => {
     if (action === 'open-photos') void openPhotos();
     else if (action === 'allow-access') void allowSiteAccess();

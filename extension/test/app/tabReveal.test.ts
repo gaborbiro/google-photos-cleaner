@@ -126,6 +126,20 @@ describe('the reveal', () => {
     expect(state().duplicates).toBe('hidden'); // a burst's timer does not bring it back
   });
 
+  it('a tab someone is on is simply there, without a burst; Scan and Settings change nothing', () => {
+    const { reveal, memory, state } = make();
+    reveal.update(NOTHING, true);
+    reveal.open('scan');
+    reveal.open('settings');
+    expect(state()).toEqual({ duplicates: 'hidden', search: 'hidden', categories: 'hidden' });
+    reveal.open('duplicates');
+    expect(state().duplicates).toBe('shown');
+    expect(memory.shown).toEqual(new Set(['duplicates']));
+    expect(reveal.getView().bursts).toBe(0);
+    reveal.update(only('duplicates'), true);
+    expect(reveal.getView().bursts).toBe(0);
+  });
+
   it('tells its listeners when the view changes', () => {
     const { reveal } = make();
     let heard = 0;

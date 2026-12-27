@@ -222,6 +222,7 @@ const photosOpened = () => vi.waitFor(() => expect(requests('app-open-photos')).
 
 beforeEach(() => {
   vi.resetModules();
+  vi.spyOn(window, 'close').mockImplementation(() => {}); // the popup closes itself after opening the review tab
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.stubGlobal('indexedDB', new IDBFactory()); // each test its own saved data
@@ -469,13 +470,15 @@ describe('the pages draw', () => {
     expect(root.querySelectorAll('.scan-step')).toHaveLength(0);
     expect(root.textContent).not.toContain('Never trashed');
     await click(root, 'Scan library');
-    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Duplicates', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
     await shows(root, 'Read your library', 'Find duplicates and clutter');
-    // Each tab still says what to do first while there is no finished scan.
-    await click(root, 'Duplicates');
-    await shows(root, 'Open Scan');
-    await click(root, 'Search');
-    await shows(root, 'Open Scan');
+    // Nothing to look at yet: the work tabs stay away until there is something in them (shared/tabReveal.ts).
+    expect(tabs()).toEqual(['Scan (scanning)', 'Settings']);
+    // 1,000 photos analysed: Search and Clutter burst in, with sparks, while the Scan tab is looked at; Duplicates waits for a group.
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 5_000, analysed: 1_000, newPhotos: 5_000, newAnalysed: 1_000 }, NOW));
+    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
+    expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(2);
+    expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
   });
 
   it('after the data was erased the review tab says so, and offers erasing even with no account signed in', async () => {
@@ -1093,6 +1096,8 @@ describe('clicks and keys reach what they should', () => {
     expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Open in tab ↗']);
     await click(root, 'Open in tab');
     expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: null }]);
+    // Firefox leaves the popup open after the tab opens; Chrome closes it itself: so it closes itself, once the request is sent.
+    await vi.waitFor(() => expect(window.close).toHaveBeenCalledTimes(1));
   });
 
   it('popup: with groups waiting its button offers to review them, opening the review tab on Duplicates', async () => {
@@ -1819,6 +1824,10 @@ describe('the Categories tab', () => {
 
     await jobs.update(jobId('analysis', 'account-a'), (job) => endJob(job!, 'completed', null, NOW));
     await vi.waitFor(() => expect(shippedReads.count).toBe(1), { timeout: 3_000 });
+    // Clutter was due while someone was on Duplicates: it waits for them to look at Scan, then bursts in.
+    expect([...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent)).not.toContain('Clutter');
+    await click(root, 'Scan');
+    await vi.waitFor(() => expect([...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent?.trim())).toContain('Clutter'), { timeout: 3_000 });
     await click(root, 'Clutter');
     await shows(root, 'Probably clutter', 'A few more');
     expect(shippedReads.count).toBe(1);

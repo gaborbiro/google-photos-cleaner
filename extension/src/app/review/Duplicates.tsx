@@ -100,6 +100,7 @@ function Status({ view, protectionText, openScan, openSettings }: { view: Duplic
         </div>
       )}
       {view.groupsText && <strong>{view.groupsText}</strong>}
+      {view.stillLookingText && <span className="muted still-looking"><span className="spinner-inline" aria-hidden="true" /> {view.stillLookingText}</span>}
       {view.notAnalysedText && <span className="warn">{view.notAnalysedText}</span>}
       {view.queueText && <span className="muted">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}
@@ -130,6 +131,9 @@ export function Duplicates({ review, stats, active, refreshKey, analysisStep, pr
     if (refreshKey !== null) review.show();
   }, [review, refreshKey]);
   // While the analysis runs, and this tab is shown, again each time it has gone a step on (the page's duplicatesStep).
+  useEffect(() => {
+    review.setAnalysing(analysisStep !== null);
+  }, [review, analysisStep !== null]);
   useEffect(() => {
     if (active && analysisStep !== null) review.analysisGrew();
   }, [review, active, analysisStep]);

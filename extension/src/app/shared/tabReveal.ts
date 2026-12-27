@@ -119,6 +119,22 @@ export class TabReveal {
     if (remembered) this.publish();
   }
 
+  /**
+   * [tab] is the open tab (a link or the last visit asked for it): a tab someone is on never vanishes, so if it has not appeared
+   * yet it is simply there, without a burst.
+   */
+  open(tab: ReviewTab): void {
+    if (!isRevealTab(tab) || this.state[tab] === 'shown' || this.state[tab] === 'playing') return;
+    this.state[tab] = 'shown';
+    this.save();
+    this.publish();
+  }
+
+  /** Whether [tab] is bursting in now. */
+  playing(tab: ReviewTab): boolean {
+    return isRevealTab(tab) && this.state[tab] === 'playing';
+  }
+
   /** [allowed] tabs, less the work tabs that haven't appeared. A tab that is playing is there. */
   shownTabs(allowed: readonly ReviewTab[]): ReviewTab[] {
     return allowed.filter((tab) => !isRevealTab(tab) || this.state[tab] === 'playing' || this.state[tab] === 'shown');
