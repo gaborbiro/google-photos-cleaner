@@ -1426,6 +1426,26 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({ status: 'running', fullSpeed: false }));
   });
 
+  it.each(['popup', 'review'] as const)('%s: while photos are analysed there is no percentage; the review tab shows the finder and says to start now, the popup neither', async (page) => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
+      ...NO_ANALYSIS, stage: 'analysing', detail: 140, photos: 600, newPhotos: 600, newAnalysed: 120, analysed: 120,
+    }, NOW));
+    const root = await open(page, page === 'review' ? '?account=account-a' : undefined);
+    await shows(root, '120 photos checked');
+    expect(root.textContent).not.toContain('of 600');
+    expect(root.querySelector('.scan-step .bar')).toBeNull();
+    expect(root.textContent).not.toMatch(/\d+%/);
+    if (page === 'review') {
+      expect(root.querySelector('.finder .finder-lens')).not.toBeNull();
+      expect(root.querySelector('.step-hint')?.textContent).toContain('You don’t have to wait');
+    } else {
+      expect(root.querySelector('.finder')).toBeNull();
+      expect(root.querySelector('.step-hint')).toBeNull();
+    }
+  });
+
   it.each(['popup', 'review'] as const)('%s: the protection report stays in step 1 with the analysis detail beside its scan times, and Resume stays at the top', async (page) => {
     await scannedAndAnalysed(indexedDB);
     const jobs = new IndexedDbJobStore(indexedDB);

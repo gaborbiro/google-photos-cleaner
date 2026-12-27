@@ -189,6 +189,16 @@ body.popup .launch {
 /* A library never scanned: the one big button, nothing else (2026-12-27). */
 .scan-card.first-run { align-items: flex-start; background: transparent; border: none; padding: var(--space-4) 0; }
 button.first-run-button { font-size: 18px; min-height: 52px; padding: 10px 32px; border-radius: 10px; }
+/* The analysis: a magnifier gliding over a row of photos (2026-12-27); still when motion is reduced. */
+.finder { position: relative; display: flex; gap: 8px; padding: 10px 0; overflow: hidden; }
+.finder-photo { flex: 1 1 0; aspect-ratio: 4 / 3; border-radius: 6px; background: color-mix(in srgb, var(--pc-accent) 22%, var(--pc-surface)); }
+.finder-photo:nth-child(3n) { background: color-mix(in srgb, var(--pc-accent) 12%, var(--pc-surface)); }
+.finder-photo:nth-child(4n) { background: color-mix(in srgb, var(--pc-accent) 32%, var(--pc-surface)); }
+.finder-lens { position: absolute; top: 50%; left: 0; width: 34px; height: 34px; margin-top: -17px; border: 3px solid var(--pc-accent); border-radius: 50%; background: color-mix(in srgb, var(--pc-accent) 15%, transparent); animation: finder-glide 4.5s ease-in-out infinite alternate; }
+.finder-lens::after { content: ""; position: absolute; right: -9px; bottom: -7px; width: 12px; height: 3px; background: var(--pc-accent); border-radius: 2px; transform: rotate(45deg); }
+@keyframes finder-glide { from { left: 0; } to { left: calc(100% - 34px); } }
+@media (prefers-reduced-motion: reduce) { .finder-lens { animation: none; left: 40%; } }
+.step-hint { color: var(--pc-text); }
 .scan-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .scan-title h2 { display: flex; align-items: center; gap: var(--space-2); font-size: 18px; }
 /* Popup: the action is a full-width row under the title. */

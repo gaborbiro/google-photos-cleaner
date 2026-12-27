@@ -42,6 +42,13 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
             <div className="step-body">
               <p className="muted">{step.description}</p>
               {step.phase && <p className="step-phase">{step.phase}</p>}
+              {step.animating && (
+                <div className="finder" aria-hidden="true">
+                  {Array.from({ length: 8 }, (_, i) => <span key={i} className="finder-photo" />)}
+                  <span className="finder-lens" />
+                </div>
+              )}
+              {step.hint && <p className="step-hint">{step.hint}</p>}
               {step.indeterminate && <div className="bar indeterminate"><div /></div>}
               {step.percent !== null && <div className="bar"><div style={{ width: `${step.percent}%` }} /></div>}
               {step.lines.length > 0 && <div className="lines">{step.lines.map((line) => <div key={line} className="mono">{line}</div>)}</div>}

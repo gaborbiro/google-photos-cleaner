@@ -6,7 +6,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -42,10 +42,10 @@ describe('one Scan in two stages', () => {
     const [library, analysis] = scanView(scanned, analysing, NOW, 'tab').steps;
     expect(library).toMatchObject({ state: 'complete', statusText: 'Complete', protectionKnown: true, percent: null, fullSpeed: null, timesText: 'Checked today 21:40' });
     expect(library.lines).toEqual([]); // The final counts are supplied by the protection report.
-    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: 24, fullSpeed: false, protectionKnown: false });
+    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: null, animating: true, hint: START_NOW_HINT, fullSpeed: false, protectionKnown: false });
     expect(library.detailText).toBe('Detail 140'); // Shown beside the protection details' scan times.
     expect(analysis.detailText).toBeNull();
-    expect(analysis.lines[0]).toBe('Analysed: 4,300 of 17,202 photos');
+    expect(analysis.lines[0]).toBe('4,300 photos checked');
   });
 
   it('does not present a previous analysis or protection report as the new scan completing', () => {
@@ -239,8 +239,9 @@ describe('one Scan in two stages', () => {
     expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
     const view = scanView(scanned, analysing, NOW, 'tab');
-    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: 24, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
-    expect(view.lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
+    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hint: START_NOW_HINT, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
+    // No total and no time left: going newest first, either would read as nearly done (2026-12-27).
+    expect(view.lines).toEqual(['4,300 photos checked', '5.7 photos a second']);
     expect(view.steps[0].detailText).toBe('Detail 140');
   });
 
@@ -259,7 +260,7 @@ describe('one Scan in two stages', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 120.4, preview: 30.6, save: 5, pace: 40, other: 2 } }, 1);
     const perPhoto = 'Per photo (ms): AI 120 · preview 31 · save 5 · gentle 40 · other 2';
     expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines).toContain(perPhoto);
-    expect(scanView(scanned, timed, NOW, 'popup').steps[1].lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
+    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked', '5.7 photos a second'], animating: false, hint: null }); // the popup has no room for the animation or the hint
   });
 
   it('shows the AI\'s two steps on their own: they run side by side, so they don\'t add up to its time', () => {
@@ -271,8 +272,8 @@ describe('one Scan in two stages', () => {
   it('checking again counts only the new photos, not the whole library', () => {
     const again = reportProgress(analysing, { ...analysing.progress, analysed: 17_200, newPhotos: 3, newAnalysed: 1 }, 1);
     const view = scanView(scanned, again, NOW, 'tab');
-    expect(view.percent).toBe(33);
-    expect(view.lines[0]).toBe('Analysed: 1 of 3 photos');
+    expect(view.percent).toBeNull();
+    expect(view.lines[0]).toBe('1 photo checked');
   });
 
   it('a paused or stopped stage 2 is resumed or tried again', () => {
@@ -376,7 +377,7 @@ describe('one Scan in two stages', () => {
   it('the browser tab shows the progress, so the Scan can be followed from any tab', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(documentTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scanning… · Photo Cleaner');
-    expect(documentTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('24% · Scanning · Photo Cleaner');
+    expect(documentTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scanning… · Photo Cleaner');
     expect(documentTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan paused · Photo Cleaner');
     expect(documentTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Photo Cleaner');
   });
@@ -504,7 +505,7 @@ describe('the review tab', () => {
     const input = { selected: 'acc1', signedIn: null, jobs: [], choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
     const running = reportProgress(startAnalysisJob('acc1', 0, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 10, analysed: 4, newPhotos: 10, newAnalysed: 4 }, 1);
     const scanning = reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: markAlive(running, NOW) });
-    expect(scanning).toMatchObject({ documentTitle: '40% · Scanning · Photo Cleaner', tabIconSpinning: true });
+    expect(scanning).toMatchObject({ documentTitle: 'Scanning… · Photo Cleaner', tabIconSpinning: true });
     expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: endJob(running, 'completed', null, NOW) })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });
     expect(reviewPageView({ ...input, scan: undefined, analysis: undefined })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false }); // loading
     expect(reviewPageView({ ...input, selected: null, scan: null, analysis: null })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });

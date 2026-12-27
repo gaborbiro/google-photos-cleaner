@@ -56,6 +56,10 @@ interface ScanSummary {
   tabStatus: 'scanning' | 'needed' | 'out of date' | 'done';
   /** The Full speed switch throughout both scan stages; null when it isn't shown. */
   fullSpeed: boolean | null;
+  /** While photos are being analysed, in the review tab: that nobody has to wait for the end to start (see [START_NOW_HINT]). */
+  hint: string | null;
+  /** The finder animation (a magnifier over photos) while photos are analysed, in the review tab. No percentage: the analysis goes newest first, so any number would read as nearly done. */
+  animating: boolean;
 }
 
 export interface ScanStepView {
@@ -86,6 +90,8 @@ export interface ScanStepView {
   noticeAction: { action: ScanAction; actionLabel: string; target: JobKind } | null;
   timesText: string | null;
   fullSpeed: boolean | null;
+  hint: string | null;
+  animating: boolean;
   protectionKnown: boolean;
 }
 
@@ -115,7 +121,7 @@ function duration(seconds: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, protectionKnown: false };
+const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, hint: null, animating: false, protectionKnown: false };
 
 /** The Scan tab's title with its status: "Scan (done)". */
 export function scanTabTitle(view: ScanView): string {
@@ -217,6 +223,9 @@ function readingView(scan: ScanJob, fullSpeed: boolean | null, nowMs: number): S
   }
 }
 
+/** Said beside the analysis while it runs (2026-12-27): the review tabs work on what is analysed so far, and more joins as it goes. */
+export const START_NOW_HINT = 'You don’t have to wait. Start reviewing Duplicates now: photos are looked through newest first, so more turns up as it goes. Clutter may shift a little early on.';
+
 /** Stage 2: analysing the new photos; once done, the Scan is up to date. */
 function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: ScanSurface): ScanSummary {
   const p = job.progress;
@@ -241,8 +250,9 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
     };
   }
   // The bar fills once for the model download (only the first time: then it moves without a measure while the
-  // model is got ready from this computer), then again for this run's new photos.
-  const percent = p.stage === 'model' ? p.modelPercent : p.newPhotos ? Math.floor((p.newAnalysed * 100) / p.newPhotos) : null;
+  // model is got ready from this computer). Analysing photos has none (2026-12-27): it goes newest first, so "42%" or
+  // "at 2019" would read as nearly done when it is not; the count of photos looked at says how far it has got.
+  const percent = p.stage === 'model' ? p.modelPercent : null;
   const lines: string[] = [];
   if (p.stage === 'model') {
     lines.push(p.modelPercent !== null
@@ -250,10 +260,10 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
       : 'Getting the AI model ready on the graphics card (about 10–20 s)…');
   }
   if (p.newPhotos) {
-    lines.push(`Analysed: ${n(p.newAnalysed)} of ${n(p.newPhotos)} photos` + (p.failed > 0 ? ` · ${n(p.failed)} could not be fetched (tried again next time)` : ''));
+    lines.push(`${count(p.newAnalysed, 'photo', 'photos')} checked` + (p.failed > 0 ? ` · ${n(p.failed)} could not be fetched (tried again next time)` : ''));
   }
   if (job.status === 'running' && p.photosPerSecond !== null) {
-    lines.push(`${p.photosPerSecond.toFixed(1)} photos a second` + (p.etaSeconds !== null ? ` · about ${duration(p.etaSeconds)} left` : ''));
+    lines.push(`${p.photosPerSecond.toFixed(1)} photos a second`);
   }
   // Where each photo's time goes: only in the review tab, which has room for it.
   if (surface === 'tab' && job.status === 'running' && p.perPhotoMs !== null) {
@@ -277,7 +287,10 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
   switch (job.status) {
     case 'running':
       if (notResponding(job, nowMs)) return { ...base, ...NOT_RESPONDING };
-      return { ...base, title: 'Scanning', indeterminate: p.stage === 'model' && p.modelPercent === null, waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
+      return {
+        ...base, title: 'Scanning', indeterminate: p.stage === 'model' && p.modelPercent === null, waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning',
+        hint: surface === 'tab' && p.stage === 'analysing' ? START_NOW_HINT : null, animating: surface === 'tab' && p.stage === 'analysing',
+      };
     case 'paused':
       if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
       return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
@@ -355,6 +368,8 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       notice: analysisStalled ? NOT_RESPONDING_TEXT : analysisReady ? analysis.progress.notice : null,
       noticeAction: summary.target === 'analysis' && analysisReady && analysis.resumeWhenPhotosOpen === true ? summaryAction : null,
       fullSpeed: analysis?.fullSpeed ?? false,
+      hint: analysisReady ? summary.hint : null,
+      animating: analysisReady && summary.animating,
     },
   ];
 }
