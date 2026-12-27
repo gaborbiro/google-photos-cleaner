@@ -28,6 +28,17 @@ export async function probeGraphics(gpu: GpuLike | undefined): Promise<GraphicsA
   return { kind: 'card', name: name || null };
 }
 
+/** Start-up options that gave Chrome on Linux WebGPU where it was off (Fedora, NVIDIA RTX 2070; docs/speed-log.md). */
+export const LINUX_CHROME_OPTIONS = '--ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE';
+
+/** The terminal command that starts Chrome with [LINUX_CHROME_OPTIONS] (what "Copy Chrome command" copies). */
+export const LINUX_CHROME_COMMAND = `google-chrome ${LINUX_CHROME_OPTIONS}`;
+
+/** The command to offer beside [notice], when it is the Linux message that carries those options; otherwise null. */
+export function chromeCommandFor(notice: string | null): string | null {
+  return notice !== null && notice.includes(LINUX_CHROME_OPTIONS) ? LINUX_CHROME_COMMAND : null;
+}
+
 /** Why the AI analysis can't start, for the user: what to do on this computer. */
 export function noGraphicsText(access: Exclude<GraphicsAccess, { kind: 'card' }>, os: Os): string {
   if (access.kind === 'no-webgpu') {
@@ -39,7 +50,10 @@ export function noGraphicsText(access: Exclude<GraphicsAccess, { kind: 'card' }>
   }
   if (os === 'linux') {
     return 'Chrome on Linux uses the graphics card (WebGPU), which the AI analysis needs, only with some graphics cards and drivers, and not with this one. '
-      + 'Updating Chrome and the graphics driver may help. The page chrome://gpu shows whether WebGPU is available.';
+      + 'Updating Chrome and the graphics driver may help. Starting Chrome with these options has made it work on other Linux computers: '
+      + LINUX_CHROME_OPTIONS + ' '
+      + '(close every Chrome window first, then paste the command that "Copy Chrome command" copies into a terminal). '
+      + 'The page chrome://gpu shows whether WebGPU is available.';
   }
   return 'Chrome could not use this computer\'s graphics card (WebGPU), which the AI analysis needs. '
     + 'Update Chrome and the graphics driver. The page chrome://gpu shows whether WebGPU is available.';

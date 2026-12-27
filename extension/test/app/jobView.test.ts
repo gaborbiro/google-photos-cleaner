@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
 import { SourceError, waitingForPhotosText } from '../../src/app/scan/source';
 import { NO_ANALYSIS } from '../../src/app/ai/analysis';
+import { noGraphicsText } from '../../src/app/ai/graphics';
 import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportProgress, setFullSpeed, startAnalysisJob, startScanJob } from '../../src/app/shared/job';
 import type { ReportView } from '../../src/app/scan/report';
 import {
@@ -443,6 +444,17 @@ describe('the Scan card', () => {
     expect(scanCardView(scanned, analysing, bad, NOW, 'tab', '1.2.3').steps.map((s) => s.diagnosticsOffered)).toEqual([true, false]);
     const failed = endJob(analysing, 'failed', 'The AI stopped.', NOW);
     expect(scanCardView(scanned, failed, report, NOW, 'tab', '1.2.3').steps.map((s) => s.diagnosticsOffered)).toEqual([false, true]);
+  });
+
+  it('Chrome on Linux without WebGPU offers the command that starts Chrome with it; no other notice does', () => {
+    const command = 'google-chrome --ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE';
+    const stopped = (reason: string) => endJob(analysing, 'paused', reason, NOW);
+    const linux = scanCardView(scanned, stopped(noGraphicsText({ kind: 'no-card' }, 'linux')), report, NOW, 'tab', '1.2.3');
+    expect(linux.steps.map((s) => s.chromeCommand)).toEqual([null, command]);
+    for (const os of ['win', 'mac', null]) {
+      expect(scanCardView(scanned, stopped(noGraphicsText({ kind: 'no-card' }, os)), report, NOW, 'tab', '1.2.3').steps[1].chromeCommand).toBeNull();
+    }
+    expect(scanCardView(scanned, stopped('Google may have changed something.'), report, NOW, 'tab', '1.2.3').steps[1].chromeCommand).toBeNull();
   });
 
   it('copy buttons say when they have copied', () => {

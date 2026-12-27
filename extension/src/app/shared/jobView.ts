@@ -3,6 +3,7 @@
 // analysing the new photos (the analysis, which a finished library scan starts by itself). They
 // are saved as two jobs, each resumable; here they become two visible steps with one button.
 
+import { chromeCommandFor } from '../ai/graphics';
 import { MODEL_DOWNLOAD_BYTES } from '../ai/model';
 import { ALBUMS_READ_TOO_LONG_AGO, SCAN_MAX_AGE_MS, type ReportView } from '../scan/report';
 import { diagnosticsText } from './diagnostics';
@@ -406,6 +407,8 @@ export interface ScanCardStepView extends ScanStepView {
   diagnosticsOffered: boolean;
   /** Its protection report (summary, warning, folded details); null while there is none to show. */
   report: StepReportView | null;
+  /** The terminal command that "Copy Chrome command" copies, beside a notice that explains it (Chrome on Linux without WebGPU); null otherwise. */
+  chromeCommand: string | null;
 }
 
 export interface ScanCardView extends Omit<ScanView, 'steps'> {
@@ -426,6 +429,7 @@ export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null,
     ...step,
     current: step.state === 'running',
     diagnosticsOffered: offersDiagnostics(step, report),
+    chromeCommand: chromeCommandFor(step.notice),
     report: step.protectionKnown && report
       ? { report, detailText: step.detailText, versionText: versionLine(version), supportLines: step.supportLines, copyText: copyReportText(report, step, version) }
       : null,

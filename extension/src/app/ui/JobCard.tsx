@@ -42,6 +42,7 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
               {step.notice && (
                 <div className="scan-notice">
                   <p className="warn">{step.notice}</p>
+                  {step.chromeCommand !== null && <CopyChromeCommand command={step.chromeCommand} />}
                   {step.noticeAction && <button className={view.actionPrimary ? 'primary' : ''} onClick={() => act(step.noticeAction!.action, step.noticeAction!.target, step.noticeAction!.actionLabel)}>{step.noticeAction.actionLabel}</button>}
                 </div>
               )}
@@ -64,6 +65,13 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
       </ol>
     </section>
   );
+}
+
+/** Chrome on Linux without WebGPU: copies the terminal command that starts Chrome with it on (see ai/graphics.ts). */
+function CopyChromeCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => void navigator.clipboard.writeText(command).then(() => setCopied(true), logFailure('copying the Chrome command'));
+  return <button className="small" onClick={copy} title={command}>{copyButtonText(copied, 'Copy Chrome command')}</button>;
 }
 
 /** Folded away by default: when the scan ran and how many photos are protected, eligible or unknown. */

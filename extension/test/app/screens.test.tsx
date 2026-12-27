@@ -1476,6 +1476,26 @@ describe('clicks and keys reach what they should', () => {
     }
   });
 
+  it('review: Chrome on Linux without WebGPU shows its message with Copy Chrome command, which copies the terminal command', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    const { noGraphicsText } = await import('../../src/app/ai/graphics');
+    const running = reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', detail: 140, photos: 6, newPhotos: 6 }, NOW);
+    await jobs.update(jobId('analysis', 'account-a'), () => endJob(running, 'paused', noGraphicsText({ kind: 'no-card' }, 'linux'), NOW));
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const root = await open('review', '?account=account-a');
+      await shows(root, 'Chrome on Linux', 'Copy Chrome command');
+      const analysis = [...root.querySelectorAll<HTMLElement>('.scan-step')][1]!;
+      (await ready(analysis, 'Copy Chrome command')).click();
+      await vi.waitFor(() => expect(analysis.querySelector('.scan-notice button')?.textContent).toBe('Copied'));
+      expect(writeText).toHaveBeenCalledWith('google-chrome --ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE');
+    } finally {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
   /** A scan that stopped while reading the album list, as the developer's did, with its entry in the problem log. */
   async function stoppedAtAlbums() {
     const jobs = new IndexedDbJobStore(indexedDB);

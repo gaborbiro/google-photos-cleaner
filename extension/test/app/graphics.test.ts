@@ -28,6 +28,12 @@ describe('graphics card access (WebGPU)', () => {
     expect(text).not.toContain('try Chrome');
   });
 
+  it('on Linux, no graphics card comes with the Chrome start-up options that have made WebGPU work', () => {
+    const text = noGraphicsText({ kind: 'no-card' }, 'linux');
+    expect(text).toContain('--ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE');
+    expect(noGraphicsText({ kind: 'no-card' }, 'win')).not.toContain('--use-angle');
+  });
+
   it('elsewhere, no graphics card points to Chrome and the graphics driver', () => {
     for (const os of ['win', 'mac', null]) {
       const text = noGraphicsText({ kind: 'no-card' }, os);
