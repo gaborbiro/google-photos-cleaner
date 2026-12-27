@@ -501,29 +501,6 @@ export function diagnosticsCopyText(input: {
   return diagnosticsText({ version, nowMs, scan, analysis, problems: log.problems, runs: log.runs, freezes: log.freezes, previews: log.previews, report, usageAnswer, usageConfigured: usageConfig !== null });
 }
 
-/** One of Settings' protection checkboxes: which choice, its words, and whether it is ticked. */
-export interface ProtectionBox {
-  key: keyof ProtectionChoices;
-  label: string;
-  checked: boolean;
-}
-
-const PROTECTION_BOX_LABELS: { key: keyof ProtectionChoices; label: string }[] = [
-  { key: 'favourites', label: 'favourites' },
-  { key: 'albums', label: 'in an album' },
-  { key: 'archived', label: 'archived' },
-];
-
-/** Settings' "Never trash photos that are" boxes. */
-export function protectionBoxes(choices: ProtectionChoices): ProtectionBox[] {
-  return PROTECTION_BOX_LABELS.map(({ key, label }) => ({ key, label, checked: choices[key] }));
-}
-
-/** [choices] with one box ticked or unticked. */
-export function withProtectionChoice(choices: ProtectionChoices, key: keyof ProtectionChoices, checked: boolean): ProtectionChoices {
-  return { ...choices, [key]: checked };
-}
-
 // --- the review tab's page ---
 
 /** The account the review tab shows: the one in its address (a link from another account's row), else the one signed in. */
@@ -598,6 +575,8 @@ export interface ReviewPageView {
    * "Never trashed: favourites and archived photos." Null with no account or while the choices load.
    */
   protectionText: string | null;
+  /** The same, as padlocks on the tabs that have them (Search first). */
+  protection: ProtectionView | null;
   /** Other accounts scanned on this computer, each a link to its own review. */
   otherAccounts: OtherAccountRow[];
   /**
@@ -662,6 +641,43 @@ export function protectionText(choices: ProtectionChoices): string {
   return `Never trashed: ${list}.`;
 }
 
+/** One kind of photo on a work tab's protection row: locked while it is never trashed. */
+export interface ProtectionLock {
+  kind: keyof ProtectionChoices;
+  name: string;
+  locked: boolean;
+}
+
+/** The protection row of a work tab (Search first): a padlock per kind, and what the choices mean as a whole. */
+export interface ProtectionView {
+  locks: ProtectionLock[];
+  /** What the choices mean: "Favourites and archived photos won’t be offered for trashing". */
+  text: string;
+}
+
+const LOCK_ORDER: { key: keyof ProtectionChoices; name: string; inText: string }[] = [
+  { key: 'favourites', name: 'Favourites', inText: 'favourites' },
+  { key: 'archived', name: 'Archive', inText: 'archived photos' },
+  { key: 'albums', name: 'Albums', inText: 'photos in albums' },
+];
+
+export function protectionView(choices: ProtectionChoices): ProtectionView {
+  const protectedKinds = LOCK_ORDER.filter((k) => choices[k.key]).map((k) => k.inText);
+  const first = protectedKinds[0];
+  const list = first === undefined ? '' : protectedKinds.length === 1 ? first : `${protectedKinds.slice(0, -1).join(', ')} and ${protectedKinds[protectedKinds.length - 1]}`;
+  return {
+    locks: LOCK_ORDER.map(({ key, name }) => ({ kind: key, name, locked: choices[key] })),
+    text: first === undefined ? 'All photos can be suggested for trashing' : `${list.charAt(0).toUpperCase()}${list.slice(1)} won’t be offered for trashing`,
+  };
+}
+
+/** The choices after one kind's padlock is clicked: shut if it was open, open if it was shut. */
+export function protectionToggled(view: ProtectionView, kind: keyof ProtectionChoices): ProtectionChoices {
+  const choices = { favourites: false, albums: false, archived: false };
+  for (const l of view.locks) choices[l.kind] = l.kind === kind ? !l.locked : l.locked;
+  return choices;
+}
+
 export function reviewPageView(input: {
   selected: string | null;
   signedIn: { fingerprint: string; email: string | null } | null;
@@ -691,6 +707,7 @@ export function reviewPageView(input: {
     documentTitle: (worktree === null ? '' : `${worktree} · `) + (shown ? documentTitle(shown) : 'Photo Cleaner'),
     tabIconSpinning: shown?.tabStatus === 'scanning',
     protectionText: selected === null || choices === undefined ? null : protectionText(choices),
+    protection: selected === null || choices === undefined ? null : protectionView(choices),
     otherAccounts: jobs
       .filter((j): j is ScanJob => j.kind === 'library-scan' && j.account !== selected)
       .map((j) => ({

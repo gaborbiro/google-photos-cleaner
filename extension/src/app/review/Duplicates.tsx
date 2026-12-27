@@ -9,7 +9,9 @@ import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplica
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { onJobsChanged } from '../shared/store';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
-import { MarkBox, SizeButtons, StillLooking, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import { MarkBox, SizeButtons, StillLooking, ToggleNote, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import type { ProtectionView } from '../shared/jobView';
+import { ProtectionToggles } from '../ui/JobCard';
 import type { EmbeddingStats } from './embeddingStats';
 import type { MediaKey } from '../../shared/ids';
 
@@ -83,21 +85,10 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
   );
 }
 
-/** "What are duplicates?": a link that opens the rule underneath it, and closes it again. */
-function WhatAreDuplicates({ text }: { text: string | null }) {
-  const [open, setOpen] = useState(false);
-  if (!text) return null;
-  return (
-    <div className="what-are">
-      <button tabIndex={-1} className="link" aria-expanded={open} onClick={() => setOpen(!open)}>What are duplicates?</button>
-      {open && <p className="muted">{text}</p>}
-    </div>
-  );
-}
-
-function Status({ view, openScan }: { view: DuplicatesView; openScan: () => void }) {
+function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
+      <ProtectionToggles account={account} view={protection} />
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
       {view.blockedText && (
         <div className="banner tone-caution">
@@ -107,17 +98,17 @@ function Status({ view, openScan }: { view: DuplicatesView; openScan: () => void
       )}
       {view.groupsText && <strong>{view.groupsText}</strong>}
       {/* What counts as a duplicate, on request. */}
-      {view.groupsText && <WhatAreDuplicates text={view.ruleText} />}
+      {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
       <StillLooking text={view.stillLookingText} />
       <StillLooking text={view.notAnalysedText} paused />
-      {view.queueText && <span className="muted">{view.queueText}</span>}
+      {view.queueText && <span className="muted status-note">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}
     </section>
   );
 }
 
 const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void; trash?: boolean }[] = [
-  { key: 'D', label: 'Trash selected', act: (r) => r.approve(), trash: true },
+  { key: 'D', label: 'Trash marked', act: (r) => r.approve(), trash: true },
   { key: 'K', label: 'Keep these', act: (r) => r.keep() },
   { key: 'S', label: 'Skip', act: (r) => r.defer() },
   { key: 'A', label: 'Select all photos', act: (r) => r.focusAll() },
@@ -129,10 +120,10 @@ const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void;
  * when it becomes or changes to a value. [analysisStep]: null unless the analysis is running, else how far it has gone,
  * in steps of REFRESH_EVERY_PHOTOS: the groups are built again at each new step. [onSearchLike]: "Search more like these" with the group's photos.
  */
-export function Duplicates({ review, stats, active, refreshKey, analysisStep, protectionText, openScan, openSettings, onSearchLike }: {
-  review: DuplicatesReview; active: boolean; refreshKey: string | null; analysisStep: number | null; protectionText: string | null;
+export function Duplicates({ review, stats, active, refreshKey, analysisStep, account, protection, openScan, onSearchLike }: {
+  review: DuplicatesReview; active: boolean; refreshKey: string | null; analysisStep: number | null; account: string; protection: ProtectionView | null;
   stats: EmbeddingStats;
-  openScan: () => void; openSettings: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
+  openScan: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
 }) {
   // Built when the tab opens, and again when a library scan or analysis finishes.
   useEffect(() => {
@@ -145,14 +136,14 @@ export function Duplicates({ review, stats, active, refreshKey, analysisStep, pr
   useEffect(() => {
     if (active && analysisStep !== null) review.analysisGrew();
   }, [review, active, analysisStep]);
-  return <DuplicatesScreen review={review} stats={stats} active={active} protectionText={protectionText} openScan={openScan} openSettings={openSettings} onSearchLike={onSearchLike} />;
+  return <DuplicatesScreen review={review} stats={stats} active={active} account={account} protection={protection} openScan={openScan} onSearchLike={onSearchLike} />;
 }
 
 /** What the Duplicates tab shows and how it answers keys and clicks. [active]: shown and answering keys. */
-export function DuplicatesScreen({ review, stats, active, protectionText, openScan, openSettings, onSearchLike }: {
-  review: DuplicatesReview; active: boolean; protectionText: string | null;
+export function DuplicatesScreen({ review, stats, active, account, protection, openScan, onSearchLike }: {
+  review: DuplicatesReview; active: boolean; account: string; protection: ProtectionView | null;
   stats: EmbeddingStats;
-  openScan: () => void; openSettings: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
+  openScan: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
 }) {
   const view = useSyncExternalStore(review.subscribe, review.getView);
   useEffect(() => { review.setUsageActive(active); return () => review.setUsageActive(false); }, [review, active]);
@@ -191,7 +182,7 @@ export function DuplicatesScreen({ review, stats, active, protectionText, openSc
       const target = e.target as HTMLElement;
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
-      <Status view={view} openScan={openScan} />
+      <Status view={view} account={account} protection={protection} openScan={openScan} />
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}

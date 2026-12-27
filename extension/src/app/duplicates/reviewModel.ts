@@ -894,7 +894,7 @@ export class DuplicatesReview {
       workingText: this.working,
       // Only once there are groups to count: while blocked (no scan yet, an unfinished one) the reason takes their place.
       groupsText: loaded && this.blocked === null
-        ? `${count(this.totalGroups, 'group', 'groups')} (${n(this.decidedGroups)} decided · ${n(this.pending.length)} to go` +
+        ? `${count(this.totalGroups, 'group of duplicates', 'groups of duplicates')} (${n(this.decidedGroups)} decided · ${n(this.pending.length)} to go` +
           (this.deferredIds.size > 0 ? ` · ${n(this.deferredIds.size)} skipped)` : ')')
         : null,
       // What counts as a duplicate, and what each photo's words mean, in the same terms as its "% similar".

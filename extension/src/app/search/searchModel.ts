@@ -2,7 +2,7 @@
 // select them and move them to the trash queue, with the keyboard of the Duplicates review. The
 // state machine lives here, and view() works out every text the screen shows.
 
-import { STILL_LOOKING_TEXT } from '../shared/stillLooking';
+import { STILL_LOOKING_SEARCH_TEXT } from '../shared/stillLooking';
 import { count, n } from '../shared/format';
 import { emitUsage } from '../shared/usageClient';
 import { reportFailure, reportModelFailure } from '../shared/failureReason';
@@ -912,7 +912,7 @@ export class SearchModel {
       markState: this.grid.selected.size === 0 ? null : markStateOf([...this.grid.selected], this.marked),
       hiddenText: this.query && hiddenParts.length > 0 ? hiddenParts.join(' · ') : null,
       blockedText: this.library?.blocked ? BLOCKED_TEXT[this.library.blocked] : null,
-      stillLookingText: this.analysing && !this.library?.blocked ? STILL_LOOKING_TEXT : null,
+      stillLookingText: this.analysing && !this.library?.blocked ? STILL_LOOKING_SEARCH_TEXT : null,
       sort: this.sort,
       sortButtons: SORTS.map((s) => ({ ...s, selected: s.id === this.sort })),
       tilePx: this.size.current.tilePx,

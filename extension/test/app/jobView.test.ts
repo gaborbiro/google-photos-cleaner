@@ -6,7 +6,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionText, protectionToggled, protectionView, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -463,14 +463,6 @@ describe('the Scan card', () => {
     expect(diagnosticsCopyText(input)).toContain('1.2.3');
   });
 
-  it("Settings' protection boxes, and ticking or unticking one", () => {
-    expect(protectionBoxes({ favourites: true, albums: false, archived: true })).toEqual([
-      { key: 'favourites', label: 'favourites', checked: true },
-      { key: 'albums', label: 'in an album', checked: false },
-      { key: 'archived', label: 'archived', checked: true },
-    ]);
-    expect(withProtectionChoice(ALL_PROTECTED, 'albums', false)).toEqual({ ...ALL_PROTECTED, albums: false });
-  });
 });
 
 describe('the review tab', () => {
@@ -555,6 +547,23 @@ describe('the review tab', () => {
     const input = { selected: 'acc1', signedIn: null, jobs: [], scan: null, analysis: null, choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.61', localBuild: true };
     expect(reviewPageView({ ...input, worktree: 'b13-code-shape' }).documentTitle).toBe(`b13-code-shape · ${reviewPageView({ ...input, worktree: null }).documentTitle}`);
     expect(reviewPageView({ ...input, worktree: 'b13-code-shape' }).versionLabel).toBe('v0.4.61 · local build · b13-code-shape');
+  });
+
+  it('the protection row has a padlock per kind, favourites, archive, albums, and says what the choices mean', () => {
+    const at = (favourites: boolean, albums: boolean, archived: boolean) => protectionView({ favourites, albums, archived });
+    expect(at(true, true, true).text).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
+    expect(at(true, false, true).text).toBe('Favourites and archived photos won’t be offered for trashing');
+    expect(at(true, false, false).text).toBe('Favourites won’t be offered for trashing');
+    expect(at(false, true, false).text).toBe('Photos in albums won’t be offered for trashing');
+    expect(at(false, false, false).text).toBe('All photos can be suggested for trashing');
+    expect(at(true, false, true).locks).toEqual([{ kind: 'favourites', name: 'Favourites', locked: true }, { kind: 'archived', name: 'Archive', locked: true }, { kind: 'albums', name: 'Albums', locked: false }]);
+    // Clicking a padlock changes only its own kind.
+    expect(protectionToggled(at(true, false, true), 'albums')).toEqual({ favourites: true, albums: true, archived: true });
+    expect(protectionToggled(at(true, true, true), 'favourites')).toEqual({ favourites: false, albums: true, archived: true });
+    expect(protectionToggled(at(false, false, false), 'archived')).toEqual({ favourites: false, albums: false, archived: true });
+    const input = { selected: 'acc1', signedIn: null, jobs: [], scan: null, analysis: null, choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
+    expect(reviewPageView(input).protection?.locks.every((l) => l.locked)).toBe(true);
+    expect(reviewPageView({ ...input, choices: undefined }).protection).toBeNull();
   });
 
   it('names which photos are never trashed, since the choices themselves are in Settings', () => {

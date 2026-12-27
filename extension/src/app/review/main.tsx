@@ -261,12 +261,12 @@ function Review() {
       ) : (
         <>
           {opened.has('duplicates') && duplicates && stats && (
-            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} analysisStep={page.duplicatesStep} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} onSearchLike={searchLike} />
+            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} analysisStep={page.duplicatesStep} account={selected!} protection={page.protection} openScan={() => open('scan')} onSearchLike={searchLike} />
           )}
           {opened.has('categories') && categories && stats && (
-            <Categories model={categories} stats={stats} active={tab === 'categories'} tabsSlot={pageTabsSlot} openTab={() => open('categories')} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} />
+            <Categories model={categories} stats={stats} active={tab === 'categories'} tabsSlot={pageTabsSlot} openTab={() => open('categories')} account={selected!} protection={page.protection} openScan={() => open('scan')} openSettings={openSettings} />
           )}
-          {opened.has('search') && search && stats && <Search model={search} stats={stats} active={tab === 'search'} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} />}
+          {opened.has('search') && search && stats && <Search model={search} stats={stats} active={tab === 'search'} account={selected!} protection={page.protection} openScan={() => open('scan')} />}
           {opened.has('scan') && (
             <ScrollFrame className="scan-tab" active={tab === 'scan'}>
               <UsageCard place="question" />

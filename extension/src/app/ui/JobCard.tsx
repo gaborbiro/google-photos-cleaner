@@ -1,10 +1,10 @@
 // The account's Scan: two visible steps, one action, and each step's own results and settings.
 
-import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { scanButton, setAnalysisFullSpeed } from '../shared/actions';
 import { ALIVE_EVERY_MS, type AnalysisJob, type ScanJob } from '../shared/job';
 import { EraseModel, eraseRequest } from '../shared/eraseModel';
-import { copyButtonText, diagnosticsCopyText, protectionBoxes, scanCardView, withProtectionChoice, type ScanAction, type ScanSurface, type ShownTabs, type StepReportView } from '../shared/jobView';
+import { copyButtonText, diagnosticsCopyText, protectionToggled, protectionView, scanCardView, type ProtectionView, type ScanAction, type ScanSurface, type ShownTabs, type StepReportView } from '../shared/jobView';
 import type { ReportView } from '../scan/report';
 import { parseAutoAnalysisLimit, type ProtectionChoices } from '../shared/preferences';
 import { USAGE_CONFIG } from '../shared/usage';
@@ -182,20 +182,14 @@ export function DiagnosticsCard({ scan, analysis, report }: { scan: ScanJob | nu
 }
 
 /**
- * Which kinds of photo are never trashed, all ticked unless the user unticks one. In Settings, and
- * named on every work tab by [ProtectionLine]: it decides what Duplicates and Search may offer for the trash.
+ * Which kinds of photo are never trashed, all shut unless the user opens one: it decides what Duplicates and Search may
+ * offer for the trash. The same padlocks as on Search, with what they mean always showing.
  */
 export function ProtectionCard({ account, choices }: { account: string; choices: ProtectionChoices }) {
   return (
     <section className="card protection-card">
       <h2>Never trash photos that are</h2>
-      <div className="row protection-boxes">
-        {protectionBoxes(choices).map((box) => (
-          <label key={box.key}>
-            <input type="checkbox" checked={box.checked} onChange={(e) => void setProtectionChoices(account, withProtectionChoice(choices, box.key, e.target.checked)).catch(logFailure('saving the protection choices'))} />{box.label}
-          </label>
-        ))}
-      </div>
+      <ProtectionToggles account={account} view={protectionView(choices)} label={null} always />
       <p className="muted">
         Photos of unknown status, whose details the scan couldn't read, are always kept. Trashing a photo also removes it from every album it's in.
       </p>
@@ -235,6 +229,65 @@ export function AutoCheckCard({ account, limit }: { account: string; limit: numb
       </label>
       <p className="muted">With more, they wait until you press Check for new photos on the Scan tab. 0 never analyses by itself.</p>
     </section>
+  );
+}
+
+/** The glyphs of Google's own Material icons (Apache 2.0) for albums, favourites and archive. */
+const KIND_ICONS: Record<keyof ProtectionChoices, string> = {
+  albums: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4zm0 15l3-3.86 2.14 2.58 3-3.86L18 19H6z',
+  favourites: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  archived: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+};
+
+/** One kind of photo with a padlock on it: shut while the kind is protected, open while it is not. The shackle moves when that changes. */
+function ProtectionIcon({ kind, name, locked }: { kind: keyof ProtectionChoices; name: string; locked: boolean }) {
+  // Only a change of state animates (shutting with a snap, or swinging open), not the first drawing.
+  const before = useRef(locked);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (before.current === locked) return;
+    before.current = locked;
+    setMoved(true);
+  });
+  return (
+    <span className={`protect-icon ${locked ? 'locked' : 'unlocked'}${moved ? ' moved' : ''}`} role="img" aria-label={`${name}: ${locked ? 'protected' : 'not protected'}`}>
+      <svg className="kind" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={KIND_ICONS[kind]} fill="currentColor" /></svg>
+      <svg className="padlock" viewBox="0 0 12 12" width="17" height="17" aria-hidden="true">
+        <path className="shackle" d="M3.5 5.6V3.9a2.5 2.5 0 0 1 5 0v1.7" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+        <rect className="body" x="1.5" y="5.4" width="9" height="6.2" rx="1.5" />
+        <circle className="keyhole" cx="6" cy="8.4" r="1.05" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * What is never trashed, as a padlock for each kind of photo (favourites, archive, albums): click one to shut or open
+ * it. It saves the choices at once, as Settings' boxes do. What the choices mean slides in under the row while the
+ * pointer is over any of it (no delay, not a tooltip), in a line kept free for it so nothing moves.
+ */
+export function ProtectionToggles({ account, view, label = 'Photo protection:', always = false }: { account: string; view: ProtectionView | null; label?: string | null; always?: boolean }) {
+  if (view === null) return null;
+  return (
+    <div className={`protect-block${always ? '' : ' protect-corner'}`}>
+      <div className="protect-row">
+        {label !== null && <span className="muted">{label}</span>}
+        <span className="protect-locks">
+          {view.locks.map((l) => (
+            <button
+              key={l.kind} tabIndex={-1} className={`protect-kind${l.locked ? ' locked' : ''}`} aria-pressed={l.locked}
+              onClick={() => void setProtectionChoices(account, protectionToggled(view, l.kind)).catch(logFailure('saving the protection choices'))}
+            >
+              <ProtectionIcon kind={l.kind} name={l.name} locked={l.locked} />
+              <span className="protect-kind-name">{l.name}</span>
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className={`protect-reveal${always ? ' always' : ''}`} aria-hidden={always ? undefined : true}>
+        <p className="muted protect-text">{view.text}</p>
+      </div>
+    </div>
   );
 }
 

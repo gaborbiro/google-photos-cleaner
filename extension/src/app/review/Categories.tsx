@@ -1,7 +1,7 @@
 // The Categories tab in the review tab (docs/categories-tab.md): the list of categories as folds, and each category's
 // or tag's review page with every photo in a virtualised grid. All state and texts come from CategoriesModel.
 
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { KEEP, type CategoriesModel, type FoldView, type PageTabView, type PreviewTile, type ReviewPageView, type SectionView } from '../categories/categoriesModel';
 import type { HistoryView } from '../categories/history';
@@ -10,7 +10,9 @@ import { clickClearsSelection } from '../shared/gridSelection';
 import { viewerKeyWithKeep } from '../shared/keys';
 import { ScrollFrame, type FramePlace } from '../ui/scrollFrames';
 import { VirtualGrid } from '../ui/VirtualGrid';
-import { BlockedBanner, StillLooking, CloseButton, Confirm, enter, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, usePinnedHeight, useWorkbenchKeys, Viewer, type Motion } from '../ui/Workbench';
+import { BlockedBanner, StillLooking, ToggleNote, CloseButton, Confirm, enter, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, usePinnedHeight, useWorkbenchKeys, Viewer, type Motion } from '../ui/Workbench';
+import type { ProtectionView } from '../shared/jobView';
+import { ProtectionToggles } from '../ui/JobCard';
 import type { EmbeddingStats } from './embeddingStats';
 
 /** A magnifier, for the Like box (Tabler's "search" icon, MIT). */
@@ -126,19 +128,20 @@ function Fold({ fold, model, stats, onReview }: { fold: FoldView; model: Categor
 }
 
 /** "Probably clutter", or the other categories, with their folds. */
-function Section({ section, model, stats, onReview }: { section: SectionView | null; model: CategoriesModel; stats: EmbeddingStats; onReview: (id: string) => void }) {
+function Section({ section, model, stats, onReview, introToggle, children }: { section: SectionView | null; model: CategoriesModel; stats: EmbeddingStats; onReview: (id: string) => void; introToggle?: string; children?: ReactNode }) {
   if (!section) return null;
   return (
     <section className="category-section">
       <h2>{section.title}</h2>
-      <p className="muted">{section.intro}</p>
+      {introToggle ? <ToggleNote label={introToggle} text={section.intro} /> : <p className="muted">{section.intro}</p>}
+      {children}
       {section.folds.map((f) => <Fold key={f.id} fold={f} model={model} stats={stats} onReview={onReview} />)}
     </section>
   );
 }
 
-function ReviewPage({ page, model, stats, active, protectionText, openSettings, tilePx, canShrink, canGrow }: {
-  page: ReviewPageView; model: CategoriesModel; stats: EmbeddingStats; active: boolean; protectionText: string | null; openSettings: () => void; tilePx: number; canShrink: boolean; canGrow: boolean;
+function ReviewPage({ page, model, stats, active, tilePx, canShrink, canGrow }: {
+  page: ReviewPageView; model: CategoriesModel; stats: EmbeddingStats; active: boolean; tilePx: number; canShrink: boolean; canGrow: boolean;
 }) {
   const bar = useRef<HTMLElement>(null);
   const like = useRef<HTMLInputElement>(null);
@@ -299,10 +302,16 @@ function PageTab({ tab, model, onShow }: { tab: PageTabView; model: CategoriesMo
  * the main tab row, right after "Categories", where the tabs of the open categories always are (the user, 2026-12-06);
  * [openTab] brings this tab forward when one of them is clicked from another.
  */
-export function Categories({ model, stats, active, tabsSlot, openTab, protectionText, openScan, openSettings }: {
-  model: CategoriesModel; stats: EmbeddingStats; active: boolean; tabsSlot: HTMLElement | null; openTab: () => void; protectionText: string | null; openScan: () => void; openSettings: () => void;
+export function Categories({ model, stats, active, tabsSlot, openTab, account, protection, openScan, openSettings }: {
+  model: CategoriesModel; stats: EmbeddingStats; active: boolean; tabsSlot: HTMLElement | null; openTab: () => void; account: string; protection: ProtectionView | null; openScan: () => void; openSettings: () => void;
 }) {
   const view = useSyncExternalStore(model.subscribe, model.getView);
+  const notes = (view.stillLookingText || view.coverageText) && (
+    <div className="section-notes">
+      <StillLooking text={view.stillLookingText} />
+      <StillLooking text={view.coverageText} paused />
+    </div>
+  );
   const page = view.page;
 
   useEffect(() => {
@@ -390,20 +399,22 @@ export function Categories({ model, stats, active, tabsSlot, openTab, protection
       )}
       <ScrollFrame key={opening} className="category-content" active={active} place={placeOf(opening)} frameRef={content}>
         {page ? (
-          <ReviewPage key={page.id} page={page} model={model} stats={stats} active={active} protectionText={protectionText} openSettings={openSettings} tilePx={view.tilePx} canShrink={view.canShrink} canGrow={view.canGrow} />
+          <ReviewPage key={page.id} page={page} model={model} stats={stats} active={active} tilePx={view.tilePx} canShrink={view.canShrink} canGrow={view.canGrow} />
         ) : (
           <div className="category-list">
-            <div className="head-row list-head">
-              <HistoryButton history={view.recentlyTrashed} model={model} />
-            </div>
+            <ProtectionToggles account={account} view={protection} />
+            {view.recentlyTrashed && (
+              <div className="head-row list-head">
+                <HistoryButton history={view.recentlyTrashed} model={model} />
+              </div>
+            )}
             <HistoryPanel history={view.recentlyTrashed} model={model} />
             {view.workingText && <p className="working" role="status"><span className="spinner-inline" />{view.workingText}</p>}
             {view.failureText && <div className="banner tone-negative">{view.failureText}</div>}
             <BlockedBanner text={view.blockedText} openScan={openScan} />
-            <StillLooking text={view.stillLookingText} />
-            <StillLooking text={view.coverageText} paused />
             {view.emptyText && <p className="muted">{view.emptyText}</p>}
-            <Section section={view.clutter} model={model} stats={stats} onReview={openPage} />
+            {/* The title and what it is first, then how much is sorted so far, right under them. */}
+            {view.clutter ? <Section section={view.clutter} model={model} stats={stats} onReview={openPage} introToggle="What is clutter?">{notes}</Section> : notes}
             {view.chipsText && (
               <div className="tag-chips">
                 <span className="muted">{view.chipsText}</span>

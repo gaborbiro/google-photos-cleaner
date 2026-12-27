@@ -197,6 +197,18 @@ export function Confirm({ confirm, onEnter, onCancel, children }: { confirm: Con
 }
 
 /** The library can't be searched or sorted yet (not scanned, or the scan unfinished): why, and the way to the Scan tab. */
+/** A small toggle header that opens its explanation underneath, in the size of the notes around it (Duplicates, Clutter). */
+export function ToggleNote({ label, text }: { label: string; text: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <div className="status-note-block">
+      <button tabIndex={-1} className="toggle-note" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+      {open && <p className="muted status-note">{text}</p>}
+    </div>
+  );
+}
+
 /**
  * The quiet note about photos not looked at yet (shared/stillLooking.ts), with a small spinner while the analysis runs, or a pause
  * icon when it doesn't: no warning, just a nudge to carry on when the user likes. Nothing while [text] is null.

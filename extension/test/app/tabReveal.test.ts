@@ -158,10 +158,10 @@ describe('the reveal', () => {
   it('a tab that burst in wears the new dot until it is opened; the dot is remembered, so a reload keeps it', () => {
     const { reveal, memory } = make();
     reveal.update(NOTHING, true);
-    reveal.update(only('duplicates', 'search'), true);
+    reveal.update(only('duplicates', 'search', 'categories'), true);
     expect(reveal.isNew('duplicates')).toBe(true);
-    expect(reveal.isNew('search')).toBe(true);
-    expect(reveal.isNew('categories')).toBe(false); // not there
+    expect(reveal.isNew('categories')).toBe(true);
+    expect(reveal.isNew('search')).toBe(false); // there, but it never wears the dot
     expect(reveal.isNew('scan')).toBe(false);
     // After a reload the same two are still new, and only the one opened loses its dot.
     const again = new TabReveal(memory, new FakeTimers());
@@ -170,7 +170,7 @@ describe('the reveal', () => {
     again.subscribe(() => heard++);
     again.open('duplicates');
     expect(again.isNew('duplicates')).toBe(false);
-    expect(again.isNew('search')).toBe(true);
+    expect(again.isNew('categories')).toBe(true);
     expect(heard).toBe(1);
     again.open('duplicates');
     expect(heard).toBe(1);

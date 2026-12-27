@@ -162,9 +162,9 @@ export class TabReveal {
     if (changed) this.publish();
   }
 
-  /** Whether [tab] is there and the user has not opened it yet: it wears a pulsing dot. */
+  /** Whether [tab] is there and the user has not opened it yet: it wears a pulsing dot. Search never does (the user, 2026-12-27). */
   isNew(tab: ReviewTab): boolean {
-    return isRevealTab(tab) && isThere(this.state[tab]) && !this.seen.has(tab);
+    return isRevealTab(tab) && tab !== 'search' && isThere(this.state[tab]) && !this.seen.has(tab);
   }
 
   /** Whether [tab] is bursting in now. */

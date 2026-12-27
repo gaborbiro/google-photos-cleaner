@@ -413,20 +413,25 @@ describe('the pages draw', () => {
 
     await click(root, 'Duplicates');
     await vi.waitFor(() => expect(root.querySelectorAll('.duplicates:not([hidden]) .tiles > *')).toHaveLength(3), { timeout: 3_000 });
-    await shows(root, 'D · Trash selected');
-    // Duplicates and Clutter no longer say what is never trashed (the user, 2026-12-27: it is to come back elsewhere); Search still does.
-    expect(root.querySelector('.duplicates:not([hidden]) .protection-line')).toBeNull();
+    await shows(root, 'D · Trash marked');
+    // Duplicates, Clutter and Search show the same padlocks for what is never trashed (one component), in the corner.
+    expect(root.querySelector('.duplicates:not([hidden]) .protect-corner .protect-row')?.textContent).toContain('Photo protection:');
+    expect([...root.querySelectorAll('.duplicates:not([hidden]) .protect-icon')].map((i) => i.getAttribute('aria-label'))).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: protected']);
     // What a duplicate is waits behind a link under the group count, and opens under it.
     expect(root.textContent).not.toContain('Photos count as duplicates when');
-    await click(root, 'What are duplicates?');
+    await click(root, 'How are duplicates found?');
     await shows(root, 'Photos count as duplicates when they are at least');
-    await click(root, 'What are duplicates?');
+    await click(root, 'How are duplicates found?');
     expect(root.textContent).not.toContain('Photos count as duplicates when');
 
     await click(root, 'Search more like these');
     await vi.waitFor(() => expect(root.querySelectorAll('.search-results .search-tile').length).toBeGreaterThan(0), { timeout: 3_000 });
     await shows(root, 'More like:');
-    expect(root.querySelector('.search:not([hidden]) .left-out > .protection-line')?.textContent).toBe(`${allProtected} Change`);
+    // Search shows what is never trashed as a padlock per kind, shut while the kind is protected, and what that means.
+    expect(root.querySelector('.search:not([hidden]) .protect-reveal')?.textContent).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
+    expect(root.querySelector('.search:not([hidden]) .protect-row')?.textContent).toContain('Photo protection:');
+    const locks = () => [...root.querySelectorAll('.search:not([hidden]) .protect-icon')].map((i) => `${i.getAttribute('aria-label')}`);
+    expect(locks()).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: protected']);
     // How clicks select is said on each photo, not at the top, as on a Clutter page.
     expect(root.textContent).not.toContain('Click to select');
     expect(root.querySelector<HTMLElement>('.search-results .search-tile-image')!.title).toBe('Click to select, Ctrl/Cmd-click to add or remove a photo, Shift-click to select a range');
@@ -449,7 +454,7 @@ describe('the pages draw', () => {
     await scannedAndAnalysed(indexedDB, 2);
     const root = await open('review', '?account=account-a');
     await click(root, 'Duplicates');
-    await shows(root, '2 photos are not analysed yet', 'D · Trash selected');
+    await shows(root, '2 photos are not analysed yet', 'D · Trash marked');
   });
 
   it('each page beats to the service worker while shown, the review tab as its open tab, and stops when taken down (freezes)', async () => {
@@ -486,11 +491,13 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
     expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(2);
     expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
-    // Each new tab wears a pulsing dot until it is opened.
-    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(2);
+    // Each new tab wears a pulsing dot until it is opened, except Search, which never does.
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
+    expect(root.querySelector('nav.tabs .new-dot')!.parentElement!.textContent).toBe('Clutter');
     await click(root, 'Search');
     expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
-    expect(root.querySelector('nav.tabs button[aria-current="page"] .new-dot')).toBeNull();
+    await click(root, 'Clutter');
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(0);
   });
 
   it('after the data was erased the review tab says so, and offers erasing even with no account signed in', async () => {
@@ -563,7 +570,7 @@ describe('clicks and keys reach what they should', () => {
     const root = await duplicatesShown();
     await vi.waitFor(() => expect(focusedTile(dupTiles(root))).toBe(0));
     await shows(root, '2 of 3 photos selected for the trash');
-    expect([...root.querySelectorAll('.duplicates .buttons > button')].slice(0, 2).map((b) => b.textContent)).toEqual(['D · Trash selected', 'Space · Trash']);
+    expect([...root.querySelectorAll('.duplicates .buttons > button')].slice(0, 2).map((b) => b.textContent)).toEqual(['D · Trash marked', 'Space · Trash']);
     // Space is a checkbox of the outlined photos: empty on the first, a favourite that is always kept.
     const markBox = () => root.querySelector<HTMLElement>('.duplicates [role="checkbox"]')!;
     expect(markBox().getAttribute('aria-checked')).toBe('false');
@@ -888,7 +895,7 @@ describe('clicks and keys reach what they should', () => {
     press('h', root.querySelector('input[type="search"]')!);
     press('Delete');
     await click(root, 'Oldest');
-    await vi.waitFor(() => expect(root.querySelector('.search button[aria-pressed="true"]')!.textContent).toBe('Oldest'));
+    await vi.waitFor(() => expect(root.querySelector('.search-body button[aria-pressed="true"]')!.textContent).toBe('Oldest'));
     expect(root.querySelector('.search [role="alertdialog"]')).toBeNull();
     expect(searchTiles(root)).toHaveLength(before);
     await click(root, 'H · Hide from results');
@@ -1025,33 +1032,39 @@ describe('clicks and keys reach what they should', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     await shows(root, 'Eligible5');
-    await click(root, 'Search');
-    (await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('.search:not([hidden]) .protection-line button');
-      expect(button).not.toBeNull();
-      return button!;
-    })).click();
+    await click(root, 'Search'); // it is drawn once opened: it says what is protected
+    await click(root, 'Settings');
     const favourites = await vi.waitFor(() => {
-      const box = root.querySelector<HTMLInputElement>('.settings-tab:not([hidden]) .protection-card input[type="checkbox"]');
+      const box = root.querySelector<HTMLButtonElement>('.settings-tab:not([hidden]) .protection-card button.protect-kind');
       expect(box).not.toBeNull();
       return box!;
     });
-    expect(favourites.checked).toBe(true);
+    expect(favourites.textContent).toBe('Favourites');
+    expect(favourites.getAttribute('aria-pressed')).toBe('true');
+    // In Settings what the padlocks mean is always showing, under the title.
+    expect(root.querySelector('.settings-tab .protection-card .protect-reveal.always .protect-text')?.textContent).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
 
     favourites.click();
-    await shows(root, 'Eligible6', 'Never trashed: photos in an album and archived photos.');
+    await shows(root, 'Eligible6');
+    // Search's padlocks follow: favourites open, and what that means is said.
+    await vi.waitFor(() => expect(root.querySelector('.search .protect-text')?.textContent).toBe('Archived photos and photos in albums won’t be offered for trashing'));
     expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: false, albums: true, archived: true });
     favourites.click();
-    await shows(root, 'Eligible5', 'Never trashed: favourites, photos in an album and archived photos.');
+    await shows(root, 'Eligible5');
 
+    // Clicking a kind's padlock and name on Search sets the same choices, that kind only.
     await click(root, 'Search');
-    const change = await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('.search:not([hidden]) .protection-line button');
-      expect(button).not.toBeNull();
-      return button!;
-    });
-    change.click();
-    await vi.waitFor(() => expect(root.querySelector('.settings-tab')?.hasAttribute('hidden')).toBe(false));
+    const kind = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.search:not([hidden]) button.protect-kind')].find((b) => b.textContent === name)!;
+    const states = () => [...root.querySelectorAll('.search .protect-icon')].map((i) => i.getAttribute('aria-label'));
+    kind('Albums').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: not protected']));
+    expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: true, albums: false, archived: true });
+    kind('Favourites').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: not protected', 'Archive: protected', 'Albums: not protected']));
+    kind('Archive').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: not protected', 'Archive: not protected', 'Albums: not protected']));
+    expect(root.querySelector('.search .protect-text')?.textContent).toBe('All photos can be suggested for trashing');
+    expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: false, albums: false, archived: false });
 
     await click(root, 'Scan');
     await click(root, 'Check for new photos');
@@ -1847,7 +1860,7 @@ describe('the Categories tab', () => {
 
   it('the list: arrows and Enter open "A few more" and a category, with its surest photos; Review opens its review page, the Clutter tab comes back, Esc doesn’t', async () => {
     const root = await categoriesShown();
-    expect(root.querySelector('.categories:not([hidden]) .protection-line')).toBeNull(); // not on Clutter any more (2026-12-27)
+    expect(root.querySelector('.categories:not([hidden]) .protect-corner .protect-row')?.textContent).toContain('Photo protection:');
     press('Enter'); // the first fold: the clutter's "A few more"
     await vi.waitFor(() => expect(fold(root, 'Receipts')).toBeDefined());
     expect(fold(root, 'Receipts')!.querySelector('.fold-head')!.textContent).toContain('3 photos · 1 protected');
