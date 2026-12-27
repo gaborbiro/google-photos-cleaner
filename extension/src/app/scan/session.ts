@@ -18,6 +18,11 @@ import { SCREENSHOTS_DOCUMENT_KIND, SourceError, waitingForPhotosText, waitsForP
 
 export interface ScanPolicy {
   pacingMs: number;
+  /**
+   * How many albums are read at the same time. Each lane keeps the pacing between its own requests, so the requests
+   * per second go up with the lanes; a rate limit from Google holds every lane (see [ScanSession.holdUntilMs]).
+   */
+  albumLanes: number;
   maxTransientRetries: number;
   transientBaseDelayMs: number;
   /** The longest gap between network retries: waits double from [transientBaseDelayMs] up to this. */
@@ -29,6 +34,9 @@ export interface ScanPolicy {
 
 export const DEFAULT_POLICY: ScanPolicy = {
   pacingMs: 300,
+  // Three albums at once (2026-12-27): they were read one after another, each page after a pause, which took long in a
+  // library with hundreds of albums. Set to 1 to read them in turn again.
+  albumLanes: 3,
   // About half an hour of network trouble before it pauses (2026-11-27): a laptop opened after sleeping is offline
   // for a while, and the scan of a large library takes hours. Was 4 retries, half a minute.
   maxTransientRetries: 35,
@@ -105,6 +113,9 @@ class ScanStop extends Error {
 
 class UserStop extends Error {}
 
+/** Thrown into the other album lanes once one lane has failed, so they stop at their next request. */
+class LaneAborted extends Error {}
+
 /** An RPC error that kept failing; handled by the phase (reset a saved position, mark an album failed). */
 class RpcFailed extends Error {
   constructor(readonly error: SourceError) {
@@ -141,6 +152,12 @@ class ScanSession {
   /** Google's screenshot album, once looked up in this session: its key, null when there is none, undefined before. */
   private screenshotAlbum: string | null | undefined = undefined;
   private readonly stats: ScanStats;
+  /** The first failure of an album lane: the other lanes stop, and the phase throws it once they have. */
+  private laneFailure: { error: unknown } | null = null;
+  /** After Google limited requests: no lane sends anything before this time. */
+  private holdUntilMs = 0;
+  /** Progress reports go out one at a time, so a late, older one never follows a newer one. */
+  private progressChain: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: ScanDeps) {
     this.policy = deps.policy ?? DEFAULT_POLICY;
@@ -320,6 +337,7 @@ class ScanSession {
     const basisRunId = this.run.basisRunId ?? null;
     // In a quick refresh: the albums as the read built on had them, to carry over those that didn't change.
     const then = new Map(basisRunId === null ? [] : (await store.albums(basisRunId)).map((s) => [s.album.albumKey, s]));
+    const toRead: AlbumStatus[] = [];
     for (const status of await store.albums(this.run.id)) {
       if (status.membersComplete && status.failureReason === null) continue;
       if (basisRunId !== null && status.failureReason === null && canCarryAlbum(then.get(status.album.albumKey), status.album)) {
@@ -329,8 +347,36 @@ class ScanSession {
         continue;
       }
       if (status.failureReason !== null) await store.resetPhase(this.run.id, 'ALBUM_MEMBERS', status.album.albumKey);
-      await this.readAlbum(status);
+      toRead.push(status);
     }
+    await this.readAlbumsInLanes(toRead);
+  }
+
+  /**
+   * Reads the albums [policy.albumLanes] at a time. Each album is still read page by page from its own saved resume
+   * point, so a pause or a crash leaves every album either complete or resumable. The first failure of any lane stops
+   * the others at their next request and is thrown once they have all stopped.
+   */
+  private async readAlbumsInLanes(albums: AlbumStatus[]): Promise<void> {
+    const lanes = this.policy.albumLanes;
+    if (!Number.isInteger(lanes) || lanes < 1) throw new Error(`albumLanes must be a whole number of at least 1, not ${lanes}`);
+    const queue = [...albums];
+    this.laneFailure = null;
+    const lane = async (): Promise<void> => {
+      for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+        if (this.laneFailure !== null) return;
+        try {
+          await this.readAlbum(next);
+        } catch (error) {
+          this.laneFailure ??= { error };
+          return;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, lane));
+    const failure = this.laneFailure as { error: unknown } | null;
+    this.laneFailure = null;
+    if (failure !== null) throw failure.error;
   }
 
   private async readAlbum(status: AlbumStatus): Promise<void> {
@@ -451,6 +497,9 @@ class ScanSession {
     let rpcFailures = 0;
     for (;;) {
       if (await this.deps.shouldStop()) throw new UserStop();
+      if (this.laneFailure !== null) throw new LaneAborted();
+      const held = this.holdUntilMs - this.now();
+      if (held > 0) await this.wait(label, held);
       await this.wait(label, this.policy.pacingMs);
       const start = this.now();
       try {
@@ -478,7 +527,9 @@ class ScanSession {
             this.notice = `Google is limiting requests; waiting before retrying (${rateLimits}/${this.policy.maxRateLimitRetries}).`;
             await this.emitProgressIfStarted();
             this.stats.retry(label, 'rate limit');
-            await this.wait(label, this.policy.rateLimitBaseDelayMs * 2 ** (rateLimits - 1));
+            const rateLimitDelay = this.policy.rateLimitBaseDelayMs * 2 ** (rateLimits - 1);
+            this.holdUntilMs = Math.max(this.holdUntilMs, this.now() + rateLimitDelay);
+            await this.wait(label, rateLimitDelay);
             break;
           }
           case 'RPC_ERROR':
@@ -524,7 +575,13 @@ class ScanSession {
 
   // --- progress ---
 
-  private async emitProgress(): Promise<void> {
+  private emitProgress(): Promise<void> {
+    const report = this.progressChain.then(() => this.reportProgress());
+    this.progressChain = report.catch(() => {});
+    return report;
+  }
+
+  private async reportProgress(): Promise<void> {
     const store = this.deps.store;
     const cursors = await store.cursors(this.run.id);
     const seen = (phase: ScanPhase) => cursors.find((c) => c.phase === phase && c.scope === '')?.entriesSeen ?? 0;

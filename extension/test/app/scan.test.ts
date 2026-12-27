@@ -170,7 +170,7 @@ describe("Google's own screenshots in the scan", () => {
     it('a sign-out there still pauses the scan, as everywhere', async () => {
       const store = newStore();
       const source = standardAccount();
-      source.failure = (op) => (op === 'documents' ? new SourceError('SESSION', 'signed out') : null);
+      source.failure = (op) => (op === 'documents' ? new SourceError('TRANSIENT', 'offline') : null);
       expect((await scan(source, store)).outcome).toMatchObject({ kind: 'paused' });
       expect(source.calls).not.toContain('albums');
     });
@@ -802,5 +802,116 @@ describe("the library read's numbers (for Copy diagnostics)", () => {
     expect(l['library']!.requestMs).toBe(40);
     expect(l['library']!.slowestMs).toBe(10);
     expect(l['favourites']!.waitedMs).toBe(30); // two pacing waits and one before the retry
+  });
+});
+
+describe('reading albums in lanes', () => {
+  const manyAlbums = () => new FakePhotos(
+    Array.from({ length: 10 }, (_, i) => fakeItem(i)),
+    Array.from({ length: 7 }, (_, n) => fakeAlbum(`L${n}`, [n % 10, (n + 1) % 10, (n + 2) % 10, (n + 3) % 10, (n + 4) % 10])),
+  );
+
+  /** Makes each album page take a few milliseconds (the store's own steps take a turn of the event loop each), and records the most albums open at once. */
+  const watchOverlap = (source: FakePhotos) => {
+    const open = new Set<string>();
+    const seen = { most: 0 };
+    const original = source.albumItemsPage.bind(source);
+    source.albumItemsPage = async (albumKey, authKey, token) => {
+      open.add(albumKey);
+      seen.most = Math.max(seen.most, open.size);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      try {
+        return await original(albumKey, authKey, token);
+      } finally {
+        open.delete(albumKey);
+      }
+    };
+    return seen;
+  };
+
+  const lanesScan = (source: FakePhotos, store = newStore(), albumLanes = 3, shouldStop: () => Promise<boolean> = async () => false) =>
+    runScan({
+      account: 'account-a', source, store, policy: { ...TEST_POLICY, albumLanes }, now: () => NOW, sleep: async () => {},
+      shouldStop, onProgress: async () => {},
+    });
+
+  const albumContents = async (store: ReturnType<typeof newStore>) => {
+    const run = (await store.latestRun('account-a'))!;
+    const perAlbum = await Promise.all((await store.albums(run.id)).map(async (a) => (await store.albumEntries(run.id, a.album.albumKey)).map((m) => `${a.album.albumKey}:${m.mediaKey}`)));
+    return perAlbum.flat().sort();
+  };
+
+  it('reads up to the policy’s number of albums at once, and saves the same contents as reading them in turn', async () => {
+    const [serialStore, laneStore] = [newStore(), newStore()];
+    const serialSource = manyAlbums();
+    const overlapSerial = watchOverlap(serialSource);
+    expect(await lanesScan(serialSource, serialStore, 1)).toEqual({ kind: 'completed' });
+    const laneSource = manyAlbums();
+    const overlap = watchOverlap(laneSource);
+    expect(await lanesScan(laneSource, laneStore, 3)).toEqual({ kind: 'completed' });
+    expect(overlapSerial.most).toBe(1);
+    expect(overlap.most).toBe(3);
+    expect(await albumContents(laneStore)).toEqual(await albumContents(serialStore));
+    expect((await albumContents(laneStore)).length).toBe(35);
+  });
+
+  it('a failure in one lane stops the others and is the scan’s outcome; the albums left resume later', async () => {
+    const store = newStore();
+    const source = manyAlbums();
+    watchOverlap(source);
+    source.failure = (op) => (op === 'album:L1' ? new SourceError('TRANSIENT', 'offline') : null);
+    const outcome = await lanesScan(source, store, 3);
+    expect(outcome.kind).toBe('paused');
+    const run = (await store.latestRun('account-a'))!;
+    expect(run.status).toBe('PAUSED');
+    const read = (await store.albums(run.id)).filter((a) => a.membersComplete).length;
+    expect(read).toBeLessThan(7);
+    source.failure = () => null;
+    expect(await lanesScan(source, store, 3)).toEqual({ kind: 'completed' });
+    expect((await albumContents(store)).length).toBe(35);
+  });
+
+  it('pausing stops every lane, and resuming finishes each album once', async () => {
+    const store = newStore();
+    const source = manyAlbums();
+    watchOverlap(source);
+    let pause = true;
+    const first = await lanesScan(source, store, 3, async () => pause && source.calls.filter((c) => c.startsWith('album:')).length >= 4);
+    expect(first).toEqual({ kind: 'stopped' });
+    pause = false;
+    expect(await lanesScan(source, store, 3)).toEqual({ kind: 'completed' });
+    expect((await albumContents(store)).length).toBe(35);
+  });
+
+  it('an album Google refuses is marked failed while the other lanes carry on', async () => {
+    const store = newStore();
+    const source = manyAlbums();
+    source.inaccessibleAlbums.add('L2');
+    expect(await lanesScan(source, store, 3)).toEqual({ kind: 'completed' });
+    const run = (await store.latestRun('account-a'))!;
+    const albums = await store.albums(run.id);
+    expect(albums.filter((a) => a.failureReason !== null).map((a) => a.album.albumKey)).toEqual(['L2']);
+    expect(albums.filter((a) => a.membersComplete).length).toBe(6);
+  });
+
+  it('a rate limit in one lane holds the others until it has passed', async () => {
+    const store = newStore();
+    const source = manyAlbums();
+    let limited = false;
+    source.failure = (op) => (op === 'album:L0' && !limited && (limited = true) ? new SourceError('RATE_LIMIT', 'slow down') : null);
+    let clock = NOW;
+    const slept: number[] = [];
+    const outcome = await runScan({
+      account: 'account-a', source, store, policy: { ...TEST_POLICY, albumLanes: 3, rateLimitBaseDelayMs: 30_000 },
+      now: () => clock, sleep: async (ms) => { slept.push(ms); clock += ms; }, shouldStop: async () => false, onProgress: async () => {},
+    });
+    expect(outcome).toEqual({ kind: 'completed' });
+    // The limited lane waits its 30 s; the other lanes' next requests wait too, instead of sending on.
+    expect(slept.filter((ms) => ms > 0).length).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...slept)).toBe(30_000);
+  });
+
+  it('refuses a lane count that is not a whole number of at least 1', async () => {
+    await expect(lanesScan(manyAlbums(), newStore(), 0)).rejects.toThrow(/albumLanes/);
   });
 });

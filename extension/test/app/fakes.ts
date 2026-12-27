@@ -215,7 +215,7 @@ export class FakePhotos implements PhotosSource {
   }
 }
 
-export const TEST_POLICY: ScanPolicy = { pacingMs: 0, maxTransientRetries: 4, transientBaseDelayMs: 0, transientMaxDelayMs: 0, maxRateLimitRetries: 3, rateLimitBaseDelayMs: 0, maxRpcRetries: 2 };
+export const TEST_POLICY: ScanPolicy = { pacingMs: 0, albumLanes: 1, maxTransientRetries: 4, transientBaseDelayMs: 0, transientMaxDelayMs: 0, maxRateLimitRetries: 3, rateLimitBaseDelayMs: 0, maxRpcRetries: 2 };
 export const NOW = 1_000_000_000;
 
 export function newStore(): IndexedDbInventoryStore {
