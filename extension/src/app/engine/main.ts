@@ -29,6 +29,7 @@ import { BUILT_VERSION } from '../shared/version';
 import { emitUsage } from '../shared/usageClient';
 import { watchThisPage } from '../shared/pageWatch';
 import { reportFailure } from '../shared/failureReason';
+import { takeFreshStart } from '../shared/freshStart';
 import type { PauseReason } from '../shared/usage';
 import { shouldStayAwake, TrashProgress } from './stayAwake';
 
@@ -183,6 +184,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
     // A resumed job goes on counting; a new one (Scan, Check for new photos) starts with no progress.
     newPhotosThisJob: job.progress.newPhotos,
     shouldStop: async () => !(await isRunning(job.id)),
+    takeFreshStart: () => takeFreshStart(Date.now()),
     pace: (lastPhotoMs, show) => pace(job.id, lastPhotoMs, show),
     stats,
     onProgress: async (progress) => void (await jobs.update(job.id, (j) => (j?.kind === 'analysis' ? reportProgress(j, progress, Date.now()) : j))),
@@ -192,7 +194,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
     recordUnexpected(outcome.restart ? 'analysis: the AI failed, starting afresh' : 'analysis: the AI failed', outcome.error);
     if (outcome.restart) {
       // The job stays running: a new background page has a new connection to the graphics card and a
-      // new AI runtime, and carries on from what is saved. (Only after this run made progress, so it can't loop.)
+      // new AI runtime, and carries on from what is saved. (Only after this run made progress, or once in a while (freshStart.ts), so it can't loop.)
       replacing = true;
       await problemsSaved();
       await chrome.runtime.sendMessage({ kind: 'app-restart-engine' });

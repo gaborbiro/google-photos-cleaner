@@ -2,7 +2,7 @@
 // can see. A library that has never been scanned shows Scan alone; Duplicates comes with its first duplicate group, Search
 // at about 1,000 photos analysed and Clutter once there is something to sort (see [revealDue]). A tab that is due while
 // nobody looks at the Scan tab waits, and the browser tab's icon blinks; it bursts in once the Scan tab is shown and
-// visible. A tab that was due when the page opened, or burst in before, is simply there.
+// visible. (The tab bar is always in view, so the page does not scroll to it.) A tab that was due when the page opened, or burst in before, is simply there.
 
 import type { ReviewTab } from './messages';
 
@@ -41,7 +41,7 @@ export type RevealState = 'hidden' | 'waiting' | 'playing' | 'shown';
 
 export interface RevealView {
   state: Record<RevealTab, RevealState>;
-  /** Counts the bursts started, so the page scrolls its tab bar into view once for each. */
+  /** Counts the bursts started. */
   bursts: number;
   /** A tab is due but not looked at yet: the browser tab's icon blinks. */
   waiting: boolean;

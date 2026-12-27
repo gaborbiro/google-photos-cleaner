@@ -83,7 +83,7 @@ async function analyse(
   env: Awaited<ReturnType<typeof setup>>,
   embedder: Embedder,
   clock: { now: number },
-  opts: { shouldStop?: () => Promise<boolean>; waiting?: string | null; account?: string; decode?: typeof decode; newPhotosThisJob?: number | null; stats?: AnalysisStats; faces?: FaceFinder } = {},
+  opts: { shouldStop?: () => Promise<boolean>; waiting?: string | null; account?: string; decode?: typeof decode; newPhotosThisJob?: number | null; stats?: AnalysisStats; faces?: FaceFinder; takeFreshStart?: () => boolean } = {},
 ) {
   const progress: AnalysisProgress[] = [];
   const outcome = await runAnalysis({
@@ -91,6 +91,7 @@ async function analyse(
     source: env.source,
     inventory: env.inventory,
     store: env.store,
+    takeFreshStart: opts.takeFreshStart,
     embedder,
     faces: opts.faces ?? new FakeFaces(),
     decode: opts.decode ?? decode,
@@ -589,6 +590,19 @@ describe('AI analysis', () => {
     expect(second.outcome).toEqual({ kind: 'completed' });
     expect(again.calls).toHaveLength(60 - kept.length);
     expect(await env.store.embeddings(modelKey(140), 'account-a')).toHaveLength(60);
+  });
+
+  it('when the AI fails before getting anywhere, a fresh start is tried only when it is offered (once in a while), counted as a restart', async () => {
+    const env = await setup(Array.from({ length: 60 }, (_, i) => fakeItem(i)));
+    const clock = { now: 0 };
+    const events = vi.spyOn(usage, 'emitUsage').mockImplementation(() => {});
+    const offered = vi.fn(() => true);
+    const { outcome, progress } = await analyse(env, new FailingEmbedder(clock, 100, 3), clock, { takeFreshStart: offered });
+    expect(outcome).toMatchObject({ kind: 'ai failed', restart: true });
+    expect(offered).toHaveBeenCalledTimes(1);
+    expect(progress.at(-1)!.notice).not.toBe(AI_FAILED_TEXT);
+    expect(events.mock.calls.map(([event]) => event.name)).not.toContain('feature_failed');
+    events.mockRestore();
   });
 
   it('when the AI fails before getting anywhere, it pauses, saying so, instead of starting afresh over and over', async () => {

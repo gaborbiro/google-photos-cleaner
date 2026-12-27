@@ -45,11 +45,14 @@ function afterErase(erased: Erased): void {
 
 const ERASED = erasedNotice(location.search);
 
-/** Sparks flying out of a tab that bursts in (drawn by CSS; each flies along its own angle). */
+/**
+ * Sparks flying out of a tab that bursts in (drawn by CSS; each flies along its own angle). Only downwards and sideways, over
+ * the page: the tab bar sits at the very top of the page, and nothing can be drawn above it, over the browser's own bar.
+ */
 function Sparkles() {
   return (
     <span className="sparkles" aria-hidden="true">
-      {Array.from({ length: 10 }, (_, i) => <span key={i} className="spark" style={{ '--a': `${i * 36}deg`, '--d': `${i % 2 === 0 ? 46 : 34}px` } as CSSProperties} />)}
+      {Array.from({ length: 10 }, (_, i) => <span key={i} className="spark" style={{ '--a': `${i * 20}deg`, '--d': `${i % 2 === 0 ? 46 : 34}px` } as CSSProperties} />)}
     </span>
   );
 }
@@ -187,11 +190,6 @@ function Review() {
   // The pinned action bars sit right under the tabs, however tall they wrap.
   const tabs = useRef<HTMLElement>(null);
   usePinnedHeight(tabs, '--tabs-h');
-  // Each burst brings the tab bar into view first, so it is seen happening.
-  const { bursts } = revealView;
-  useEffect(() => {
-    if (bursts > 0) tabs.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [bursts]);
   // Where the Categories tab draws the categories open for review: in this row, right after its own tab.
   const [pageTabsSlot, setPageTabsSlot] = useState<HTMLElement | null>(null);
   // A click on a main tab. Categories shows its list: each category open for review has a tab of its own after it.

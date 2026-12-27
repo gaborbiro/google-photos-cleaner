@@ -96,6 +96,11 @@ export interface AnalysisDeps {
   sleep?: (ms: number) => Promise<void>;
   shouldStop: () => Promise<boolean>;
   /**
+   * Asked when the AI fails before getting anywhere: true lets a fresh background page (a new graphics connection) try, as after
+   * real progress. The answer must be true only now and then, so a page that fails again straight away still pauses.
+   */
+  takeFreshStart?: () => boolean;
+  /**
    * Called before each photo with how long the last one took: waits as gentle mode asks (slower
    * while the computer is in use, not at all on battery), saying why through [show] while it
    * waits, and null when going at full speed.
@@ -133,8 +138,9 @@ class AiFailure extends Error {
 export const AI_FAILED_TEXT = 'The AI stopped working on the graphics card. What was analysed is kept, and nothing in your library was changed. Resume to try again; if it keeps happening, update the graphics driver or restart the computer.';
 
 /**
- * Photos this run must have analysed before an AI failure for a fresh start to be tried by itself:
- * an AI that fails again straight away pauses, instead of restarting over and over.
+ * Photos this run must have analysed before an AI failure for a fresh start to be tried by itself; before that, only when
+ * [AnalysisDeps.takeFreshStart] says so (once in a while): an AI that fails again straight away pauses, instead of
+ * restarting over and over.
  */
 export const PHOTOS_BEFORE_RESTART = 20;
 
@@ -269,7 +275,7 @@ class AnalysisSession {
     } catch (e) {
       if (e instanceof UserStop) return { kind: 'stopped' };
       if (e instanceof AiFailure) {
-        const restart = this.embeddedThisRun >= PHOTOS_BEFORE_RESTART;
+        const restart = this.embeddedThisRun >= PHOTOS_BEFORE_RESTART || (this.deps.takeFreshStart?.() ?? false);
         const why = modelFailureReason(e.cause);
         // A fresh start after real progress carries on unseen: not a failure the person meets, so not feature_failed
         // (the owner's error alert), but counted, so a restart that comes back often still shows. (The engine keeps

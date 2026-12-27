@@ -207,7 +207,7 @@ button.first-run-button { font-size: 18px; min-height: 52px; padding: 10px 32px;
 /* Each cycle (6 s): across the row, an inset from both edges, for the first 72%; then hidden while the rows scroll up (74% to 92%);
    only once they have stopped, back at the start. */
 @keyframes finder-glide {
-  0% { left: 24px; opacity: 1; animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); } /* ease-out: fast start, slow finish */
+  0% { left: 24px; opacity: 1; animation-timing-function: cubic-bezier(0.25, 0.5, 0.5, 1); } /* a gentle ease-out: not too fast at the start, not too slow at the end */
   72% { left: calc(100% - 58px); opacity: 1; animation-timing-function: linear; }
   74%, 91.99% { left: calc(100% - 58px); opacity: 0; }
   92% { left: 24px; opacity: 0; }
