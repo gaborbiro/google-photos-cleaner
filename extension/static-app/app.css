@@ -207,8 +207,13 @@ button.first-run-button { font-size: 18px; min-height: 52px; padding: 10px 32px;
 /* Each cycle (6 s): across the row, an inset from both edges, for the first 72%; then hidden while the rows scroll up (74% to 92%);
    only once they have stopped, back at the start. */
 @keyframes finder-glide {
-  0% { left: 24px; opacity: 1; animation-timing-function: cubic-bezier(0.25, 0.5, 0.5, 1); } /* a gentle ease-out: not too fast at the start, not too slow at the end */
-  72% { left: calc(100% - 58px); opacity: 1; animation-timing-function: linear; }
+  /* Steady speed over the first 90% of the path, then a smooth stop over the literal last 10%. The stop starts at the steady
+     speed and ends at rest (a linear slowing takes twice as long as the same stretch at full speed: 12% of the cycle for the
+     last tenth, 54% for the first nine), so it never speeds up. Hidden straight after, before the rows scroll. */
+  0% { left: 24px; opacity: 1; animation-timing-function: linear; }
+  54% { left: calc(90% - 49.8px); opacity: 1; animation-timing-function: cubic-bezier(0.25, 0.5, 0.5, 1); }
+  66% { left: calc(100% - 58px); opacity: 1; animation-timing-function: linear; }
+  68% { left: calc(100% - 58px); opacity: 0; }
   74%, 91.99% { left: calc(100% - 58px); opacity: 0; }
   92% { left: 24px; opacity: 0; }
   96%, 100% { left: 24px; opacity: 1; }
@@ -378,6 +383,12 @@ button.tab.reveal-search { animation-delay: 0.25s; }
 button.tab.reveal-categories { animation-delay: 0.5s; }
 button.tab.reveal-search .spark { animation-delay: 0.25s; }
 button.tab.reveal-categories .spark { animation-delay: 0.5s; }
+/* A tab that appeared and hasn't been opened yet: a small dot that pulses gently, gone at the first click. */
+.new-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: #ffd166; animation: new-pulse 1.8s ease-in-out infinite; }
+@keyframes new-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 209 102 / 0.7); transform: scale(1); }
+  50% { box-shadow: 0 0 0 5px rgb(255 209 102 / 0); transform: scale(1.15); }
+}
 .sparkles { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 .spark { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; background: #ffd166; border-radius: 2px; opacity: 0; animation: spark-out 1.1s ease-out both; }
 .spark:nth-child(3n) { background: var(--pc-accent); }
@@ -400,6 +411,7 @@ button.tab.reveal-categories .spark { animation-delay: 0.5s; }
 @media (prefers-reduced-motion: reduce) {
   button.tab.reveal-burst { animation: tab-fade 0.6s ease-out both; }
   .sparkles { display: none; }
+  .new-dot { animation: none; }
   @keyframes tab-fade { from { opacity: 0; } to { opacity: 1; } }
 }
 .scan-tab { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-5); }
@@ -631,7 +643,9 @@ button.tab.reveal-categories .spark { animation-delay: 0.5s; }
   border: solid var(--pc-bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 /* Duplicates' "No photo of this moment will be kept": a line of its own, as tall while empty. */
-.bar-warning { margin: 0; min-height: 1lh; font-weight: 600; }
+/* Under the bar, over the gap before the photos, so it takes no room of its own (an empty line was reserved here before, which
+   left a blank band under the buttons) and still doesn't move anything when it comes and goes. */
+.bar-warning { position: absolute; top: 100%; left: 0; margin: 4px 0 0; font-weight: 600; pointer-events: none; }
 .search-icon { display: block; flex: none; }
 /* The magnifier closing the order's buttons; it opens the Like box in their place. */
 .segmented button.like-open { padding-inline: 10px; display: inline-flex; align-items: center; }

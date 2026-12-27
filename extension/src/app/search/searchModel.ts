@@ -2,6 +2,7 @@
 // select them and move them to the trash queue, with the keyboard of the Duplicates review. The
 // state machine lives here, and view() works out every text the screen shows.
 
+import { STILL_LOOKING_TEXT } from '../shared/stillLooking';
 import { count, n } from '../shared/format';
 import { emitUsage } from '../shared/usageClient';
 import { reportFailure, reportModelFailure } from '../shared/failureReason';
@@ -160,6 +161,8 @@ export interface SearchView {
   markState: MarkState | null;
   hiddenText: string | null;
   blockedText: string | null;
+  /** While the analysis runs: a quiet note, drawn with a small spinner, that more may turn up. */
+  stillLookingText: string | null;
   sort: Sort;
   sortButtons: SortButton[];
   /** How large the results are shown, and whether − and + can change it. */
@@ -314,6 +317,15 @@ export class SearchModel {
 
   private decisionsChanged(): void {
     for (const l of this.decisionListeners) l();
+  }
+
+  /** The analysis is running now (the Scan tab's job): what is searched is what is analysed so far. */
+  private analysing = false;
+
+  setAnalysing(analysing: boolean): void {
+    if (this.analysing === analysing) return;
+    this.analysing = analysing;
+    this.publish();
   }
 
   private publish(): void {
@@ -900,6 +912,7 @@ export class SearchModel {
       markState: this.grid.selected.size === 0 ? null : markStateOf([...this.grid.selected], this.marked),
       hiddenText: this.query && hiddenParts.length > 0 ? hiddenParts.join(' · ') : null,
       blockedText: this.library?.blocked ? BLOCKED_TEXT[this.library.blocked] : null,
+      stillLookingText: this.analysing && !this.library?.blocked ? STILL_LOOKING_TEXT : null,
       sort: this.sort,
       sortButtons: SORTS.map((s) => ({ ...s, selected: s.id === this.sort })),
       tilePx: this.size.current.tilePx,

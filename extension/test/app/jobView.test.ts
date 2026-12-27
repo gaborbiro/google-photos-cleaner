@@ -6,7 +6,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine, withProtectionChoice,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -42,7 +42,7 @@ describe('one Scan in two stages', () => {
     const [library, analysis] = scanView(scanned, analysing, NOW, 'tab').steps;
     expect(library).toMatchObject({ state: 'complete', statusText: 'Complete', protectionKnown: true, percent: null, fullSpeed: null, timesText: 'Checked today 21:40' });
     expect(library.lines).toEqual([]); // The final counts are supplied by the protection report.
-    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: null, animating: true, hint: START_NOW_HINT, fullSpeed: false, protectionKnown: false });
+    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: null, animating: true, hints: [START_NOW_HINT, CLUTTER_HINT], fullSpeed: false, protectionKnown: false });
     expect(library.detailText).toBe('Detail 140'); // Shown beside the protection details' scan times.
     expect(analysis.detailText).toBeNull();
     expect(analysis.lines[0]).toBe('4,300 photos checked · 24% · 5.7 photos a second'); // one line (2026-12-27)
@@ -239,9 +239,11 @@ describe('one Scan in two stages', () => {
     expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
     // Until the Duplicates tab has appeared, the hint says it is coming; "start reviewing now" only once it is there.
-    expect(scanView(scanned, analysing, NOW, 'tab', false).hint).toBe(DUPLICATES_COMING_HINT);
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: false, clutter: false }).hints).toEqual([DUPLICATES_COMING_HINT]);
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: true, clutter: false }).hints).toEqual([START_NOW_HINT]); // no word of Clutter before its tab is there
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: false, clutter: true }).hints).toEqual([DUPLICATES_COMING_HINT, CLUTTER_HINT]);
     const view = scanView(scanned, analysing, NOW, 'tab');
-    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hint: START_NOW_HINT, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
+    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hints: [START_NOW_HINT, CLUTTER_HINT], action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
     // No total and no time left: going newest first, either would read as nearly done (2026-12-27).
     expect(view.lines).toEqual(['4,300 photos checked · 24% · 5.7 photos a second']);
     expect(view.steps[0].detailText).toBe('Detail 140');
@@ -263,7 +265,7 @@ describe('one Scan in two stages', () => {
     const perPhoto = 'Per photo (ms): AI 120 · preview 31 · save 5 · gentle 40 · other 2';
     // Behind the speed icon, not among the lines.
     expect(scanView(scanned, timed, NOW, 'tab').steps[1]).toMatchObject({ perPhotoText: perPhoto, lines: ['4,300 photos checked · 24% · 5.7 photos a second'] });
-    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked · 24% · 5.7 photos a second'], animating: false, hint: null, perPhotoText: null }); // the popup has no room for the animation, the hint or the times
+    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked · 24% · 5.7 photos a second'], animating: false, hints: [], perPhotoText: null }); // the popup has no room for the animation, the hint or the times
   });
 
   it('shows the AI\'s two steps on their own: they run side by side, so they don\'t add up to its time', () => {

@@ -4,15 +4,15 @@ import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
 import { scanButton, setAnalysisFullSpeed } from '../shared/actions';
 import { ALIVE_EVERY_MS, type AnalysisJob, type ScanJob } from '../shared/job';
 import { EraseModel, eraseRequest } from '../shared/eraseModel';
-import { copyButtonText, diagnosticsCopyText, protectionBoxes, scanCardView, withProtectionChoice, type ScanAction, type ScanSurface, type StepReportView } from '../shared/jobView';
+import { copyButtonText, diagnosticsCopyText, protectionBoxes, scanCardView, withProtectionChoice, type ScanAction, type ScanSurface, type ShownTabs, type StepReportView } from '../shared/jobView';
 import type { ReportView } from '../scan/report';
 import { parseAutoAnalysisLimit, type ProtectionChoices } from '../shared/preferences';
 import { USAGE_CONFIG } from '../shared/usage';
 import { allowSiteAccess, extensionVersion, logFailure, openPhotos, send, setAutoAnalysisLimit, setProtectionChoices, store, useClock, useProblems, useStorageProblem, useUsageAnswer } from './hooks';
 
 /** One Scan in two stages: reading the photo list, then analysing the new photos. */
-export function ScanCard({ account, scan, analysis, report, surface, duplicatesShown = true }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface; duplicatesShown?: boolean }) {
-  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion(), duplicatesShown);
+export function ScanCard({ account, scan, analysis, report, surface, shown }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface; shown?: ShownTabs }) {
+  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion(), shown);
   const act = (action: ScanAction, target: typeof view.target, actionLabel: string) => {
     if (action === 'open-photos') void openPhotos();
     else if (action === 'allow-access') void allowSiteAccess();
@@ -55,7 +55,7 @@ export function ScanCard({ account, scan, analysis, report, surface, duplicatesS
                   <span className="finder-lens" />
                 </div>
               )}
-              {step.hint && <p className="step-hint">{step.hint}</p>}
+              {step.hints.map((hint) => <p key={hint} className="step-hint">{hint}</p>)}
               {step.indeterminate && <div className="bar indeterminate"><div /></div>}
               {step.percent !== null && <div className="bar"><div style={{ width: `${step.percent}%` }} /></div>}
               {step.lines.length > 0 && (

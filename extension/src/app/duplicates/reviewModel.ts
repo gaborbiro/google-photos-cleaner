@@ -1,6 +1,7 @@
 // The Duplicates review: one group at a time, decided with the keyboard. The state machine (focus, selection, decisions, undo, previews,
 // viewer) lives here, and view() works out every text and colour the screen shows.
 
+import { STILL_LOOKING_TEXT } from '../shared/stillLooking';
 import { count, n } from '../shared/format';
 import { INCOMPATIBLE_TEXT, previewProblem, previewProblemText } from '../shared/googleProblems';
 import { PhotoSize, type SizeMemory, type SizeStep } from '../shared/photoSize';
@@ -903,7 +904,7 @@ export class DuplicatesReview {
           `${VERY_CLOSE.toLowerCase()} from ${percent(this.similarityBreaks.veryClose)}, otherwise ${SIMILAR_CHECK_IT.toLowerCase()}. ` +
           'Nothing is trashed without your approval.'
         : null,
-      stillLookingText: loaded && this.blocked === null && this.analysing ? 'Still looking through your photos, more may turn up.' : null,
+      stillLookingText: loaded && this.blocked === null && this.analysing ? STILL_LOOKING_TEXT : null,
       notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0 && !this.analysing
         ? `${count(this.notAnalysed, 'photo is', 'photos are')} not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. ` +
           'Check for new photos on the Scan tab to analyse them.'

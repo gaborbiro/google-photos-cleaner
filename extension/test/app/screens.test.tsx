@@ -223,6 +223,7 @@ const photosOpened = () => vi.waitFor(() => expect(requests('app-open-photos')).
 beforeEach(() => {
   vi.resetModules();
   vi.spyOn(window, 'close').mockImplementation(() => {}); // the popup closes itself after opening the review tab
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true); // the person is at the browser (the tabs burst in only then)
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.stubGlobal('indexedDB', new IDBFactory()); // each test its own saved data
@@ -479,6 +480,11 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
     expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(2);
     expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
+    // Each new tab wears a pulsing dot until it is opened.
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(2);
+    await click(root, 'Search');
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
+    expect(root.querySelector('nav.tabs button[aria-current="page"] .new-dot')).toBeNull();
   });
 
   it('after the data was erased the review tab says so, and offers erasing even with no account signed in', async () => {

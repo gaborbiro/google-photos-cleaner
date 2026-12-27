@@ -19,6 +19,9 @@ export const CLUTTER_AT_PHOTOS = 1_000;
 /** How long the burst plays before the tab counts as shown. */
 export const BURST_MS = 1_800;
 
+/** The tab is there to click: bursting in, or shown. */
+export const isThere = (state: RevealState): boolean => state === 'playing' || state === 'shown';
+
 export interface RevealInput {
   /** Photos analysed so far. */
   analysed: number;
@@ -51,6 +54,9 @@ export interface RevealView {
 export interface RevealMemory {
   load(): ReadonlySet<RevealTab>;
   save(shown: ReadonlySet<RevealTab>): void;
+  /** The tabs the user has opened since they appeared (the rest wear a "new" dot); null before any was kept. */
+  loadSeen(): ReadonlySet<RevealTab> | null;
+  saveSeen(seen: ReadonlySet<RevealTab>): void;
   clear(): void;
 }
 
@@ -65,13 +71,18 @@ export class TabReveal {
   private readonly listeners = new Set<() => void>();
   private state = ALL_HIDDEN();
   private bursts = 0;
+  /** The tabs opened since they appeared; one that is there and not in this wears the "new" dot until it is opened. */
+  private seen: Set<RevealTab>;
   /** The first update after the page opened shows what is due at once, without a burst. */
   private started = false;
   private readonly timers_ = new Map<RevealTab, unknown>();
   private current: RevealView;
 
   constructor(private readonly memory: RevealMemory, private readonly timers: RevealTimers) {
-    for (const tab of memory.load()) this.state[tab] = 'shown';
+    const remembered = memory.load();
+    for (const tab of remembered) this.state[tab] = 'shown';
+    // Tabs shown before "new" was kept (an update) are not new.
+    this.seen = new Set(memory.loadSeen() ?? remembered);
     this.current = this.view();
   }
 
@@ -82,19 +93,29 @@ export class TabReveal {
 
   getView = (): RevealView => this.current;
 
-  /** The tabs due now, and whether the Scan tab is shown and visible. Called whenever either may have changed. */
-  update(due: Record<RevealTab, boolean>, watching: boolean): void {
+  /**
+   * The tabs due now, and whether the Scan tab is shown and being looked at. Called whenever either may have changed.
+   * [settled]: the analysis is done, so what is due is simply there when the page opens; while it still runs, a tab that is
+   * due when the page opens (the extension was reloaded, or the browser reopened the page) bursts in or waits like any other,
+   * as the user has not seen it appear.
+   */
+  update(due: Record<RevealTab, boolean>, watching: boolean, settled = true): void {
     let changed = false;
-    if (!this.started) {
+    if (!this.started && settled) {
       this.started = true;
       for (const tab of REVEAL_TABS) {
         if (due[tab] && this.state[tab] !== 'shown') {
           this.state[tab] = 'shown';
+          this.seen.add(tab); // there when the page opened: not a surprise, so not new
           changed = true;
         }
       }
-      if (changed) this.save();
+      if (changed) {
+        this.save();
+        this.memory.saveSeen(this.seen);
+      }
     } else {
+      this.started = true;
       for (const tab of REVEAL_TABS) {
         if (this.state[tab] === 'hidden' && due[tab]) {
           this.state[tab] = watching ? this.play(tab) : 'waiting';
@@ -104,6 +125,7 @@ export class TabReveal {
           changed = true;
         }
       }
+      if (changed) this.save(); // a reload during the burst finds the tab there, and new
     }
     if (changed) this.publish();
   }
@@ -114,6 +136,7 @@ export class TabReveal {
     for (const handle of this.timers_.values()) this.timers.clear(handle);
     this.timers_.clear();
     this.state = ALL_HIDDEN();
+    this.seen = new Set();
     this.started = false;
     this.memory.clear();
     if (remembered) this.publish();
@@ -124,10 +147,24 @@ export class TabReveal {
    * yet it is simply there, without a burst.
    */
   open(tab: ReviewTab): void {
-    if (!isRevealTab(tab) || this.state[tab] === 'shown' || this.state[tab] === 'playing') return;
-    this.state[tab] = 'shown';
-    this.save();
-    this.publish();
+    if (!isRevealTab(tab)) return;
+    let changed = false;
+    if (this.state[tab] === 'hidden' || this.state[tab] === 'waiting') {
+      this.state[tab] = 'shown';
+      this.save();
+      changed = true;
+    }
+    if (!this.seen.has(tab)) {
+      this.seen.add(tab);
+      this.memory.saveSeen(this.seen);
+      changed = true;
+    }
+    if (changed) this.publish();
+  }
+
+  /** Whether [tab] is there and the user has not opened it yet: it wears a pulsing dot. */
+  isNew(tab: ReviewTab): boolean {
+    return isRevealTab(tab) && isThere(this.state[tab]) && !this.seen.has(tab);
   }
 
   /** Whether [tab] is bursting in now. */
@@ -154,6 +191,7 @@ export class TabReveal {
 
   private save(): void {
     this.memory.save(new Set(REVEAL_TABS.filter((tab) => this.state[tab] === 'shown' || this.state[tab] === 'playing')));
+    this.memory.saveSeen(this.seen); // so a record exists from the first burst on: what is not in it is new
   }
 
   private view(): RevealView {
@@ -171,10 +209,12 @@ export function isRevealTab(tab: ReviewTab): tab is RevealTab {
 }
 
 const KEY = 'photo-cleaner.revealed.';
+const SEEN_KEY = 'photo-cleaner.revealed-seen.';
 
 /** The tabs shown so far, kept in this browser per account: a hint about the screen, not data about photos. */
 export function browserRevealMemory(account: string, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage): RevealMemory {
   const key = `${KEY}${account}`;
+  const seenKey = `${SEEN_KEY}${account}`;
   return {
     load: () => {
       try {
@@ -192,8 +232,27 @@ export function browserRevealMemory(account: string, storage: Pick<Storage, 'get
         console.warn('Photo Cleaner: could not keep which tabs were shown', error);
       }
     },
+    loadSeen: () => {
+      try {
+        const raw = storage.getItem(seenKey);
+        if (raw === null) return null;
+        const parsed: unknown = JSON.parse(raw);
+        return new Set(Array.isArray(parsed) ? REVEAL_TABS.filter((tab) => parsed.includes(tab)) : []);
+      } catch (error) {
+        console.warn('Photo Cleaner: could not read which tabs were opened', error);
+        return null;
+      }
+    },
+    saveSeen: (seen) => {
+      try {
+        storage.setItem(seenKey, JSON.stringify([...seen]));
+      } catch (error) {
+        console.warn('Photo Cleaner: could not keep which tabs were opened', error);
+      }
+    },
     clear: () => {
       try {
+        storage.removeItem(seenKey);
         storage.removeItem(key);
       } catch (error) {
         console.warn('Photo Cleaner: could not forget which tabs were shown', error);

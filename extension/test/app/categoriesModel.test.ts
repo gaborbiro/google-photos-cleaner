@@ -173,7 +173,7 @@ const tiles = (model: CategoriesModel) => Array.from({ length: model.getView().p
 
 describe('the list', () => {
   it('clutter first, largest first, small ones under "A few more", Hard to say last; tags as chips', async () => {
-    const { view, fake } = await opened();
+    const { view, fake, model } = await opened();
     expect(view().workingText).toBeNull();
     expect(fake.sorts).toBe(1);
     const { clutter, other } = view();
@@ -181,7 +181,14 @@ describe('the list', () => {
     expect(clutter!.folds.map((f) => [f.name, f.countText])).toEqual([['Receipts', '30 photos · 1 protected'], ['A few more', '1 category · 3 photos']]);
     expect(other!.folds.map((f) => f.name)).toEqual(['People', 'A few more', 'Hard to say']);
     expect(view().chips).toEqual([{ id: 'screenshots', text: 'Screenshots · 2' }]);
-    expect(view().coverageText).toBe('Sorted 64 of 70 photos. The rest aren’t analysed yet: Check for new photos on the Scan tab analyses them, and categories grow as they are.');
+    expect(view().coverageText).toBe('6 photos aren’t sorted yet. Check for new photos on the Scan tab to sort them.');
+    expect(view().stillLookingText).toBeNull();
+    // While the analysis runs the note is a quiet "still looking" (drawn with a spinner) instead.
+    model.setAnalysing(true);
+    expect(view().stillLookingText).toBe('Still looking through your photos, more may turn up.');
+    expect(view().coverageText).toBeNull();
+    model.setAnalysing(false);
+    expect(view().coverageText).toBe('6 photos aren’t sorted yet. Check for new photos on the Scan tab to sort them.');
     expect(FEW).toBe(20);
   });
 

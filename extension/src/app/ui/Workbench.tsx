@@ -197,6 +197,12 @@ export function Confirm({ confirm, onEnter, onCancel, children }: { confirm: Con
 }
 
 /** The library can't be searched or sorted yet (not scanned, or the scan unfinished): why, and the way to the Scan tab. */
+/** The quiet "still looking" note with its small spinner (shared/stillLooking.ts); nothing while [text] is null. */
+export function StillLooking({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <span className="muted still-looking"><span className="spinner-inline" aria-hidden="true" /> {text}</span>;
+}
+
 export function BlockedBanner({ text, openScan }: { text: string | null; openScan: () => void }) {
   if (!text) return null;
   return (

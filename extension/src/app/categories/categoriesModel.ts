@@ -2,6 +2,7 @@
 // (shared with the other tabs), the confirm with its Undo, and each fold's "Trashed from here" with Restore. The state machine lives here,
 // and view() works out every text the screen shows; the screen (review/Categories.tsx) only draws it.
 
+import { STILL_LOOKING_TEXT } from '../shared/stillLooking';
 import { count, n } from '../shared/format';
 import { emitUsage } from '../shared/usageClient';
 import { reportFailure } from '../shared/failureReason';
@@ -325,8 +326,10 @@ export interface CategoriesView {
   workingText: string | null;
   failureText: string | null;
   blockedText: string | null;
-  /** "Sorted 12,000 of 50,000 photos…", while the analysis isn't done. */
+  /** "3,000 photos aren’t sorted yet…", when the analysis isn't running and isn't done. */
   coverageText: string | null;
+  /** While the analysis runs: a quiet note, drawn with a small spinner, that more may turn up (in place of [coverageText]). */
+  stillLookingText: string | null;
   /** Null while nothing was trashed from here in the last [TRASH_DAYS] days. */
   recentlyTrashed: HistoryView | null;
   /** "Probably clutter"; null when no clutter category has photos. */
@@ -506,6 +509,8 @@ export class CategoriesModel {
   private openedByUser = false;
   /** No library scan or analysis runs, or is about to, in the background page ([backgroundIdle]). */
   private idle = false;
+  /** The analysis is running: photos not analysed yet are being looked at, not forgotten. */
+  private analysing = false;
   /** A change came while the background page was busy and the tab had not been opened: read once it is idle. */
   private heldBack = false;
   private loadingText: string | null = null;
@@ -631,6 +636,13 @@ export class CategoriesModel {
    * clutter to get started"). Never while it is busy: sorting a large library takes the processor for many seconds,
    * and Chrome runs the extension's pages, the background page with its analysis included, in one process.
    */
+  /** Whether the analysis is running now, which changes what is said of photos not sorted yet. */
+  setAnalysing(analysing: boolean): void {
+    if (this.analysing === analysing) return;
+    this.analysing = analysing;
+    this.publish();
+  }
+
   backgroundIdle(idle: boolean): void {
     this.idle = idle;
     if (idle) this.beginOrCatchUp();
@@ -1839,8 +1851,9 @@ export class CategoriesModel {
       workingText: this.loadingText ?? (!this.started || (library === null && this.failure === null) ? 'Reading your library…' : null),
       failureText: this.failure,
       blockedText: library?.blocked ? BLOCKED_TEXT[library.blocked] : null,
-      coverageText: ready && analysed < library!.photosInLibrary
-        ? `Sorted ${n(analysed)} of ${n(library!.photosInLibrary)} photos. The rest aren’t analysed yet: Check for new photos on the Scan tab analyses them, and categories grow as they are.`
+      stillLookingText: ready && this.analysing ? STILL_LOOKING_TEXT : null,
+      coverageText: ready && !this.analysing && analysed < library!.photosInLibrary
+        ? `${count(library!.photosInLibrary - analysed, 'photo isn’t', 'photos aren’t')} sorted yet. Check for new photos on the Scan tab to sort ${library!.photosInLibrary - analysed === 1 ? 'it' : 'them'}.`
         : null,
       recentlyTrashed: ready ? this.recentlyTrashedView() : null,
       clutter,

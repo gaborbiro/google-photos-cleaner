@@ -9,7 +9,7 @@ import { viewerKeyWithHide } from '../shared/keys';
 import { ProtectionLine } from '../ui/JobCard';
 import { ScrollFrame } from '../ui/scrollFrames';
 import { VirtualGrid } from '../ui/VirtualGrid';
-import { BlockedBanner, Confirm, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, useLift, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import { BlockedBanner, StillLooking, Confirm, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, useLift, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
 import type { EmbeddingStats } from './embeddingStats';
 
 
@@ -108,6 +108,7 @@ export function Search({ model, stats, active, protectionText, openScan, openSet
         <div className="left-out">
           <ProtectionLine text={protectionText} openSettings={openSettings} />
           {view.hiddenText && <p className="muted">{view.hiddenText}</p>}
+          <StillLooking text={view.stillLookingText} />
         </div>
       </section>
       <div className="search-body">

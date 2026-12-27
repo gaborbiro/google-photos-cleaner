@@ -7,17 +7,26 @@ import type { ReviewPageView } from '../shared/jobView';
 import type { ReviewTab } from '../shared/messages';
 import { browserRevealMemory, revealDue, TabReveal } from '../shared/tabReveal';
 
-const NO_MEMORY = { load: () => new Set<never>(), save: () => {}, clear: () => {} };
+const NO_MEMORY = { load: () => new Set<never>(), save: () => {}, loadSeen: () => null, saveSeen: () => {}, clear: () => {} };
 const NO_STORE = () => () => {};
 
-/** Whether this page is visible (not behind another browser tab or minimised). */
+/**
+ * Whether this page is being looked at: visible (not behind another browser tab or minimised) and in front (the browser is
+ * the window in use: a page can be visible behind another program's window, where nobody sees a burst).
+ */
 function usePageVisible(): boolean {
   return useSyncExternalStore(
     (notify) => {
       document.addEventListener('visibilitychange', notify);
-      return () => document.removeEventListener('visibilitychange', notify);
+      window.addEventListener('focus', notify);
+      window.addEventListener('blur', notify);
+      return () => {
+        document.removeEventListener('visibilitychange', notify);
+        window.removeEventListener('focus', notify);
+        window.removeEventListener('blur', notify);
+      };
     },
-    () => document.visibilityState === 'visible',
+    () => document.visibilityState === 'visible' && document.hasFocus(),
   );
 }
 
@@ -42,7 +51,7 @@ export function useTabReveal(account: string | null, facts: ReviewPageView['reve
       reveal.reset();
       return;
     }
-    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups }), openTab === 'scan' && visible);
+    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups }), openTab === 'scan' && visible, analysisFinished);
   }, [reveal, firstRun, analysed, analysisFinished, groups, openTab, visible]);
   // A tab someone is on never vanishes.
   useEffect(() => {

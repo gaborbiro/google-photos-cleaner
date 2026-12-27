@@ -10,7 +10,7 @@ import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { onJobsChanged } from '../shared/store';
 import { ProtectionLine } from '../ui/JobCard';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
-import { MarkBox, SizeButtons, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import { MarkBox, SizeButtons, StillLooking, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
 import type { EmbeddingStats } from './embeddingStats';
 import type { MediaKey } from '../../shared/ids';
 
@@ -100,7 +100,7 @@ function Status({ view, protectionText, openScan, openSettings }: { view: Duplic
         </div>
       )}
       {view.groupsText && <strong>{view.groupsText}</strong>}
-      {view.stillLookingText && <span className="muted still-looking"><span className="spinner-inline" aria-hidden="true" /> {view.stillLookingText}</span>}
+      <StillLooking text={view.stillLookingText} />
       {view.notAnalysedText && <span className="warn">{view.notAnalysedText}</span>}
       {view.queueText && <span className="muted">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}

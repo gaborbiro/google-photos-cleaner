@@ -16,6 +16,7 @@ import { LOCAL_BUILD, WORKTREE } from '../shared/version';
 import { extensionVersion, openPhotos, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
 import { useRevealView, useTabReveal } from '../ui/revealHooks';
+import { isThere } from '../shared/tabReveal';
 import { QueueProblemsModel } from '../duplicates/queueProblems';
 import { DuplicatesReview } from '../duplicates/reviewModel';
 import { reviewDeps } from '../duplicates/session';
@@ -149,6 +150,11 @@ function Review() {
   }, [search, categories, refreshKey]);
   // Clutter's categories are worked out without waiting for its tab, while the background page is free. After the
   // effect above, so a first start that comes with a finished scan or analysis reads the library once, not twice.
+  const { analysing } = page;
+  useEffect(() => {
+    categories?.setAnalysing(analysing);
+    search?.setAnalysing(analysing);
+  }, [categories, search, analysing]);
   const { backgroundIdle } = page;
   useEffect(() => {
     categories?.backgroundIdle(backgroundIdle);
@@ -231,6 +237,7 @@ function Review() {
           <Fragment key={t}>
             <button tabIndex={-1} className={`${t === tab ? 'tab selected' : 'tab'}${reveal.playing(t) ? ` reveal-burst reveal-${t}` : ''}`} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>
               {page.tabLabels[t]}
+              {reveal.isNew(t) && <span className="new-dot" role="img" aria-label="New" />}
               {reveal.playing(t) && <Sparkles />}
             </button>
             {t === 'categories' && <span className="page-tabs-slot" ref={setPageTabsSlot} />}
@@ -263,7 +270,7 @@ function Review() {
           {opened.has('scan') && (
             <ScrollFrame className="scan-tab" active={tab === 'scan'}>
               <UsageCard place="question" />
-              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" duplicatesShown={revealView.state.duplicates !== 'hidden' && revealView.state.duplicates !== 'waiting'} />}
+              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" shown={{ duplicates: isThere(revealView.state.duplicates), clutter: isThere(revealView.state.categories) }} />}
               {page.otherAccounts.length > 0 && (
                 <section className="card other-accounts">
                   <h2>Other accounts on this computer</h2>

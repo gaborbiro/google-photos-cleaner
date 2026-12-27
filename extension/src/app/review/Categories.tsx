@@ -11,7 +11,7 @@ import { viewerKeyWithKeep } from '../shared/keys';
 import { ProtectionLine } from '../ui/JobCard';
 import { ScrollFrame, type FramePlace } from '../ui/scrollFrames';
 import { VirtualGrid } from '../ui/VirtualGrid';
-import { BlockedBanner, CloseButton, Confirm, enter, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, usePinnedHeight, useWorkbenchKeys, Viewer, type Motion } from '../ui/Workbench';
+import { BlockedBanner, StillLooking, CloseButton, Confirm, enter, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, usePinnedHeight, useWorkbenchKeys, Viewer, type Motion } from '../ui/Workbench';
 import type { EmbeddingStats } from './embeddingStats';
 
 /** A magnifier, for the Like box (Tabler's "search" icon, MIT). */
@@ -403,6 +403,7 @@ export function Categories({ model, stats, active, tabsSlot, openTab, protection
             {view.workingText && <p className="working" role="status"><span className="spinner-inline" />{view.workingText}</p>}
             {view.failureText && <div className="banner tone-negative">{view.failureText}</div>}
             <BlockedBanner text={view.blockedText} openScan={openScan} />
+            <StillLooking text={view.stillLookingText} />
             {view.coverageText && <p className="muted">{view.coverageText}</p>}
             {view.emptyText && <p className="muted">{view.emptyText}</p>}
             <Section section={view.clutter} model={model} stats={stats} onReview={openPage} />

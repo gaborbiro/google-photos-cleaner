@@ -23,10 +23,13 @@ class FakeTimers implements RevealTimers {
 }
 
 class FakeMemory implements RevealMemory {
+  seen: Set<RevealTab> | null = null;
   constructor(public shown: Set<RevealTab> = new Set()) {}
   load() { return new Set(this.shown); }
   save(shown: ReadonlySet<RevealTab>) { this.shown = new Set(shown); }
-  clear() { this.shown = new Set(); }
+  loadSeen() { return this.seen && new Set(this.seen); }
+  saveSeen(seen: ReadonlySet<RevealTab>) { this.seen = new Set(seen); }
+  clear() { this.shown = new Set(); this.seen = null; }
 }
 
 const NOTHING = { duplicates: false, search: false, categories: false };
@@ -64,6 +67,18 @@ describe('the reveal', () => {
     expect(reveal.getView().bursts).toBe(0);
     expect(timers.pending.size).toBe(0);
     expect(memory.shown).toEqual(new Set(['duplicates', 'search']));
+  });
+
+  it('while the analysis still runs, a tab due when the page opens (a reload) bursts in or waits like any other', () => {
+    const watched = make();
+    watched.reveal.update(only('duplicates'), true, false);
+    expect(watched.state().duplicates).toBe('playing');
+    expect(watched.reveal.isNew('duplicates')).toBe(true);
+    const away = make();
+    away.reveal.update(only('duplicates'), false, false);
+    expect(away.state().duplicates).toBe('waiting');
+    away.reveal.update(only('duplicates'), true, false);
+    expect(away.state().duplicates).toBe('playing');
   });
 
   it('a tab that becomes due while the Scan tab is watched bursts in, then counts as shown and is remembered', () => {
@@ -138,6 +153,44 @@ describe('the reveal', () => {
     expect(reveal.getView().bursts).toBe(0);
     reveal.update(only('duplicates'), true);
     expect(reveal.getView().bursts).toBe(0);
+  });
+
+  it('a tab that burst in wears the new dot until it is opened; the dot is remembered, so a reload keeps it', () => {
+    const { reveal, memory } = make();
+    reveal.update(NOTHING, true);
+    reveal.update(only('duplicates', 'search'), true);
+    expect(reveal.isNew('duplicates')).toBe(true);
+    expect(reveal.isNew('search')).toBe(true);
+    expect(reveal.isNew('categories')).toBe(false); // not there
+    expect(reveal.isNew('scan')).toBe(false);
+    // After a reload the same two are still new, and only the one opened loses its dot.
+    const again = new TabReveal(memory, new FakeTimers());
+    expect(again.isNew('duplicates')).toBe(true);
+    let heard = 0;
+    again.subscribe(() => heard++);
+    again.open('duplicates');
+    expect(again.isNew('duplicates')).toBe(false);
+    expect(again.isNew('search')).toBe(true);
+    expect(heard).toBe(1);
+    again.open('duplicates');
+    expect(heard).toBe(1);
+  });
+
+  it('tabs there when the page opens, or shown before "new" was kept, are not new', () => {
+    const first = make();
+    first.reveal.update(only('duplicates'), true);
+    expect(first.reveal.isNew('duplicates')).toBe(false);
+    const upgraded = make(new FakeMemory(new Set<RevealTab>(['search']))); // no record of what was opened
+    expect(upgraded.reveal.isNew('search')).toBe(false);
+  });
+
+  it('an erased library forgets the dots too', () => {
+    const { reveal, memory } = make();
+    reveal.update(NOTHING, true);
+    reveal.update(only('duplicates'), true);
+    reveal.reset();
+    expect(reveal.isNew('duplicates')).toBe(false);
+    expect(memory.seen).toBeNull();
   });
 
   it('tells its listeners when the view changes', () => {
