@@ -1,4 +1,4 @@
-// Marks a commit on GitHub with the latest check of it (release.mjs), for a check run before the commit was pushed,
+// Marks a commit on GitHub with the latest release check of it (release.mjs), for a release check run before the commit was pushed,
 // or when marking failed.
 //
 //   npm run certify             the checked-out commit
@@ -22,12 +22,12 @@ if (answer.status !== 0) {
 }
 const commit = answer.stdout.trim();
 
-const checksDir = join(localDir(), 'checks');
+const checksDir = join(localDir(), 'checks', 'releases');
 const latest = readdirSync(checksDir).filter((f) => /^\d{4}-.*\d\.json$/.test(f)).sort().reverse()
   .map((f) => JSON.parse(readFileSync(join(checksDir, f), 'utf8')))
   .find((r) => r.commit === commit);
 if (!latest) {
-  console.log(`No check counts for commit ${commit.slice(0, 7)}: run npm run check on it first.`);
+  console.log(`No check counts for commit ${commit.slice(0, 7)}: run npm run release-check on it first.`);
   process.exit(1);
 }
 try {

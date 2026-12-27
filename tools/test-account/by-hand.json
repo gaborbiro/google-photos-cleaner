@@ -14,12 +14,18 @@
     "extra": "One more photo of 2025-06-24, in an album, was starred and archived with 2025-07-06's (next to them in the grid)"
   },
   "totals": { "favourites": 20, "archived": 23, "favouriteAndArchived": 8, "checkedByFirstScan": "2026-12-14: favourites 20, archive 23, 682 eligible photos as planned" },
-  "sharedAlbum": null,
+  "sharedAlbum": {
+    "about": "Done by hand 2026-12-26: test2 uploaded 8 made-up photos (shared.mjs) into one album, shared it with test1 (the API can't share any more), test1 accepted it and saved 2 of the 8 to its library with 'Save photos'. The other 6 are only in the shared album.",
+    "photos": 8,
+    "savedToLibrary": 2,
+    "onlyInSharedAlbum": 6,
+    "addedToBaseline": "library +2, albums +1, album content pages +1 (462 to 463, seen by the first full read after it, 2026-12-27)"
+  },
   "firstScan": {
     "about": "What Photo Cleaner 0.6.19.6 found on 2026-12-14, the baseline the daily check compares against (it notices changes; it does not judge the AI)",
-    "library": 2010,
-    "albums": 400,
-    "albumPages": 462,
+    "library": 2012,
+    "albums": 401,
+    "albumPages": 463,
     "favourites": 20,
     "archived": 23,
     "eligiblePhotos": 682,

@@ -254,12 +254,14 @@ No real user's credentials are ever kept (the user, 2026-12-14).
       runs still check the counts but aren't compared for speed
 - [x] Release gate (the user, 2026-12-18): a check of a committed build marks the commit on GitHub, and
       Submit to Chrome Web Store refuses a commit without a passing mark unless skipped with a reason
-      (`docs/test-account-gate.md`)
+      (`docs/test-account-gate.md`). Since 2026-12-26 the mark comes from `npm run release-check`, which
+      runs the shared-photo trash check, the write canary and the library check, and passes only if all do
 - [ ] Analysis speed: the release run erases the test browser's Photo Cleaner data and scans and
       analyses the whole test library, timing both steps against earlier release runs
-- [ ] Write canary, daily or weekly: with exact preconditions, approve one known eligible test
-      photo, confirm it by reading Google's trash, restore it, and confirm it is back. Any mismatch
-      stops before another write; nothing in the account is personal or irreplaceable
+- [x] Write canary (2026-12-26, `tools/test-account/canary.mjs`, part of `npm run release-check`): trashes the
+      top Search result (an eligible photo) through the real queue, confirms it by reading Google's trash,
+      restores it and confirms it is back; the library check that follows proves nothing was left changed.
+      It runs on release, not daily. Nothing in the account is personal or irreplaceable
 - [ ] Release run: exercise AI analysis, Duplicates, Search, protection, restart/resume and account
       separation against the same account before publishing a build
 - [ ] Report only the extension version, stage, outcome and fixed error category. Treat an expired

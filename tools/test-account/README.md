@@ -86,8 +86,9 @@ Register-ScheduledTask -TaskName 'Photo Cleaner test check' -Action $action -Tri
 **The release gate** (`release.mjs`, `docs/test-account-gate.md`): a check of a committed build marks that commit on
 GitHub ("Photo Cleaner test account": passed or failed), and Submit to Chrome Web Store won't release a commit
 without a pass, unless told to skip it with a reason. It says which commit it counts for, or why none (uncommitted
-changes, a build older than the sources). Checked before pushing: push, then `npm run certify`. `npm run check --
---local` marks nothing.
+changes, a build older than the sources). The mark comes from `npm run release-check` (below), not from the daily
+check (`npm run check -- --mark` still marks). Checked before pushing: push, then `npm run certify`.
+`npm run release-check -- --local` marks nothing.
 
 **Speed** (`speed.mjs`): this laptop is the benchmark. Each result keeps Step 1's timings by part, whether the laptop
 was plugged in (at the start and the end) and Edge's version. Photo Cleaner's own share of the read (its pauses and
@@ -110,5 +111,49 @@ The API can't mark favourites, archive or share. In the test account's Edge, on 
   141 duplicate groups are 19 more than planned: the made-up pictures look alike to the AI (92–94% for different
   pictures), so duplicate finding is judged in a second round with real-looking pictures, which the Clutter
   categories need too.
-- Shared: from a second test account (`test2`, its own Edge folder), share an album with `test1` and add photos to
-  it; note it in `by-hand.json`.
+- Shared (done 2026-12-26, `by-hand.json`, `sharedAlbum`): `node shared.mjs` signs in as `test2` (its own Edge folder and
+  `token-test2.json`; test2 must be on the Cloud project's Test users) and uploads 8 made-up photos into one album.
+  Google discontinued the API's album sharing, so by hand: in test2's Edge share the album with test1; in test1's Edge
+  accept it and use "Save photos" on 2 of the 8. Library +2, albums +1; the other 6 are only in the shared album.
+
+## The release check
+
+```
+cd tools/test-account
+npm run release-check          # npm run release-check -- --local marks nothing on GitHub
+```
+
+Run it before every release (about 30 to 40 minutes). It runs, one after the other, `trash.mjs` (below), `canary.mjs`
+(the top Search result, an ordinary eligible photo, is trashed through the real queue, confirmed in Google's trash,
+restored), `resume.mjs` (a library read on test1 is paused, its Google Photos tab closed, its background page closed,
+and the extension reloaded; each time it must carry on to the baseline's counts: manual checks 2.2, 2.3, 7.1, 7.4),
+`erase.mjs` (on test2, which has to have Developer mode on in its Edge: it scans and analyses test2's 8 photos, then
+both erases and their Cancel buttons with a second review tab open, what each empties and keeps, the same library
+afterwards, and that the full erase removes the AI model; manual checks 6 and 6a, except 6a.4 and 6a.5) and `check.mjs` (the library read compared with the baseline, last, so it also shows the write steps
+left the library as it was). A failing step doesn't stop the next. All three must pass for the mark on GitHub that
+Submit to Chrome Web Store asks for (`docs/test-account-gate.md`). Result: `checks/releases/<time>.json`. Exit code 0:
+all passed; 1: a step failed; 2: a step couldn't run. Each step also runs alone: `npm run trash`, `npm run canary`,
+`npm run check`. `driver.mjs` is what the two write steps share.
+
+**The AI model, kept in a folder** (`model.mjs`, `npm run model`): the model (316 MB) is in the browser's cache, and a
+full erase deletes it, so `erase.mjs` copies it back from `~/PhotoCleaner-test/model/` into test2's browser instead of
+downloading it. `npm run model` fills that folder from test1's browser (once, and after the model's revision in
+`extension/src/app/ai/model.ts` changes and test1 has analysed with the new one; the folder of another revision is
+refused). The download itself (its progress bar) stays a hand check.
+
+## The shared-photo trash check
+
+```
+cd tools/test-account
+npm run trash          # npm run trash -- --dry stops before anything is trashed
+```
+
+Writes to test1 (made-up photos only): the 2 photos saved from test2's shared album are copies in test1's library
+that the shared album keeps protected ("in an album", matched by dedup key). It finds them in the extension's
+database, checks Search does not offer them, turns "in an album" protection off in Settings, finds them in Search
+(its model, by key: Search keeps only a query's 300 best matches, so it tries several queries), marks exactly those
+two, presses Trash and "Move to trash", waits until the queue has read both back from Google Photos' trash
+(COMPLETED), presses Undo and waits until both are RESTORED, and always turns the protection back on. Exit code 0:
+passed; 1: differs or failed; 2: couldn't run. It needs the scan to have read the shared album (run `npm run check`
+first after changing the shared album) and the analysis to have covered the 2 photos.
+

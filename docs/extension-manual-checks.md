@@ -303,6 +303,11 @@ for 30 days.
 
 ## 6. Erase Photo Cleaner's data
 
+Automated against the test account (`tools/test-account/erase.mjs`, part of `npm run release-check`): 6.1 to 6.3 and 6a.1 to
+6a.3 (Cancel, a second review tab starting over, what each erase empties and keeps, the model's cache), and 6a.5's
+first half (a rescan after the AI erase shows the same library, with no model download). By hand still: 6a.4 and the
+trash history's Restore in 6a.5, and watching the model download after a full erase.
+
 1. Review tab → Settings → **Erase Photo Cleaner's data from this computer**: the explanation appears with
    **Confirm to erase** and **Cancel**. Cancel: nothing happens.
 2. With two review tabs open, confirm: "Erasing…", then every open page starts over;

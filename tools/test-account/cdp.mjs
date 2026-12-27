@@ -44,6 +44,17 @@ export async function connect(port, waitMs = 30_000) {
     waiting.set(id, { resolve, reject, method });
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
+  async function attach(targetId) {
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    return {
+      async evaluate(expression) {
+        const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+        if (result.exceptionDetails) throw new Error(`In the page: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
+        return result.result.value;
+      },
+      close: () => send('Target.closeTarget', { targetId }),
+    };
+  }
   return {
     /** The open pages' addresses (to tell whether Google Photos is signed in), without their contents. */
     async pageUrls() {
@@ -52,16 +63,16 @@ export async function connect(port, waitMs = 30_000) {
     /** Opens [url] in a new tab; returns { evaluate(expression), close() } for it. */
     async open(url) {
       const { targetId } = await send('Target.createTarget', { url, background: true });
-      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-      return {
-        async evaluate(expression) {
-          const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-          if (result.exceptionDetails) throw new Error(`In the page: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
-          return result.result.value;
-        },
-        close: () => send('Target.closeTarget', { targetId }),
-      };
+      return attach(targetId);
     },
+    /** Every open page: its target ID, address and type ('page' also covers the extension's hidden pages). */
+    async targets() {
+      return (await send('Target.getTargets')).targetInfos.filter((t) => t.type === 'page' || t.type === 'background_page').map((t) => ({ id: t.targetId, url: t.url, type: t.type }));
+    },
+    /** Takes hold of a page that is already open, by the ID `targets()` gave; same shape as `open`'s. */
+    attach,
+    /** Closes a page by its target ID, without attaching to it. */
+    closeTarget: (targetId) => send('Target.closeTarget', { targetId }),
     close: () => socket.close(),
   };
 }
