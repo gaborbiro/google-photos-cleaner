@@ -36,6 +36,8 @@ import type { BlindEdit, EdgeScore, LabelScores } from './clutterLabels';
  * whether face size tells keepers apart; nothing is stored or used. 0 for none.
  * [findFaces]: look for faces in every photo not looked at yet before measuring (kept in the page's cache), so the face vote
  * ([AxisSettings.faces]) counts them all; refused if stopped before the end.
+ * [exportPhotos]: write every photo's numbers as photos.json (newest first: fingerprint, taken time, quality, faces found or
+ * null), no keys, links or images, to test the sorting on a real library (test/app/sortingStability.test.ts).
  * [holdout]: leave the user's random labels out of everything the result says, so tuning can't be fitted to them.
  */
 export interface LabRequest {
@@ -50,6 +52,7 @@ export interface LabRequest {
   relabel: { from: string; labels: BlindEdit[] } | null;
   zoom: { from: string; numbers: number[]; size: number } | null;
   exportList: boolean;
+  exportPhotos: boolean;
   draw: { kind: 'random' | 'edge'; size: number } | null;
   agentLabel: { from: string; labels: BlindEdit[] } | null;
   holdout: boolean;
@@ -117,6 +120,7 @@ export function readLabRequest(text: string): { request: LabRequest } | { proble
   if (r.apply !== undefined && typeof r.apply !== 'boolean') return { problem: '"apply" must be true or false' };
   if (r.labelSheets !== undefined && typeof r.labelSheets !== 'boolean') return { problem: '"labelSheets" must be true or false' };
   if (r.exportList !== undefined && typeof r.exportList !== 'boolean') return { problem: '"exportList" must be true or false' };
+  if (r.exportPhotos !== undefined && typeof r.exportPhotos !== 'boolean') return { problem: '"exportPhotos" must be true or false' };
   if (r.holdout !== undefined && typeof r.holdout !== 'boolean') return { problem: '"holdout" must be true or false' };
   if (r.findFaces !== undefined && typeof r.findFaces !== 'boolean') return { problem: '"findFaces" must be true or false' };
   if (r.qualityLabels !== undefined && typeof r.qualityLabels !== 'boolean') return { problem: '"qualityLabels" must be true or false' };
@@ -169,6 +173,7 @@ export function readLabRequest(text: string): { request: LabRequest } | { proble
       relabel,
       zoom,
       exportList: r.exportList === true,
+      exportPhotos: r.exportPhotos === true,
       draw: draw ? { kind: draw.kind as 'random' | 'edge', size: draw.size as number } : null,
       agentLabel,
       holdout: r.holdout === true,
