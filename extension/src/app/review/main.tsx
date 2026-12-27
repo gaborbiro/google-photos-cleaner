@@ -9,12 +9,12 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } 
 import { createRoot } from 'react-dom/client';
 import { addressAccount, erasedNotice, erasedSearch, reviewAccount, reviewPageView } from '../shared/jobView';
 import type { Erased } from '../shared/store';
-import { isShowEmbeddingStats, WORK_TABS, type ReviewTab } from '../shared/messages';
+import { isShowEmbeddingStats, type ReviewTab } from '../shared/messages';
 import { browserTabMemory, ReviewTabs } from '../shared/reviewTabs';
 import { tabSurface } from '../shared/usageClient';
 import { LOCAL_BUILD, WORKTREE } from '../shared/version';
 import { extensionVersion, openPhotos, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
-import { ProtectionLine, ScanCard, StorageProblem } from '../ui/JobCard';
+import { ScanCard, StorageProblem } from '../ui/JobCard';
 import { QueueProblemsModel } from '../duplicates/queueProblems';
 import { DuplicatesReview } from '../duplicates/reviewModel';
 import { reviewDeps } from '../duplicates/session';
@@ -93,7 +93,11 @@ function Review() {
     document.title = documentTitle;
   }, [documentTitle]);
   useSpinningTabIcon(page.tabIconSpinning);
-  const { refreshKey } = page;
+  const { refreshKey, workTabs } = page;
+  // A tab that isn't drawn (a library never scanned shows Scan alone) is not left open, whatever the address or memory asked for.
+  useEffect(() => {
+    if (tab !== 'settings' && !workTabs.includes(tab)) tabModel.open('scan');
+  }, [tab, workTabs, tabModel]);
   // The workbenches, once per account; both show decisions handled by the background trash queue.
   const duplicates = useMemo(() => (selected === null ? null : new DuplicatesReview(reviewDeps(selected))), [selected]);
   const search = useMemo(() => (selected === null ? null : new SearchModel(searchDeps(selected))), [selected]);
@@ -207,7 +211,7 @@ function Review() {
         )}
       </header>
       <nav className="tabs" ref={tabs}>
-        {WORK_TABS.map((t) => (
+        {page.workTabs.map((t) => (
           <Fragment key={t}>
             <button tabIndex={-1} className={t === tab ? 'tab selected' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>{page.tabLabels[t]}</button>
             {t === 'categories' && <span className="page-tabs-slot" ref={setPageTabsSlot} />}
@@ -241,7 +245,6 @@ function Review() {
             <ScrollFrame className="scan-tab" active={tab === 'scan'}>
               <UsageCard place="question" />
               {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" />}
-              <ProtectionLine text={page.protectionText} openSettings={openSettings} />
               {page.otherAccounts.length > 0 && (
                 <section className="card other-accounts">
                   <h2>Other accounts on this computer</h2>

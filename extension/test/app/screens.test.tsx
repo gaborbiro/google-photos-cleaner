@@ -398,7 +398,9 @@ describe('the pages draw', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     const allProtected = 'Never trashed: favourites, photos in an album and archived photos.';
-    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Scan complete', allProtected);
+    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Scan complete');
+    // What is left out is said on Duplicates, Clutter and Search, not on the Scan tab (the user, 2026-12-27).
+    expect(root.textContent).not.toContain(allProtected);
     expect(root.querySelector('h1')?.textContent).toBe('Photo Cleaner');
     // The Scan tab holds the scan only: the choices, diagnostics, erasing and the version are in Settings.
     expect(root.textContent).not.toContain('Never trash photos that are');
@@ -448,8 +450,9 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(ports.map((p) => [p.name, p.posted[0]])).toEqual([['photo-cleaner-heartbeat', { kind: 'beat', surface: 'popup', visible: true }]]));
     for (const mounted of roots.splice(0)) mounted.unmount();
     expect(ports[0]!.disconnected).toBe(true);
+    await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
-    await shows(root, 'Scan library');
+    await shows(root, 'Scan complete');
     await vi.waitFor(() => expect(ports[1]?.posted[0]).toEqual({ kind: 'beat', surface: 'scan', visible: true }));
     await click(root, 'Search');
     // One port for the page, whichever tab shows; the next beat names the tab.
@@ -457,9 +460,18 @@ describe('the pages draw', () => {
     expect(ports).toHaveLength(2);
   });
 
-  it('review tab before any scan: every tab says what to do first', async () => {
+  it('review tab before any scan: the Scan button alone, no other tabs, no steps and no protection line; pressing it starts the scan and the tabs come', async () => {
     const root = await open('review', '?account=account-a');
     await shows(root, 'Scan library');
+    const tabs = () => [...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    expect(tabs()).toEqual(['Scan (needed)', 'Settings']);
+    expect(root.querySelector('.scan-card.first-run .first-run-button')?.textContent).toBe('Scan library');
+    expect(root.querySelectorAll('.scan-step')).toHaveLength(0);
+    expect(root.textContent).not.toContain('Never trashed');
+    await click(root, 'Scan library');
+    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Duplicates', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
+    await shows(root, 'Read your library', 'Find duplicates and clutter');
+    // Each tab still says what to do first while there is no finished scan.
     await click(root, 'Duplicates');
     await shows(root, 'Open Scan');
     await click(root, 'Search');
@@ -998,7 +1010,12 @@ describe('clicks and keys reach what they should', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     await shows(root, 'Eligible5');
-    root.querySelector<HTMLButtonElement>('.scan-tab .protection-line button')!.click();
+    await click(root, 'Duplicates');
+    (await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('.duplicates:not([hidden]) .protection-line button');
+      expect(button).not.toBeNull();
+      return button!;
+    })).click();
     const favourites = await vi.waitFor(() => {
       const box = root.querySelector<HTMLInputElement>('.settings-tab:not([hidden]) .protection-card input[type="checkbox"]');
       expect(box).not.toBeNull();
@@ -1385,7 +1402,7 @@ describe('clicks and keys reach what they should', () => {
     const reading = startScanJob('account-a', NOW);
     await jobs.update(reading.id, () => reading);
     const root = await open(page, page === 'review' ? '?account=account-a' : undefined);
-    await shows(root, 'Read your library', 'Analyse photos', 'Full speed');
+    await shows(root, 'Read your library', 'Find duplicates and clutter', 'Full speed');
     const steps = () => [...root.querySelectorAll<HTMLElement>('.scan-step')];
     expect(steps()).toHaveLength(2);
     expect(steps()[0].getAttribute('aria-current')).toBe('step');

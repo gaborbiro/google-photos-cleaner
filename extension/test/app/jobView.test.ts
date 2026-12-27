@@ -35,7 +35,7 @@ describe('one Scan in two stages', () => {
   it('shows both steps before starting, with the speed choice in analysis only', () => {
     const [library, analysis] = scanView(null, null, NOW, 'tab').steps;
     expect(library).toMatchObject({ number: 1, title: 'Read your library', state: 'pending', statusText: 'Not started', protectionKnown: false, fullSpeed: null });
-    expect(analysis).toMatchObject({ number: 2, title: 'Analyse photos', state: 'pending', statusText: 'Not started', fullSpeed: false, waiting: 'Starts automatically after step 1.' });
+    expect(analysis).toMatchObject({ number: 2, title: 'Find duplicates and clutter', state: 'pending', statusText: 'Not started', fullSpeed: false, waiting: 'Starts automatically after step 1.' });
   });
 
   it('keeps library counts and protection in step 1 while step 2 analyses', () => {

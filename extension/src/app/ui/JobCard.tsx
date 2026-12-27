@@ -18,6 +18,13 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
     else if (action === 'allow-access') void allowSiteAccess();
     else void scanButton({ action, target }, store, send, account, Date.now()).catch(logFailure(actionLabel));
   };
+  if (view.firstRun) {
+    return (
+      <section className="card scan-card first-run" aria-live="polite">
+        <button className="primary first-run-button" onClick={() => act(view.action, view.target, view.actionLabel)}>{view.actionLabel}</button>
+      </section>
+    );
+  }
   return (
     <section className="card scan-card" aria-live="polite">
       <div className="scan-title">

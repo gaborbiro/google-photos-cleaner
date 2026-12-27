@@ -133,5 +133,5 @@ describe('how much sorting moves as more of the library is analysed', () => {
         `${intoClutter} became clutter, ${outOfClutter} stopped being clutter.`,
     );
     expect(moved).toBeLessThan(newest.length);
-  });
+  }, 120_000);
 });

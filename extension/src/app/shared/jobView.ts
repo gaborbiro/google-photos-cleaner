@@ -10,7 +10,7 @@ import { feedbackView, type FeedbackView } from './feedback';
 import { count, n } from './format';
 import { googleProblemLine } from './googleProblems';
 import { albumsReadAtMs, NOT_RESPONDING_TEXT, notResponding, type AnalysisJob, type Job, type JobKind, type ScanJob } from './job';
-import type { AccountAnswer, ReviewTab } from './messages';
+import { WORK_TABS, type AccountAnswer, type ReviewTab } from './messages';
 import type { ReviewSummary } from '../duplicates/reviewStore';
 import type { ProtectionChoices } from './preferences';
 import type { FreezeEntry, PreviewEntry, ProblemEntry, RunEntry } from './problemLog';
@@ -338,8 +338,8 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
     {
       ...NONE,
       number: 2,
-      title: 'Analyse photos',
-      description: 'Find similar photos and make your library searchable, on this computer.',
+      title: 'Find duplicates and clutter',
+      description: 'Find similar photos and sort out clutter, on this computer.',
       state: analysisState,
       statusText: analysisReady ? STEP_STATUS[analysisState] : scan ? 'Up next' : 'Not started',
       phase: analysisReady && analysis.status !== 'finished' ? ANALYSIS_PHASES[analysis.progress.stage ?? 'analysing'] : null,
@@ -409,6 +409,8 @@ export interface ScanCardStepView extends ScanStepView {
 }
 
 export interface ScanCardView extends Omit<ScanView, 'steps'> {
+  /** A library never scanned, in the review tab: just the one big button, none of the steps (2026-12-27). */
+  firstRun: boolean;
   steps: [ScanCardStepView, ScanCardStepView];
   /** The title's button; not shown when a step's warning carries the same action. */
   actionShown: boolean;
@@ -432,6 +434,7 @@ export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null,
   });
   return {
     ...view,
+    firstRun: scan === null && surface === 'tab',
     steps: [card(view.steps[0]), card(view.steps[1])],
     actionShown: !view.steps.some((step) => step.noticeAction !== null),
     actionPrimary: view.action !== 'pause' && view.actionLabel !== CHECK_FOR_NEW_PHOTOS,
@@ -539,6 +542,11 @@ export interface ReviewPageView {
   feedback: FeedbackView;
   /** The tabs' labels. The Scan tab's carries its status: "Scan (done)". */
   tabLabels: Record<ReviewTab, string>;
+  /**
+   * The work tabs to draw. A library never scanned shows the Scan tab alone: Duplicates, Clutter and Search have nothing to
+   * show yet, and the one thing to do is press Scan library (2026-12-27). Everything while the jobs are still loading.
+   */
+  workTabs: readonly ReviewTab[];
   /** The browser tab's title, with the Scan's progress: "42% · Scanning · Photo Cleaner" (see [documentTitle]). */
   documentTitle: string;
   /** While the Scan runs, the browser tab's icon turns, so it shows from any tab. */
@@ -628,6 +636,7 @@ export function reviewPageView(input: {
     versionLabel: versionLabel(version, localBuild, worktree),
     feedback: feedbackView(version),
     tabLabels: { scan: shown ? scanTabTitle(shown) : 'Scan', duplicates: 'Duplicates', categories: 'Clutter', search: 'Search', settings: 'Settings' },
+    workTabs: selected !== null && scan === null ? ['scan'] : WORK_TABS,
     documentTitle: (worktree === null ? '' : `${worktree} · `) + (shown ? documentTitle(shown) : 'Photo Cleaner'),
     tabIconSpinning: shown?.tabStatus === 'scanning',
     protectionText: selected === null || choices === undefined ? null : protectionText(choices),
