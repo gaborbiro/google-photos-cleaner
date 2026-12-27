@@ -96,14 +96,20 @@ describe('the background page', () => {
     await vi.waitFor(() => expect(sent().lastIndexOf('app-engine-idle')).toBeGreaterThan(sent().indexOf('listLibraryPage')), { timeout: 3_000 });
     // (It also says it is idle each time a saved change finds nothing new to run; the service worker closes it only with no job running.)
     // Keeping the computer awake is asked beside the scan's reads, in no fixed order with them (tested below).
-    expect(sent().filter((kind) => kind !== 'app-engine-idle' && kind !== 'app-keep-awake')).toEqual(['status', 'listLibraryPage']);
-    expect(await new IndexedDbProblemLog(indexedDB).recent(Date.now())).toMatchObject([{
+    // The listings are read side by side (2026-12-27): the library's first request is joined by those of the other streams
+    // if they started before the library's answer stopped them. Only reads are ever sent.
+    const reads = sent().filter((kind) => kind !== 'app-engine-idle' && kind !== 'app-keep-awake');
+    expect(reads.slice(0, 1)).toEqual(['status']);
+    expect(reads).toContain('listLibraryPage');
+    expect(reads.every((kind) => ['status', 'listLibraryPage', 'listFavouritesPage', 'listAlbumsPage'].includes(kind))).toBe(true);
+    // Each stream that got the changed answer logs it; the library's is among them.
+    expect((await new IndexedDbProblemLog(indexedDB).recent(Date.now())).find((p) => p.where === 'scan: library')).toMatchObject({
       where: 'scan: library', kind: 'PROTOCOL', version: '0.0.0-test', request: { op: 'listLibraryPage', sent: [] }, answer: { rpcId: 'lcxiM', answer: { k1: 's:6' } },
-    }]);
+    });
     // And the run's numbers, with how it ended.
     await vi.waitFor(async () => expect(await new IndexedDbProblemLog(indexedDB).recentRuns(Date.now())).toMatchObject([{
       type: 'run', outcome: 'failed', version: '0.0.0-test',
-      stats: { stage: 'library read', listings: { 'session check': { pages: 1 }, library: { pages: 0 } } },
+      stats: { stage: 'library read', listings: { 'session check': { pages: 1 } } },
     }]));
     expect(warn).toHaveBeenCalled();
   }, 10_000);
