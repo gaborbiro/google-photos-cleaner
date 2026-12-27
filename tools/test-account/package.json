@@ -11,6 +11,7 @@
     "canary": "node canary.mjs",
     "resume": "node resume.mjs",
     "erase": "node erase.mjs",
+    "analysis": "node analysis.mjs",
     "model": "node save-model.mjs",
     "release-check": "node release-check.mjs",
     "certify": "node certify.mjs",

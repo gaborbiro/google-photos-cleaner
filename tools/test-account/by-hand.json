@@ -19,13 +19,13 @@
     "photos": 8,
     "savedToLibrary": 2,
     "onlyInSharedAlbum": 6,
-    "addedToBaseline": "library +2, albums +1 (checked 2026-12-26: library 2012, albums 401)"
+    "addedToBaseline": "library +2, albums +1, album content pages +1 (462 to 463, seen by the first full read after it, 2026-12-27)"
   },
   "firstScan": {
     "about": "What Photo Cleaner 0.6.19.6 found on 2026-12-14, the baseline the daily check compares against (it notices changes; it does not judge the AI)",
     "library": 2012,
     "albums": 401,
-    "albumPages": 462,
+    "albumPages": 463,
     "favourites": 20,
     "archived": 23,
     "eligiblePhotos": 682,

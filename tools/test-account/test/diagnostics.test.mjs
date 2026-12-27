@@ -46,13 +46,13 @@ Recent runs, the latest first (2; the last 20 of 30 days are kept):
    session check: 1 page, 0 s in requests (slowest 0 s), waited 0.3 s
    library: 5 pages, 3.5 s in requests (slowest 0.9 s), waited 1.5 s
    album list: 4 pages, 2.2 s in requests (slowest 0.6 s), waited 1.2 s
-   album contents: 462 pages, 2 min 57 s in requests (slowest 2.6 s), waited 2 min 22 s
+   album contents: 463 pages, 2 min 57 s in requests (slowest 2.6 s), waited 2 min 22 s
    Quick refresh check: no earlier read to compare with
 
 Freezes: none in the last 30 days.
 `;
 
-const BASELINE = { library: 2012, albums: 401, albumPages: 462, favourites: 20, archived: 23, eligiblePhotos: 682, eligibleVideos: 9, unknown: 0 };
+const BASELINE = { library: 2012, albums: 401, albumPages: 463, favourites: 20, archived: 23, eligiblePhotos: 682, eligibleVideos: 9, unknown: 0 };
 const BEFORE = new Date(2026, 11, 14, 23, 0, 0).getTime();
 
 test('times and durations read as the app writes them', () => {
@@ -75,7 +75,7 @@ test('the first scan\'s diagnostics read whole', () => {
   const read = d.runs.find((r) => r.kind === 'library read');
   assert.equal(read.full, true);
   assert.equal(read.seconds, 346);
-  assert.deepEqual(read.parts['album contents'], { pages: 462, requestSeconds: 177, waitedSeconds: 142 });
+  assert.deepEqual(read.parts['album contents'], { pages: 463, requestSeconds: 177, waitedSeconds: 142 });
 });
 
 test('the first scan matches its own baseline', () => {
