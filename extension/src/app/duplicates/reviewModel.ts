@@ -907,7 +907,7 @@ export class DuplicatesReview {
       stillLookingText: loaded && this.blocked === null && this.analysing ? STILL_LOOKING_TEXT : null,
       notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0 && !this.analysing
         ? `${count(this.notAnalysed, 'photo is', 'photos are')} not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. ` +
-          'Check for new photos on the Scan tab to analyse them.'
+          'Resume the scan from the Scan tab whenever you like.'
         : null,
       blockedText: this.blocked ? BLOCKED_TEXT[this.blocked] : null,
       emptyText: loaded && this.blocked === null && group === null ? 'No groups left to review.' : null,

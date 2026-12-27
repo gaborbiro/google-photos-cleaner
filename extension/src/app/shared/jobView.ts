@@ -53,7 +53,7 @@ interface ScanSummary {
   /** Whether the protection details belong to this Scan: once its photo list is read (not a previous scan's while reading). */
   protectionKnown: boolean;
   /** For the tab, as on the desktop: "scanning", "needed", "out of date" or "done". */
-  tabStatus: 'scanning' | 'needed' | 'out of date' | 'done';
+  tabStatus: 'scanning' | 'paused' | 'needed' | 'out of date' | 'done';
   /** The Full speed switch throughout both scan stages; null when it isn't shown. */
   fullSpeed: boolean | null;
   /** While photos are being analysed, in the review tab: that nobody has to wait for the end to start, one line for each tab that has appeared or is coming (see [analysisHints]). */
@@ -219,8 +219,8 @@ function readingView(scan: ScanJob, fullSpeed: boolean | null, nowMs: number): S
       if (notResponding(scan, nowMs)) return { ...base, ...NOT_RESPONDING };
       return { ...base, title: 'Scanning', indeterminate: true, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
     case 'paused':
-      if (scan.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
-      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
+      if (scan.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'paused' };
+      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'paused' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Start a new scan', tabStatus: 'needed' };
   }
@@ -312,8 +312,8 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
         hints: surface === 'tab' && p.stage === 'analysing' ? analysisHints(shown) : [], animating: surface === 'tab' && p.stage === 'analysing',
       };
     case 'paused':
-      if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
-      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
+      if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'paused' };
+      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'paused' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Try again', tabStatus: 'needed' };
   }

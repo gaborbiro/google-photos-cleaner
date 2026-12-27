@@ -705,7 +705,7 @@ describe('the Duplicates review', () => {
     fakes.notAnalysed = 437;
     const { review, view } = await opened(fakes);
     expect(view().notAnalysedText).toBe(
-      '437 photos are not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. Check for new photos on the Scan tab to analyse them.',
+      '437 photos are not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. Resume the scan from the Scan tab whenever you like.',
     );
     fakes.notAnalysed = 1;
     review.show();

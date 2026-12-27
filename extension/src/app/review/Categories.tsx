@@ -8,7 +8,6 @@ import type { HistoryView } from '../categories/history';
 import { categoryListKey, categoryReviewKey } from '../categories/keys';
 import { clickClearsSelection } from '../shared/gridSelection';
 import { viewerKeyWithKeep } from '../shared/keys';
-import { ProtectionLine } from '../ui/JobCard';
 import { ScrollFrame, type FramePlace } from '../ui/scrollFrames';
 import { VirtualGrid } from '../ui/VirtualGrid';
 import { BlockedBanner, StillLooking, CloseButton, Confirm, enter, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, usePinnedHeight, useWorkbenchKeys, Viewer, type Motion } from '../ui/Workbench';
@@ -170,7 +169,6 @@ function ReviewPage({ page, model, stats, active, protectionText, openSettings, 
         </div>
         <HistoryPanel history={page.history} model={model} />
         <div className="left-out">
-          <ProtectionLine text={protectionText} openSettings={openSettings} />
           {page.keptText && (
             <p className="muted">{page.keptText} · <button tabIndex={-1} className="link" onClick={() => model.showKept()}>Show</button></p>
           )}
@@ -396,7 +394,6 @@ export function Categories({ model, stats, active, tabsSlot, openTab, protection
         ) : (
           <div className="category-list">
             <div className="head-row list-head">
-              <ProtectionLine text={protectionText} openSettings={openSettings} />
               <HistoryButton history={view.recentlyTrashed} model={model} />
             </div>
             <HistoryPanel history={view.recentlyTrashed} model={model} />
@@ -404,7 +401,7 @@ export function Categories({ model, stats, active, tabsSlot, openTab, protection
             {view.failureText && <div className="banner tone-negative">{view.failureText}</div>}
             <BlockedBanner text={view.blockedText} openScan={openScan} />
             <StillLooking text={view.stillLookingText} />
-            {view.coverageText && <p className="muted">{view.coverageText}</p>}
+            <StillLooking text={view.coverageText} paused />
             {view.emptyText && <p className="muted">{view.emptyText}</p>}
             <Section section={view.clutter} model={model} stats={stats} onReview={openPage} />
             {view.chipsText && (

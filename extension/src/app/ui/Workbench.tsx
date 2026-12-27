@@ -197,10 +197,20 @@ export function Confirm({ confirm, onEnter, onCancel, children }: { confirm: Con
 }
 
 /** The library can't be searched or sorted yet (not scanned, or the scan unfinished): why, and the way to the Scan tab. */
-/** The quiet "still looking" note with its small spinner (shared/stillLooking.ts); nothing while [text] is null. */
-export function StillLooking({ text }: { text: string | null }) {
+/**
+ * The quiet note about photos not looked at yet (shared/stillLooking.ts), with a small spinner while the analysis runs, or a pause
+ * icon when it doesn't: no warning, just a nudge to carry on when the user likes. Nothing while [text] is null.
+ */
+export function StillLooking({ text, paused = false }: { text: string | null; paused?: boolean }) {
   if (!text) return null;
-  return <span className="muted still-looking"><span className="spinner-inline" aria-hidden="true" /> {text}</span>;
+  return (
+    <span className="muted still-looking">
+      {paused
+        ? <svg className="pause-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+        : <span className="spinner-inline" aria-hidden="true" />}
+      {' '}{text}
+    </span>
+  );
 }
 
 export function BlockedBanner({ text, openScan }: { text: string | null; openScan: () => void }) {

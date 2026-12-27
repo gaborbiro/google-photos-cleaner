@@ -1853,7 +1853,7 @@ export class CategoriesModel {
       blockedText: library?.blocked ? BLOCKED_TEXT[library.blocked] : null,
       stillLookingText: ready && this.analysing ? STILL_LOOKING_TEXT : null,
       coverageText: ready && !this.analysing && analysed < library!.photosInLibrary
-        ? `${count(library!.photosInLibrary - analysed, 'photo isn’t', 'photos aren’t')} sorted yet. Check for new photos on the Scan tab to sort ${library!.photosInLibrary - analysed === 1 ? 'it' : 'them'}.`
+        ? `${count(library!.photosInLibrary - analysed, 'photo isn’t', 'photos aren’t')} sorted yet. Resume the scan from the Scan tab whenever you like, to sort ${library!.photosInLibrary - analysed === 1 ? 'it' : 'them'}.`
         : null,
       recentlyTrashed: ready ? this.recentlyTrashedView() : null,
       clutter,

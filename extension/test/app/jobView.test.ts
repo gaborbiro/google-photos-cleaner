@@ -341,7 +341,7 @@ describe('one Scan in two stages', () => {
     const view = scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour + 1, 'tab');
     expect(view).toMatchObject({ tabStatus: 'out of date', actionLabel: 'Check for new photos' });
     expect(view.steps[0]).toMatchObject({ state: 'stale', notice: expect.stringContaining('Out of date, so nothing can be trashed yet') });
-    expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('needed');
+    expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('paused');
     expect(launchButton({ account: 'acc1', groupsToReview: 3, atMs: NOW + 1, protection: ALL_PROTECTED }, refreshed, done, ALL_PROTECTED, NOW + 13 * hour + 1))
       .toEqual({ text: 'Open in tab', tab: null });
   });
@@ -351,7 +351,7 @@ describe('one Scan in two stages', () => {
     const older = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), NO_PROGRESS, NOW - 30_000), 'completed', null, NOW);
     // Seen where an old photo list still shows: the analysis stopped part way on it.
     const paused = pauseJob(analysing, 2);
-    expect(scanView(older, paused, NOW + 86_400_000 - 60_000, 'tab').tabStatus).toBe('needed');
+    expect(scanView(older, paused, NOW + 86_400_000 - 60_000, 'tab').tabStatus).toBe('paused');
     expect(scanView(older, paused, NOW + 86_400_000 - 59_000, 'tab').tabStatus).toBe('out of date');
     expect(scanView(older, done, NOW + 86_400_000 - 59_000, 'tab').title).toBe('Scan complete');
   });
@@ -371,9 +371,9 @@ describe('one Scan in two stages', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanTabTitle(scanView(null, null, NOW, 'tab'))).toBe('Scan (needed)');
     expect(scanTabTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan (needed)');
+    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan (paused)');
     expect(scanTabTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (needed)');
+    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (paused)');
     expect(scanTabTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (out of date)');

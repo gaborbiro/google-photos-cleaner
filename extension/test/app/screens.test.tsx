@@ -414,8 +414,14 @@ describe('the pages draw', () => {
     await click(root, 'Duplicates');
     await vi.waitFor(() => expect(root.querySelectorAll('.duplicates:not([hidden]) .tiles > *')).toHaveLength(3), { timeout: 3_000 });
     await shows(root, 'D · Trash selected');
-    // Each tab says what is left out on one line under what the page is (the user, 2026-12-07: in step across the tabs).
-    expect(root.querySelector('.duplicates:not([hidden]) .left-out > .protection-line')?.textContent).toBe(`${allProtected} Change`);
+    // Duplicates and Clutter no longer say what is never trashed (the user, 2026-12-27: it is to come back elsewhere); Search still does.
+    expect(root.querySelector('.duplicates:not([hidden]) .protection-line')).toBeNull();
+    // What a duplicate is waits behind a link under the group count, and opens under it.
+    expect(root.textContent).not.toContain('Photos count as duplicates when');
+    await click(root, 'What are duplicates?');
+    await shows(root, 'Photos count as duplicates when they are at least');
+    await click(root, 'What are duplicates?');
+    expect(root.textContent).not.toContain('Photos count as duplicates when');
 
     await click(root, 'Search more like these');
     await vi.waitFor(() => expect(root.querySelectorAll('.search-results .search-tile').length).toBeGreaterThan(0), { timeout: 3_000 });
@@ -1019,9 +1025,9 @@ describe('clicks and keys reach what they should', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     await shows(root, 'Eligible5');
-    await click(root, 'Duplicates');
+    await click(root, 'Search');
     (await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('.duplicates:not([hidden]) .protection-line button');
+      const button = root.querySelector<HTMLButtonElement>('.search:not([hidden]) .protection-line button');
       expect(button).not.toBeNull();
       return button!;
     })).click();
@@ -1038,9 +1044,9 @@ describe('clicks and keys reach what they should', () => {
     favourites.click();
     await shows(root, 'Eligible5', 'Never trashed: favourites, photos in an album and archived photos.');
 
-    await click(root, 'Duplicates');
+    await click(root, 'Search');
     const change = await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('.duplicates:not([hidden]) .protection-line button');
+      const button = root.querySelector<HTMLButtonElement>('.search:not([hidden]) .protection-line button');
       expect(button).not.toBeNull();
       return button!;
     });
@@ -1841,7 +1847,7 @@ describe('the Categories tab', () => {
 
   it('the list: arrows and Enter open "A few more" and a category, with its surest photos; Review opens its review page, the Clutter tab comes back, Esc doesn’t', async () => {
     const root = await categoriesShown();
-    expect(root.querySelector('.categories:not([hidden]) .list-head > .protection-line')?.textContent).toBe('Never trashed: favourites, photos in an album and archived photos. Change');
+    expect(root.querySelector('.categories:not([hidden]) .protection-line')).toBeNull(); // not on Clutter any more (2026-12-27)
     press('Enter'); // the first fold: the clutter's "A few more"
     await vi.waitFor(() => expect(fold(root, 'Receipts')).toBeDefined());
     expect(fold(root, 'Receipts')!.querySelector('.fold-head')!.textContent).toContain('3 photos · 1 protected');

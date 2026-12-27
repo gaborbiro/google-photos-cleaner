@@ -440,7 +440,8 @@ button.tab.reveal-categories .spark { animation-delay: 0.5s; }
 .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .buttons button { padding: 8px 10px; }
 .working { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--pc-muted); }
-.still-looking { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; }
+.still-looking { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; font-weight: 400; }
+.pause-icon { flex: none; fill: currentColor; }
 .spinner-inline { width: 16px; height: 16px; border: 2px solid var(--pc-border); border-top-color: var(--pc-accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

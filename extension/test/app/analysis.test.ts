@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as usage from '../../src/app/shared/usageClient';
 import { IDBFactory } from 'fake-indexeddb';
-import { AI_FAILED_TEXT, MODEL_FAILED_TEXT, NETWORK_PATIENCE_MS, PHOTOS_BEFORE_RESTART, OFFLINE_TEXT, photosLeftToAnalyse, runAnalysis, type AnalysisProgress, type Embedder, type FaceFinder } from '../../src/app/ai/analysis';
+import { AI_FAILED_TEXT, MODEL_FAILED_TEXT, MODEL_START_FAILED_TEXT, OUT_OF_MEMORY_TEXT, NETWORK_PATIENCE_MS, PHOTOS_BEFORE_RESTART, OFFLINE_TEXT, photosLeftToAnalyse, runAnalysis, type AnalysisProgress, type Embedder, type FaceFinder } from '../../src/app/ai/analysis';
 import { FACE_INPUT, FACE_MODEL, type Face } from '../../src/app/ai/faces';
 import { PlainError } from '../../src/app/shared/errors';
 import { IndexedDbAnalysisStore } from '../../src/app/ai/analysisStore';
@@ -83,7 +83,7 @@ async function analyse(
   env: Awaited<ReturnType<typeof setup>>,
   embedder: Embedder,
   clock: { now: number },
-  opts: { shouldStop?: () => Promise<boolean>; waiting?: string | null; account?: string; decode?: typeof decode; newPhotosThisJob?: number | null; stats?: AnalysisStats; faces?: FaceFinder; takeFreshStart?: () => boolean } = {},
+  opts: { shouldStop?: () => Promise<boolean>; waiting?: string | null; account?: string; decode?: typeof decode; newPhotosThisJob?: number | null; newAnalysedThisJob?: number; stats?: AnalysisStats; faces?: FaceFinder; takeFreshStart?: () => boolean } = {},
 ) {
   const progress: AnalysisProgress[] = [];
   const outcome = await runAnalysis({
@@ -102,6 +102,7 @@ async function analyse(
     onProgress: async (p) => void progress.push(p),
     prefetch: 2,
     newPhotosThisJob: opts.newPhotosThisJob,
+    newAnalysedThisJob: opts.newAnalysedThisJob,
     stats: opts.stats,
   });
   return { outcome, progress };
@@ -590,6 +591,49 @@ describe('AI analysis', () => {
     expect(second.outcome).toEqual({ kind: 'completed' });
     expect(again.calls).toHaveLength(60 - kept.length);
     expect(await env.store.embeddings(modelKey(140), 'account-a')).toHaveLength(60);
+  });
+
+  it('a model that is already on this computer but fails to start does not say anything about the internet or downloading', async () => {
+    const env = await setup(Array.from({ length: 10 }, (_, i) => fakeItem(i)));
+    const clock = { now: 0 };
+    const embedder = new FakeEmbedder(clock, 100);
+    (embedder as { downloaded?: boolean }).downloaded = false;
+    embedder.loadError = new Error('failed to create the session');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = vi.spyOn(usage, 'emitUsage').mockImplementation(() => {});
+    const { outcome } = await analyse(env, embedder, clock);
+    expect(outcome).toMatchObject({ kind: 'paused', reason: MODEL_START_FAILED_TEXT });
+    expect(MODEL_START_FAILED_TEXT).not.toMatch(/internet|network/i);
+    warn.mockRestore();
+    events.mockRestore();
+  });
+
+  it('a resumed job whose model fails to start keeps its count (it used to begin again at 0% on the next resume)', async () => {
+    const env = await setup(Array.from({ length: 10 }, (_, i) => fakeItem(i)));
+    const clock = { now: 0 };
+    const embedder = new FakeEmbedder(clock, 100);
+    embedder.loadError = new Error('failed to create the session');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = vi.spyOn(usage, 'emitUsage').mockImplementation(() => {});
+    const { outcome, progress } = await analyse(env, embedder, clock, { newPhotosThisJob: 10, newAnalysedThisJob: 4 });
+    expect(outcome).toMatchObject({ kind: 'paused' });
+    expect(progress.at(-1)).toMatchObject({ newPhotos: 10, newAnalysed: 4 });
+    warn.mockRestore();
+    events.mockRestore();
+  });
+
+  it('a model that fails to start for lack of memory says so, in words that point at memory and not at the internet or the AI', async () => {
+    const env = await setup(Array.from({ length: 10 }, (_, i) => fakeItem(i)));
+    const clock = { now: 0 };
+    const embedder = new FakeEmbedder(clock, 100);
+    embedder.loadError = new Error('no available backend found. ERR: [wasm] RuntimeError: Aborted(InternalError: out of memory).');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = vi.spyOn(usage, 'emitUsage').mockImplementation(() => {});
+    const { outcome } = await analyse(env, embedder, clock);
+    expect(outcome).toMatchObject({ kind: 'paused', reason: OUT_OF_MEMORY_TEXT, why: 'out_of_memory' });
+    expect(OUT_OF_MEMORY_TEXT).not.toMatch(/internet|download/i);
+    warn.mockRestore();
+    events.mockRestore();
   });
 
   it('when the AI fails before getting anywhere, a fresh start is tried only when it is offered (once in a while), counted as a restart', async () => {

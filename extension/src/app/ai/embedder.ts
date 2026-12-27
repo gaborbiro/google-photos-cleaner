@@ -5,7 +5,7 @@
 import { AutoConfig, AutoModel, AutoProcessor, RawImage, env } from '@huggingface/transformers';
 import type { Embedder } from './analysis';
 import { MODEL_DOWNLOAD_BYTES, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, type Detail } from './model';
-import { PlainError } from '../shared/errors';
+import { asError, PlainError } from '../shared/errors';
 import { BROWSER } from '../shared/version';
 import { currentOs, noGraphicsText, probeGraphics } from './graphics';
 import { speedUpLoops, type GpuPrograms } from './fastLoops';
@@ -35,14 +35,25 @@ type Model = Awaited<ReturnType<typeof AutoModel.from_pretrained>>;
 export class TransformersEmbedder implements Embedder {
   private processor: Processor | null = null;
   private model: Model | null = null;
+  /** Set by [load] before it reads or downloads anything: whether the model's files had to be downloaded. */
+  downloaded: boolean | undefined;
 
   async load(onProgress: (fraction: number) => void): Promise<void> {
+    try {
+      await this.loadModel(onProgress);
+    } catch (error) {
+      throw asError(error);
+    }
+  }
+
+  private async loadModel(onProgress: (fraction: number) => void): Promise<void> {
     if (this.model) return;
     if (BROWSER === 'firefox') hastenFirefox();
     const access = await probeGraphics((navigator as Navigator & { gpu?: Parameters<typeof probeGraphics>[0] }).gpu);
     if (access.kind !== 'card') throw new PlainError(noGraphicsText(access, currentOs()));
     // Transformers.js reports progress while it reads its own cache too: only a download is reported on.
     const downloading = !(await modelFilesKept());
+    this.downloaded = downloading;
     if (downloading) await checkSpace();
     const loaded = new Map<string, number>();
     // Every file counts, the tokenizer (fetched with the processor) included.

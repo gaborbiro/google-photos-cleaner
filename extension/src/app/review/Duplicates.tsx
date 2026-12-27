@@ -1,14 +1,13 @@
 // The Duplicates review in the review tab: status lines that scroll away, a pinned action bar,
 // one group at a time, the viewer and toasts. All state and texts come from DuplicatesReview.
 
-import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { gridKey } from '../duplicates/keys';
 import type { QueueProblemsModel } from '../duplicates/queueProblems';
 import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { onJobsChanged } from '../shared/store';
-import { ProtectionLine } from '../ui/JobCard';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
 import { MarkBox, SizeButtons, StillLooking, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
 import type { EmbeddingStats } from './embeddingStats';
@@ -84,14 +83,21 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
   );
 }
 
-function Status({ view, protectionText, openScan, openSettings }: { view: DuplicatesView; protectionText: string | null; openScan: () => void; openSettings: () => void }) {
+/** "What are duplicates?": a link that opens the rule underneath it, and closes it again. */
+function WhatAreDuplicates({ text }: { text: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <div className="what-are">
+      <button tabIndex={-1} className="link" aria-expanded={open} onClick={() => setOpen(!open)}>What are duplicates?</button>
+      {open && <p className="muted">{text}</p>}
+    </div>
+  );
+}
+
+function Status({ view, openScan }: { view: DuplicatesView; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
-      {/* What counts as a duplicate, then what is left out, as on the Search and Clutter pages. */}
-      {view.ruleText && <p className="muted">{view.ruleText}</p>}
-      <div className="left-out">
-        <ProtectionLine text={protectionText} openSettings={openSettings} />
-      </div>
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
       {view.blockedText && (
         <div className="banner tone-caution">
@@ -100,8 +106,10 @@ function Status({ view, protectionText, openScan, openSettings }: { view: Duplic
         </div>
       )}
       {view.groupsText && <strong>{view.groupsText}</strong>}
+      {/* What counts as a duplicate, on request. */}
+      {view.groupsText && <WhatAreDuplicates text={view.ruleText} />}
       <StillLooking text={view.stillLookingText} />
-      {view.notAnalysedText && <span className="warn">{view.notAnalysedText}</span>}
+      <StillLooking text={view.notAnalysedText} paused />
       {view.queueText && <span className="muted">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}
     </section>
@@ -183,7 +191,7 @@ export function DuplicatesScreen({ review, stats, active, protectionText, openSc
       const target = e.target as HTMLElement;
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
-      <Status view={view} protectionText={protectionText} openScan={openScan} openSettings={openSettings} />
+      <Status view={view} openScan={openScan} />
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}

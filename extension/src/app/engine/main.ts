@@ -183,6 +183,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
     decode: decodePreview,
     // A resumed job goes on counting; a new one (Scan, Check for new photos) starts with no progress.
     newPhotosThisJob: job.progress.newPhotos,
+    newAnalysedThisJob: job.progress.newAnalysed,
     shouldStop: async () => !(await isRunning(job.id)),
     takeFreshStart: () => takeFreshStart(Date.now()),
     pace: (lastPhotoMs, show) => pace(job.id, lastPhotoMs, show),
