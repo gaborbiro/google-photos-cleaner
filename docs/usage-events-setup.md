@@ -71,6 +71,7 @@ Create event-scoped custom dimensions for the fields needed in reports: `schema_
 number: register it as a dimension, not a metric). For freezes and preview speed (since 0.6.17.8; `page_froze` and
 `preview_speed`), also register `seen_by`, `script`, `typical_bucket`, `slow_bucket`, `at_once_bucket`
 and `failed` (`surface` and `duration_bucket` are registered already; `page_froze` uses the latter with its own values).
+For `graphics_unavailable` (since 0.6.22.3) register `os` (`feature` and `reason` are registered already).
 Until they are registered, GA keeps these events but explorations can't break them down by these fields, also not
 afterwards for what arrived before. Register before collecting production data. Do not register
 client/session IDs or local receipt keys as custom dimensions. GA reserves parameter names that start with `google_`,

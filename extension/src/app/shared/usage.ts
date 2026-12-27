@@ -37,10 +37,17 @@ export const FAILURE_REASONS = [
   'storage', 'storage_full', 'out_of_memory', 'too_big', 'extension_updated', 'messaging', 'aborted',
   // The AI model or the graphics card
   'model',
+  // The browser has no WebGPU at all, or has it but offers no graphics card (ai/graphics.ts; since 0.6.22.3). Before, 'model'.
+  'no_webgpu', 'no_graphics_card',
   // Photo Cleaner itself: one of its checks refused the data, a mistake in its code, its background page didn't start
   'check_failed', 'code_error', 'not_started',
   'other',
 ] as const;
+/**
+ * The operating system family (graphics_unavailable), as ai/graphics.ts' osCode names it from what the browser says its
+ * platform is: a fixed list, never the version or the device. `unknown`: the browser didn't say.
+ */
+export const OS_CODES = ['linux', 'win', 'mac', 'cros', 'android', 'other', 'unknown'] as const;
 /** Why a scan or analysis paused (job_paused): the person, or what stopped it. */
 export const PAUSE_REASONS = ['user', 'other_account', 'not_scanned', ...FAILURE_REASONS] as const;
 /** Why a feature can't go on (feature_blocked): a state the person can change. */
@@ -140,6 +147,12 @@ const schema = {
   feature_failed: { feature: features, reason: FAILURE_REASONS },
   feature_blocked: { feature: features, reason: BLOCKED_REASONS },
   /**
+   * The AI model couldn't start because the browser has no WebGPU (`no_webgpu`) or offers no graphics card
+   * (`no_graphics_card`), beside the feature_failed with the same reason (shared/failureReason.ts): on which system.
+   * Fixed codes only: never the graphics card's name, the browser's version or anything else about the computer.
+   */
+  graphics_unavailable: { feature: ['analysis', 'search'], reason: ['no_webgpu', 'no_graphics_card'], os: OS_CODES },
+  /**
    * Google changed or refused something (shared/googleProblems.ts, logGoogleProblem), in fixed codes only: never the
    * message, the answer or anything about photos or the account. Once a day per install for each different problem.
    */
@@ -164,6 +177,7 @@ export type UsageEvent = { [N in keyof typeof schema]: { name: N; params: { [P i
 export type UsageSurface = typeof surfaces[number];
 export type UsageFeature = typeof features[number];
 export type FailureReason = typeof FAILURE_REASONS[number];
+export type OsCode = typeof OS_CODES[number];
 export type PauseReason = typeof PAUSE_REASONS[number];
 export type GoogleStage = typeof GOOGLE_STAGES[number];
 export type GoogleProblemKind = typeof GOOGLE_PROBLEM_KINDS[number];

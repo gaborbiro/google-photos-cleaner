@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { failureReason, googleFailureReason, modelFailureReason, reportedFailureReason, reportFailure, reportModelFailure } from '../../src/app/shared/failureReason';
 import { PlainError } from '../../src/app/shared/errors';
+import { NoGraphicsError } from '../../src/app/ai/graphics';
 import { FAILURE_REASONS, type FailureReason } from '../../src/app/shared/usage';
 import { keepProblems, problemsSaved, type ProblemEntry } from '../../src/app/shared/problemLog';
 import * as usage from '../../src/app/shared/usageClient';
@@ -34,6 +35,9 @@ const EXAMPLES: Record<FailureReason, unknown[]> = {
   messaging: [new Error('Could not establish connection. Receiving end does not exist.')],
   aborted: [named('AbortError', 'The user aborted a request.')],
   model: [new Error('Failed to create WebGPU adapter'), new Error('no available backend found. ERR: [webgpu] onnx')],
+  // The browser has no WebGPU, or has it but offers no graphics card (ai/graphics.ts; Chrome on Linux, mostly).
+  no_webgpu: [new NoGraphicsError({ kind: 'no-webgpu' }, 'This browser cannot use the graphics card (WebGPU).', 'linux')],
+  no_graphics_card: [new NoGraphicsError({ kind: 'no-card' }, 'Chrome on Linux uses the graphics card (WebGPU) only with some cards.', 'linux')],
   // As the Clutter tab's sorting did on 2026-12-10, when it gave the sharpness check no quality.
   check_failed: [new Error('The sharpness check needs the quality the scan measured of every photo')],
   code_error: [new TypeError("Cannot read properties of undefined (reading 'score')"), new ReferenceError('x is not defined')],
@@ -68,6 +72,28 @@ describe('failure reasons', () => {
     expect(reportedFailureReason('QuotaExceededError: The quota has been exceeded.')).toBe('storage_full');
     expect(reportedFailureReason('Error: The sharpness check needs the quality the scan measured of every photo')).toBe('check_failed');
     expect(reportedFailureReason('Not an Error: string')).toBe('other');
+    expect(reportedFailureReason('NoWebGpuError: This browser cannot use the graphics card (WebGPU).')).toBe('no_webgpu');
+    expect(reportedFailureReason('NoGraphicsCardError: Chrome on Linux uses the graphics card (WebGPU) only with some cards.')).toBe('no_graphics_card');
+  });
+
+  it('no graphics card is not the model: it keeps its own reason as a model failure, with the system it happened on', async () => {
+    keepProblems({ add: async () => {} }, '1.0.0');
+    const events: unknown[] = [];
+    vi.spyOn(usage, 'emitUsage').mockImplementation((event) => void events.push(event));
+    const none = new NoGraphicsError({ kind: 'no-card' }, 'Chrome on Linux…', 'linux');
+    expect(modelFailureReason(none)).toBe('no_graphics_card');
+    expect(reportModelFailure('analysis', 'analysis: loading the AI model', none)).toBe('no_graphics_card');
+    expect(reportModelFailure('search', 'search: loading the AI model', new NoGraphicsError({ kind: 'no-webgpu' }, 'No WebGPU.', null))).toBe('no_webgpu');
+    expect(reportModelFailure('analysis', 'analysis: loading the AI model', new NoGraphicsError({ kind: 'no-card' }, 'Chrome…', 'Plan9'))).toBe('no_graphics_card');
+    await problemsSaved();
+    expect(events).toEqual([
+      { name: 'feature_failed', params: { feature: 'analysis', reason: 'no_graphics_card' } },
+      { name: 'graphics_unavailable', params: { feature: 'analysis', reason: 'no_graphics_card', os: 'linux' } },
+      { name: 'feature_failed', params: { feature: 'search', reason: 'no_webgpu' } },
+      { name: 'graphics_unavailable', params: { feature: 'search', reason: 'no_webgpu', os: 'unknown' } },
+      { name: 'feature_failed', params: { feature: 'analysis', reason: 'no_graphics_card' } },
+      { name: 'graphics_unavailable', params: { feature: 'analysis', reason: 'no_graphics_card', os: 'other' } },
+    ]);
   });
 
   it('a failure is counted with its reason, and its scrubbed message and stack go to the problem log for Copy diagnostics', async () => {

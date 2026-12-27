@@ -7,7 +7,7 @@ import type { Embedder } from './analysis';
 import { MODEL_DOWNLOAD_BYTES, MODEL_DTYPE, MODEL_ID, MODEL_REVISION, type Detail } from './model';
 import { PlainError } from '../shared/errors';
 import { BROWSER } from '../shared/version';
-import { currentOs, noGraphicsText, probeGraphics } from './graphics';
+import { currentOs, NoGraphicsError, noGraphicsText, probeGraphics } from './graphics';
 import { speedUpLoops, type GpuPrograms } from './fastLoops';
 import { hastenResults, workerTicks, type GpuCalls } from './promptResults';
 import type { RgbaImage } from './quality';
@@ -40,7 +40,10 @@ export class TransformersEmbedder implements Embedder {
     if (this.model) return;
     if (BROWSER === 'firefox') hastenFirefox();
     const access = await probeGraphics((navigator as Navigator & { gpu?: Parameters<typeof probeGraphics>[0] }).gpu);
-    if (access.kind !== 'card') throw new PlainError(noGraphicsText(access, currentOs()));
+    if (access.kind !== 'card') {
+      const os = currentOs();
+      throw new NoGraphicsError(access, noGraphicsText(access, os), os);
+    }
     // Transformers.js reports progress while it reads its own cache too: only a download is reported on.
     const downloading = !(await modelFilesKept());
     if (downloading) await checkSpace();

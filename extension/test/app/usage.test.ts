@@ -337,6 +337,22 @@ describe('privacy vocabulary and view', () => {
     expect(checkedUsage({ name: 'surface_view', params: { surface: 7 } })).toBeNull();
   });
 
+  it('no graphics card is reported with the system family as a fixed code, never a card name or a version', () => {
+    const params = { feature: 'analysis', reason: 'no_graphics_card', os: 'linux' };
+    expect(checkedUsage({ name: 'graphics_unavailable', params })).toEqual({ name: 'graphics_unavailable', params });
+    expect(checkedUsage({ name: 'graphics_unavailable', params: { feature: 'search', reason: 'no_webgpu', os: 'unknown' } })).not.toBeNull();
+    for (const bad of [
+      { ...params, os: 'Linux x86_64' },
+      { ...params, os: 'fedora 44' },
+      { ...params, reason: 'model' },
+      { ...params, feature: 'scan' },
+      { ...params, gpu: 'nvidia / turing' },
+      { feature: 'analysis', reason: 'no_webgpu' },
+    ]) expect(checkedUsage({ name: 'graphics_unavailable', params: bad })).toBeNull();
+    expect(checkedUsage({ name: 'feature_failed', params: { feature: 'analysis', reason: 'no_webgpu' } })).not.toBeNull();
+    expect(checkedUsage({ name: 'job_paused', params: { feature: 'analysis', reason: 'no_graphics_card', actor: 'automatic' } })).not.toBeNull();
+  });
+
   it('asks once a scan has finished; Settings offers it at any time; the popup and panel keep the checkbox, the Scan tab does not', () => {
     for (const place of ['surface', 'question'] as const) {
       expect(usageView('unknown', true, place, false).shown).toBe(false);

@@ -3,6 +3,8 @@
 // Chrome), and one that has WebGPU but offers no graphics card. The second is the usual case on
 // Linux, where Chrome turns WebGPU on only for some graphics cards and drivers.
 
+import { PlainError } from '../shared/errors';
+import { OS_CODES, type FailureReason, type OsCode } from '../shared/usage';
 import { BROWSER } from '../shared/version';
 
 /** What the browser offers: no WebGPU, WebGPU without a graphics card, or a card (named when it says). */
@@ -57,6 +59,29 @@ export function noGraphicsText(access: Exclude<GraphicsAccess, { kind: 'card' }>
   }
   return 'Chrome could not use this computer\'s graphics card (WebGPU), which the AI analysis needs. '
     + 'Update Chrome and the graphics driver. The page chrome://gpu shows whether WebGPU is available.';
+}
+
+/** The error names of [NoGraphicsError], by reason. */
+export const NO_GRAPHICS_ERROR_NAMES = { no_webgpu: 'NoWebGpuError', no_graphics_card: 'NoGraphicsCardError' } as const;
+
+/**
+ * The AI can't start for want of a graphics card. Its name tells the two kinds apart by the error's name alone
+ * (shared/failureReason.ts), also when another page reports it; [os] goes into usage statistics (graphics_unavailable).
+ */
+export class NoGraphicsError extends PlainError {
+  readonly reason: keyof typeof NO_GRAPHICS_ERROR_NAMES;
+  constructor(access: Exclude<GraphicsAccess, { kind: 'card' }>, message: string, readonly os: Os) {
+    super(message);
+    this.reason = access.kind === 'no-webgpu' ? 'no_webgpu' : 'no_graphics_card';
+    this.name = NO_GRAPHICS_ERROR_NAMES[this.reason];
+  }
+}
+
+/** [os] as usage statistics' fixed code: the system family, `other` for one not listed, `unknown` when the browser didn't say. */
+export function osCode(os: Os): OsCode {
+  if (os === null) return 'unknown';
+  const listed = (OS_CODES as readonly string[]).includes(os) && os !== 'other' && os !== 'unknown';
+  return listed ? os as OsCode : 'other';
 }
 
 /** "intel / gen-12lp · linux": the graphics line of Copy diagnostics. */

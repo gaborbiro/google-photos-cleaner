@@ -96,7 +96,9 @@
   <p>If allowed, the extension sends Google Analytics fixed event names and categories: which screen
   opened, whether opening a tab succeeded, whether scans, AI model loading, searches and
   reviews progressed or failed, whether you approved photos for the trash, and whether Google Photos
-  confirmed trashing or restoring them. When you close a category's page in the Clutter tab, we send
+  confirmed trashing or restoring them. If the AI can't start because your browser offers no graphics
+  card, we also send which kind of system you use (Linux, Windows, Mac, ChromeOS, Android or other),
+  never the graphics card's name or the system's version. When you close a category's page in the Clutter tab, we send
   which of Photo Cleaner's own categories it was (for example Receipts or Medical), the page's size and
   how many photos you kept there (both as ranges), where those were in the page's order,
   whether you trashed from it, and how you answered the reminder to check its least sure photos. Durations are grouped into ranges. We also send the extension

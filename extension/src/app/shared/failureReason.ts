@@ -3,6 +3,7 @@
 // never sent. 'other' is what fits none of them; when one keeps coming up in GA, find out what it is (Copy
 // diagnostics) and give it a reason of its own here (docs/usage-events.md, "Failure reasons").
 import { ERROR_KINDS, type ErrorKind } from '../../shared/protocol';
+import { NO_GRAPHICS_ERROR_NAMES, NoGraphicsError, osCode } from '../ai/graphics';
 import { recordUnexpected } from './problemLog';
 import { isNoSiteAccess } from './siteAccess';
 import type { FailureReason, UsageFeature } from './usage';
@@ -45,10 +46,10 @@ export function reportFailure(feature: UsageFeature, where: string, error: unkno
 
 /**
  * The AI model's failures (loading it, or running it on the graphics card) that point somewhere else: the download's
- * connection, the disk, memory, the extension's own pages. Anything else the model or its runtime throws, its own
- * checks and bugs included, is 'model'.
+ * connection, the disk, memory, the extension's own pages, or the missing graphics card (which has reasons of its own).
+ * Anything else the model or its runtime throws, its own checks and bugs included, is 'model'.
  */
-const NOT_THE_MODEL = new Set<FailureReason>(['network', 'timeout', 'storage', 'storage_full', 'out_of_memory', 'aborted', 'extension_updated', 'messaging']);
+const NOT_THE_MODEL = new Set<FailureReason>(['network', 'timeout', 'storage', 'storage_full', 'out_of_memory', 'aborted', 'extension_updated', 'messaging', 'no_webgpu', 'no_graphics_card']);
 
 /** The fixed reason for an error the AI model threw, while loading or running: 'model' unless it points elsewhere. */
 export function modelFailureReason(error: unknown): FailureReason {
@@ -60,6 +61,10 @@ export function modelFailureReason(error: unknown): FailureReason {
 export function reportModelFailure(feature: UsageFeature, where: string, error: unknown): FailureReason {
   const reason = modelFailureReason(error);
   emitUsage({ name: 'feature_failed', params: { feature, reason } });
+  // Without a graphics card: also on which system, the number that shows how many people this keeps out (docs/usage-events.md).
+  if (error instanceof NoGraphicsError && (feature === 'analysis' || feature === 'search')) {
+    emitUsage({ name: 'graphics_unavailable', params: { feature, reason: error.reason, os: osCode(error.os) } });
+  }
   recordUnexpected(where, error);
   return reason;
 }
@@ -79,6 +84,9 @@ export function reportedFailureReason(report: string): FailureReason {
 }
 
 function reasonOf(name: string, message: string): FailureReason {
+  // No WebGPU, or no graphics card (ai/graphics.ts' NoGraphicsError): told by name, whichever page reports it.
+  if (name === NO_GRAPHICS_ERROR_NAMES.no_webgpu) return 'no_webgpu';
+  if (name === NO_GRAPHICS_ERROR_NAMES.no_graphics_card) return 'no_graphics_card';
   // Chrome's own messages when the extension was updated or reloaded under a page, or the page it talks to has gone.
   if (/Extension context invalidated/i.test(message)) return 'extension_updated';
   if (/Could not establish connection|Receiving end does not exist|message port closed/i.test(message)) return 'messaging';

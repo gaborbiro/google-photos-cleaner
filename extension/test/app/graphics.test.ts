@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { currentOs, graphicsText, noGraphicsText, osFromPlatform, probeGraphics } from '../../src/app/ai/graphics';
+import { currentOs, graphicsText, NoGraphicsError, noGraphicsText, osCode, osFromPlatform, probeGraphics } from '../../src/app/ai/graphics';
 
 describe('graphics card access (WebGPU)', () => {
   it('tells a browser without WebGPU from one that offers no graphics card', async () => {
@@ -48,6 +48,21 @@ describe('graphics card access (WebGPU)', () => {
     expect(graphicsText({ kind: 'no-card' }, 'linux')).toBe('none, WebGPU offers no graphics card · linux');
     expect(graphicsText({ kind: 'no-webgpu' }, 'linux')).toBe('none, no WebGPU in this browser · linux');
     expect(graphicsText(null, 'linux')).toBe('unknown · linux');
+  });
+});
+
+describe('the system code in usage statistics', () => {
+  it('names the system family, other for one not listed, unknown when the browser did not say', () => {
+    expect(['linux', 'win', 'mac', 'cros', 'android'].map(osCode)).toEqual(['linux', 'win', 'mac', 'cros', 'android']);
+    expect(osCode('other')).toBe('other');
+    expect(osCode('freebsd')).toBe('other');
+    expect(osCode(null)).toBe('unknown');
+  });
+
+  it('an error for no graphics card says which kind by its name and keeps the system', () => {
+    const none = new NoGraphicsError({ kind: 'no-card' }, 'text', 'linux');
+    expect(none).toMatchObject({ name: 'NoGraphicsCardError', reason: 'no_graphics_card', os: 'linux', message: 'text' });
+    expect(new NoGraphicsError({ kind: 'no-webgpu' }, 'text', null)).toMatchObject({ name: 'NoWebGpuError', reason: 'no_webgpu', os: null });
   });
 });
 
