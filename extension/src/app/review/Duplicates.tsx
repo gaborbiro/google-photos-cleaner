@@ -117,10 +117,11 @@ const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void;
 
 /**
  * The Duplicates tab. [refreshKey]: null while the jobs are still loading; the groups are (re)built
- * when it becomes or changes to a value. [onSearchLike]: "Search more like these" with the group's photos.
+ * when it becomes or changes to a value. [analysisStep]: null unless the analysis is running, else how far it has gone,
+ * in steps of REFRESH_EVERY_PHOTOS: the groups are built again at each new step. [onSearchLike]: "Search more like these" with the group's photos.
  */
-export function Duplicates({ review, stats, active, refreshKey, protectionText, openScan, openSettings, onSearchLike }: {
-  review: DuplicatesReview; active: boolean; refreshKey: string | null; protectionText: string | null;
+export function Duplicates({ review, stats, active, refreshKey, analysisStep, protectionText, openScan, openSettings, onSearchLike }: {
+  review: DuplicatesReview; active: boolean; refreshKey: string | null; analysisStep: number | null; protectionText: string | null;
   stats: EmbeddingStats;
   openScan: () => void; openSettings: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
 }) {
@@ -128,6 +129,10 @@ export function Duplicates({ review, stats, active, refreshKey, protectionText, 
   useEffect(() => {
     if (refreshKey !== null) review.show();
   }, [review, refreshKey]);
+  // While the analysis runs, and this tab is shown, again each time it has gone a step on (the page's duplicatesStep).
+  useEffect(() => {
+    if (active && analysisStep !== null) review.analysisGrew();
+  }, [review, active, analysisStep]);
   return <DuplicatesScreen review={review} stats={stats} active={active} protectionText={protectionText} openScan={openScan} openSettings={openSettings} onSearchLike={onSearchLike} />;
 }
 

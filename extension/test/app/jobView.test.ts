@@ -6,7 +6,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionBoxes, protectionText, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, surfaceView, versionLabel, versionLine, withProtectionChoice,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -508,6 +508,19 @@ describe('the review tab', () => {
     expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: endJob(running, 'completed', null, NOW) })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });
     expect(reviewPageView({ ...input, scan: undefined, analysis: undefined })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false }); // loading
     expect(reviewPageView({ ...input, selected: null, scan: null, analysis: null })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });
+  });
+
+  it('Duplicates is built again each step of photos the analysis gets through, and only while it runs', () => {
+    const input = { selected: 'acc1', signedIn: null, jobs: [], choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
+    const at = (analysed: number) => markAlive(reportProgress(startAnalysisJob('acc1', 0, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 17_202, analysed, newPhotos: 17_202, newAnalysed: analysed }, 1), NOW);
+    const step = (analysed: number) => reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: at(analysed) }).duplicatesStep;
+    expect(step(0)).toBe(0);
+    expect(step(REFRESH_EVERY_PHOTOS - 1)).toBe(0);
+    expect(step(REFRESH_EVERY_PHOTOS)).toBe(1);
+    expect(step(4_300)).toBe(Math.floor(4_300 / REFRESH_EVERY_PHOTOS));
+    expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: endJob(at(500), 'completed', null, NOW) }).duplicatesStep).toBeNull();
+    expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: pauseJob(at(500), NOW) }).duplicatesStep).toBeNull();
+    expect(reviewPageView({ ...input, scan: undefined, analysis: undefined }).duplicatesStep).toBeNull(); // loading
   });
 
   it('names the account, shows the version, labels the tabs and lists the other accounts with links', () => {

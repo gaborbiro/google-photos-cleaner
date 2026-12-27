@@ -547,6 +547,8 @@ export interface ReviewPageView {
    * show yet, and the one thing to do is press Scan library (2026-12-27). Everything while the jobs are still loading.
    */
   workTabs: readonly ReviewTab[];
+  /** While the analysis runs, how many [REFRESH_EVERY_PHOTOS] it has analysed: Duplicates builds its groups again when it changes. Null when it isn't running. */
+  duplicatesStep: number | null;
   /** The browser tab's title, with the Scan's progress: "42% · Scanning · Photo Cleaner" (see [documentTitle]). */
   documentTitle: string;
   /** While the Scan runs, the browser tab's icon turns, so it shows from any tab. */
@@ -575,6 +577,12 @@ export interface ReviewPageView {
    */
   photosReachable: boolean;
 }
+
+/**
+ * Duplicates builds its groups again each time this many more photos are analysed, while the analysis runs: about a
+ * minute apart at 5 photos a second (the user, 2026-12-27: no need to wait for the end to start).
+ */
+export const REFRESH_EVERY_PHOTOS = 300;
 
 /** How long after a finished scan the analysis it starts may take to show as running. */
 export const ANALYSIS_FOLLOWS_SCAN_MS = 60_000;
@@ -637,6 +645,7 @@ export function reviewPageView(input: {
     feedback: feedbackView(version),
     tabLabels: { scan: shown ? scanTabTitle(shown) : 'Scan', duplicates: 'Duplicates', categories: 'Clutter', search: 'Search', settings: 'Settings' },
     workTabs: selected !== null && scan === null ? ['scan'] : WORK_TABS,
+    duplicatesStep: analysis?.status === 'running' ? Math.floor(analysis.progress.analysed / REFRESH_EVERY_PHOTOS) : null,
     documentTitle: (worktree === null ? '' : `${worktree} · `) + (shown ? documentTitle(shown) : 'Photo Cleaner'),
     tabIconSpinning: shown?.tabStatus === 'scanning',
     protectionText: selected === null || choices === undefined ? null : protectionText(choices),

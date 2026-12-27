@@ -235,7 +235,7 @@ function Review() {
       ) : (
         <>
           {opened.has('duplicates') && duplicates && stats && (
-            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} onSearchLike={searchLike} />
+            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} analysisStep={page.duplicatesStep} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} onSearchLike={searchLike} />
           )}
           {opened.has('categories') && categories && stats && (
             <Categories model={categories} stats={stats} active={tab === 'categories'} tabsSlot={pageTabsSlot} openTab={() => open('categories')} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} />

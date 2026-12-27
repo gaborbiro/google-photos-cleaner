@@ -260,6 +260,31 @@ describe('the Duplicates review', () => {
     expect(fakes.reuses).toEqual([false, true, false]);
   });
 
+  it('analysis that went on: builds the groups again, quietly, reading the analysis again; nothing before the first build', async () => {
+    const fakes = new Fakes();
+    const review = new DuplicatesReview(fakes);
+    review.gridWidthMeasured(3 * 300 + 2 * 24);
+    review.analysisGrew();
+    await settle();
+    expect(fakes.loads).toBe(0);
+    review.show();
+    await settle();
+    expect(fakes.loads).toBe(1);
+    const working: (string | null)[] = [];
+    review.subscribe(() => working.push(review.getView().workingText));
+    review.analysisGrew();
+    await settle();
+    expect(fakes.reuses).toEqual([false, false]);
+    expect(working.every((text) => text === null)).toBe(true);
+    // Groups made meanwhile are there, and the one being looked at stays.
+    const before = review.getView().group!.tiles.map((t) => t.mediaKey);
+    fakes.pending = [...fakes.pending, group('late-group', member('late-a', 'KEEPER'), member('late-b', 'PROPOSED'))];
+    review.analysisGrew();
+    await settle();
+    expect(fakes.loads).toBe(3);
+    expect(review.getView().group!.tiles.map((t) => t.mediaKey)).toEqual(before);
+  });
+
   it('tells Search when it decides or undoes, not when there was nothing to undo', async () => {
     const { review, fakes } = await opened();
     const heard = vi.fn();

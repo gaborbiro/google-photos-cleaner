@@ -323,13 +323,25 @@ export class DuplicatesReview {
     this.rebuild();
   }
 
-  private rebuild(): void {
+  /**
+   * The analysis went on since the groups were built, while this tab is open: they are built again, quietly (no
+   * "Updating the groups…"), so the newest photos' duplicates show before the analysis ends (the user, 2026-12-27).
+   * Groups run newest first, as the analysis does, so the new ones join the end and the one on screen stays. Before
+   * the tab first builds there is nothing to rebuild: its own first build reads what is analysed by then.
+   */
+  analysisGrew(): void {
+    if (!this.loaded) return;
+    this.analysisChanged = true;
+    this.rebuild(true);
+  }
+
+  private rebuild(quiet = false): void {
     if (this.busy) {
       this.refreshAgain = true;
       return;
     }
     this.busy = true;
-    if (this.loaded) this.working = 'Updating the groups…';
+    if (this.loaded && !quiet) this.working = 'Updating the groups…';
     this.publish();
     void this.run(() => this.reload());
   }
