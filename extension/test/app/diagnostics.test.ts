@@ -220,6 +220,19 @@ describe('the recent runs in the diagnostics text', () => {
     expect(text(run({ kind: 'failed', reason: 'Out of memory' }))).toContain('   Quick refresh check failed: Out of memory');
   });
 
+  it('a finished library read says how its albums were read in lanes', () => {
+    const start = new Date(2026, 11, 27, 9, 0, 0).getTime();
+    const lanes = (albumLanes: NonNullable<Extract<RunEntry['stats'], { stage: 'library read' }>['albumLanes']>): RunEntry => ({
+      type: 'run', runKey: 'library-scan:acc1@5', version: '0.6.21', startedAtMs: start, atMs: start + 600_000, outcome: 'completed',
+      stats: { stage: 'library read', listings: {}, albumLanes },
+    });
+    const text = (r: RunEntry) => diagnosticsText({ version: '0.6.21', nowMs: NOW, scan: null, analysis: null, problems: [], runs: [r], freezes: [], previews: [], report: null, usageAnswer: 'unknown', usageConfigured: true });
+    expect(text(lanes({ albumsRead: 412, wallMs: 242_000, startLanes: 3, peakLanes: 6, lanesAdded: 3, backoffs: 1 })))
+      .toContain('   Album lanes: 412 albums read in 4 min 2 s, 3 lanes at first, 6 at most · 3 added, 1 back-off after rate limits\n');
+    expect(text(lanes({ albumsRead: 1, wallMs: 900, startLanes: 1, peakLanes: 1, lanesAdded: 0, backoffs: 0 })))
+      .toContain('   Album lanes: 1 album read in 0.9 s, 1 lane at first, 1 at most · 0 added, 0 back-offs after rate limits\n');
+  });
+
   it('writes spans of time plainly', () => {
     expect([0, 450, 8_100, 42_000, 242_000, 5_400_000].map(spanText)).toEqual(['0 s', '0.5 s', '8.1 s', '42 s', '4 min 2 s', '1 h 30 min']);
   });

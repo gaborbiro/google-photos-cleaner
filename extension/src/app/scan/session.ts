@@ -12,12 +12,29 @@ import { INCOMPATIBLE_TEXT, isIncompatible, logGoogleProblem, noteUnclearSignIn,
 import { ScanStats } from '../shared/runStats';
 import { scrubbed } from '../../shared/scrub';
 import { canCarryAlbum, refreshBasis } from './quickRefresh';
+import { LaneTuner, type LanePolicy } from './laneTuner';
 import { fullReadStartedAtMs } from './report';
 import { auditRefresh } from './refreshAudit';
 import { SCREENSHOTS_DOCUMENT_KIND, SourceError, waitingForPhotosText, waitsForPhotos, type PhotosSource } from './source';
 
-export interface ScanPolicy {
+/**
+ * [albumLanes], [albumLanesMax] and [albumLanesGrowEveryPages] say how many albums are read at the same time
+ * (laneTuner.ts). Each lane keeps the pacing between its own requests, so the requests per second go up with the
+ * lanes; a rate limit from Google halves the lanes and holds all of them (see [ScanSession.holdUntilMs]).
+ */
+export interface ScanPolicy extends LanePolicy {
+  /**
+   * The least time between the starts of two requests of one stream (the library read, or one album lane). Counted
+   * from the start of the earlier request, so a request that took longer than this is followed by none waiting.
+   * (Until 2026-12-27 it was a pause before every request on top of the request's own time; in the hidden page the
+   * browser stretched each pause to a second, and the waits were as long as the requests.)
+   */
   pacingMs: number;
+  /**
+   * Reads the library, the favourites with the archive and Google's screenshots, and the albums at the same time, each
+   * in a stream of its own ([ScanSession.readEverything]); false reads them one after another, in that order.
+   */
+  parallelListings: boolean;
   maxTransientRetries: number;
   transientBaseDelayMs: number;
   /** The longest gap between network retries: waits double from [transientBaseDelayMs] up to this. */
@@ -29,6 +46,15 @@ export interface ScanPolicy {
 
 export const DEFAULT_POLICY: ScanPolicy = {
   pacingMs: 300,
+  // The listings were read one after another; since 2026-12-27 in three streams at once (the library; favourites,
+  // archive and screenshots; the albums, which are read in lanes of their own).
+  parallelListings: true,
+  // Albums were read one after another, each page after a pause, which took long in a library with hundreds of albums.
+  // Since 2026-12-27 three at once (it worked), and, as long as Google doesn't limit requests, one more after every
+  // 15 pages without a retry, up to six. Set albumLanesMax to albumLanes, or both to 1, to hold the number.
+  albumLanes: 3,
+  albumLanesMax: 6,
+  albumLanesGrowEveryPages: 15,
   // About half an hour of network trouble before it pauses (2026-11-27): a laptop opened after sleeping is offline
   // for a while, and the scan of a large library takes hours. Was 4 retries, half a minute.
   maxTransientRetries: 35,
@@ -105,6 +131,14 @@ class ScanStop extends Error {
 
 class UserStop extends Error {}
 
+/** When a stream of requests (the library read, or one album lane) last started a request: see [ScanPolicy.pacingMs]. */
+class Pacer {
+  lastStartMs: number | null = null;
+}
+
+/** Thrown into the other album lanes once one lane has failed, so they stop at their next request. */
+class LaneAborted extends Error {}
+
 /** An RPC error that kept failing; handled by the phase (reset a saved position, mark an album failed). */
 class RpcFailed extends Error {
   constructor(readonly error: SourceError) {
@@ -141,6 +175,21 @@ class ScanSession {
   /** Google's screenshot album, once looked up in this session: its key, null when there is none, undefined before. */
   private screenshotAlbum: string | null | undefined = undefined;
   private readonly stats: ScanStats;
+  /** The first failure of an album lane: the other lanes stop, and the phase throws it once they have. */
+  private laneFailure: { error: unknown } | null = null;
+  /** The first failure of a stream while the listings are read side by side: the other streams stop at their next request. */
+  private streamFailure: { error: unknown } | null = null;
+  /** True from the start of the library read until it is complete: the date it has reached is shown meanwhile. */
+  private libraryReading = false;
+  /** While the album contents are read in lanes: how many lanes there should be, and how to start one more. */
+  private tuner: LaneTuner | null = null;
+  private fillLanes: (() => void) | null = null;
+  /** After Google limited requests: no lane sends anything before this time. */
+  private holdUntilMs = 0;
+  /** The pacer of the phases that read one page after another. */
+  private readonly mainPacer = new Pacer();
+  /** Progress reports go out one at a time, so a late, older one never follows a newer one. */
+  private progressChain: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: ScanDeps) {
     this.policy = deps.policy ?? DEFAULT_POLICY;
@@ -175,13 +224,7 @@ class ScanSession {
 
     try {
       await this.emitProgress();
-      await this.libraryPhase();
-      await this.favouritesPhase();
-      await this.archivePhase();
-      await this.screenshotsPhase();
-      await this.albumListPhase();
-      await this.albumMembersPhase();
-      await this.albumRereads();
+      await this.readEverything();
       this.phase = null;
       this.notice = null;
       await store.updateRunStatus(this.run.id, 'COMPLETED', null, this.now());
@@ -230,8 +273,52 @@ class ScanSession {
 
   // --- phases ---
 
-  private async libraryPhase(): Promise<void> {
+  /**
+   * Reads the listings in three streams at once: the library; the favourites, the archive and Google's screenshots; and
+   * the album list, the albums' contents and their second reads. They depend on nothing of each other, and each saves to
+   * its own place and keeps its own resume point, so a pause or failure in any leaves every phase complete or resumable.
+   * Each stream paces its own requests. The first failure of a stream stops the others at their next request and is
+   * thrown once they have all stopped. Without [ScanPolicy.parallelListings] they run in this order, one after another,
+   * sharing one pace.
+   */
+  private async readEverything(): Promise<void> {
+    const parallel = this.policy.parallelListings;
+    const pacer = (): Pacer => (parallel ? new Pacer() : this.mainPacer);
+    const streams: (() => Promise<void>)[] = [
+      () => this.libraryPhase(pacer()),
+      async () => {
+        const p = pacer();
+        await this.favouritesPhase(p);
+        await this.archivePhase(p);
+        await this.screenshotsPhase(p);
+      },
+      async () => {
+        const p = pacer();
+        await this.albumListPhase(p);
+        await this.albumMembersPhase();
+        await this.albumRereads(p);
+      },
+    ];
+    if (!parallel) {
+      for (const stream of streams) await stream();
+      return;
+    }
+    this.streamFailure = null;
+    await Promise.all(streams.map(async (stream) => {
+      try {
+        await stream();
+      } catch (error) {
+        this.streamFailure ??= { error };
+      }
+    }));
+    const failure = this.streamFailure as { error: unknown } | null;
+    this.streamFailure = null;
+    if (failure !== null) throw failure.error;
+  }
+
+  private async libraryPhase(pacer: Pacer): Promise<void> {
     this.phase = 'LIBRARY';
+    this.libraryReading = true;
     await this.pagedPhase('LIBRARY', '', 'library', async (token) => {
       const page = await this.deps.source.libraryPage(token);
       this.verifyAccount(page.accountFingerprint);
@@ -240,27 +327,28 @@ class ScanSession {
         if (this.libraryReachedMs === null || item.takenAtMs < this.libraryReachedMs) this.libraryReachedMs = item.takenAtMs;
       }
       return page.nextPageToken;
-    });
+    }, pacer);
+    this.libraryReading = false;
   }
 
-  private async favouritesPhase(): Promise<void> {
+  private async favouritesPhase(pacer: Pacer): Promise<void> {
     this.phase = 'FAVOURITES';
     await this.pagedPhase('FAVOURITES', '', 'favourites', async (token) => {
       const page = await this.deps.source.favouritesPage(token);
       this.verifyAccount(page.accountFingerprint);
       await this.deps.store.savePage(this.run.id, { phase: 'FAVOURITES', entries: page.entries }, page.nextPageToken);
       return page.nextPageToken;
-    });
+    }, pacer);
   }
 
-  private async archivePhase(): Promise<void> {
+  private async archivePhase(pacer: Pacer): Promise<void> {
     this.phase = 'ARCHIVE';
     await this.pagedPhase('ARCHIVE', '', 'archive', async (token) => {
       const page = await this.deps.source.archivePage(token);
       this.verifyAccount(page.accountFingerprint);
       await this.deps.store.savePage(this.run.id, { phase: 'ARCHIVE', entries: page.entries }, page.nextPageToken);
       return page.nextPageToken;
-    });
+    }, pacer);
   }
 
   /**
@@ -274,10 +362,10 @@ class ScanSession {
    * the scan goes on; the next scan tries again. A sign-out, the network or a pause stop it as any other read.
    * (2026-12-21: two users' scans stopped here for good, with a reply the parser refused.)
    */
-  private async screenshotsPhase(): Promise<void> {
+  private async screenshotsPhase(pacer: Pacer): Promise<void> {
     this.phase = 'SCREENSHOTS';
     try {
-      await this.readScreenshots();
+      await this.readScreenshots(pacer);
     } catch (e) {
       if (!(e instanceof ScanStop && isGoogleAnswerProblem(e.cause))) throw e;
       this.googleProblem = null;
@@ -286,7 +374,7 @@ class ScanSession {
     }
   }
 
-  private async readScreenshots(): Promise<void> {
+  private async readScreenshots(pacer: Pacer): Promise<void> {
     await this.pagedPhase('SCREENSHOTS', '', SCREENSHOTS_READ, async (token) => {
       if (this.screenshotAlbum === undefined) {
         const found = await this.deps.source.documentAlbums();
@@ -301,17 +389,17 @@ class ScanSession {
       this.verifyAccount(page.accountFingerprint);
       await this.deps.store.savePage(this.run.id, { phase: 'SCREENSHOTS', entries: page.entries }, page.nextPageToken);
       return page.nextPageToken;
-    });
+    }, pacer);
   }
 
-  private async albumListPhase(): Promise<void> {
+  private async albumListPhase(pacer: Pacer): Promise<void> {
     this.phase = 'ALBUM_LIST';
     await this.pagedPhase('ALBUM_LIST', '', 'album list', async (token) => {
       const page = await this.deps.source.albumsPage(token);
       this.verifyAccount(page.accountFingerprint);
       await this.deps.store.savePage(this.run.id, { phase: 'ALBUM_LIST', entries: page.entries }, page.nextPageToken);
       return page.nextPageToken;
-    });
+    }, pacer);
   }
 
   private async albumMembersPhase(): Promise<void> {
@@ -320,6 +408,7 @@ class ScanSession {
     const basisRunId = this.run.basisRunId ?? null;
     // In a quick refresh: the albums as the read built on had them, to carry over those that didn't change.
     const then = new Map(basisRunId === null ? [] : (await store.albums(basisRunId)).map((s) => [s.album.albumKey, s]));
+    const toRead: AlbumStatus[] = [];
     for (const status of await store.albums(this.run.id)) {
       if (status.membersComplete && status.failureReason === null) continue;
       if (basisRunId !== null && status.failureReason === null && canCarryAlbum(then.get(status.album.albumKey), status.album)) {
@@ -329,18 +418,80 @@ class ScanSession {
         continue;
       }
       if (status.failureReason !== null) await store.resetPhase(this.run.id, 'ALBUM_MEMBERS', status.album.albumKey);
-      await this.readAlbum(status);
+      toRead.push(status);
     }
+    await this.readAlbumsInLanes(toRead);
   }
 
-  private async readAlbum(status: AlbumStatus): Promise<void> {
+  /**
+   * Reads the albums in lanes (laneTuner.ts says how many). Each album is still read page by page from its own saved
+   * resume point, so a pause or a crash leaves every album either complete or resumable. The first failure of any
+   * lane stops the others at their next request and is thrown once they have all stopped. When the lanes are halved
+   * after a rate limit, the extra lanes retire as they finish the album they are on.
+   */
+  private async readAlbumsInLanes(albums: AlbumStatus[]): Promise<void> {
+    const tuner = new LaneTuner(this.policy);
+    if (albums.length === 0) return;
+    const queue = [...albums];
+    const startedAt = this.now();
+    let active = 0;
+    let read = 0;
+    const lanes: Promise<void>[] = [];
+    const lane = async (): Promise<void> => {
+      const pacer = new Pacer();
+      try {
+        for (;;) {
+          if (this.laneFailure !== null || active > tuner.lanes) return;
+          const next = queue.shift();
+          if (next === undefined) return;
+          try {
+            await this.readAlbum(next, pacer);
+            read++;
+          } catch (error) {
+            this.laneFailure ??= { error };
+            return;
+          }
+        }
+      } finally {
+        active--;
+      }
+    };
+    const fill = () => {
+      while (this.laneFailure === null && active < tuner.lanes && queue.length > 0) {
+        active++;
+        lanes.push(lane());
+      }
+    };
+    this.laneFailure = null;
+    this.tuner = tuner;
+    this.fillLanes = fill;
+    try {
+      fill();
+      // Lanes are added while these run; none of them rejects.
+      for (let i = 0; i < lanes.length; i++) await lanes[i];
+    } finally {
+      this.tuner = null;
+      this.fillLanes = null;
+    }
+    this.stats.albumsReadInLanes({ albumsRead: read, wallMs: this.now() - startedAt, ...tuner.summary });
+    const failure = this.laneFailure as { error: unknown } | null;
+    this.laneFailure = null;
+    if (failure !== null) throw failure.error;
+  }
+
+  private async readAlbum(status: AlbumStatus, pacer: Pacer): Promise<void> {
     const album = status.album;
     try {
-      await this.pagedPhase('ALBUM_MEMBERS', album.albumKey, 'album contents', async (token) => {
-        const page = await this.deps.source.albumItemsPage(album.albumKey, album.authKey, token);
-        this.verifyAccount(page.accountFingerprint);
-        await this.deps.store.savePage(this.run.id, { phase: 'ALBUM_MEMBERS', albumKey: album.albumKey, entries: page.entries }, page.nextPageToken);
-        return page.nextPageToken;
+      await this.pagedPages('ALBUM_MEMBERS', album.albumKey, 'album contents', {
+        fetch: async (token) => {
+          const page = await this.deps.source.albumItemsPage(album.albumKey, album.authKey, token);
+          this.verifyAccount(page.accountFingerprint);
+          return page;
+        },
+        save: (page) => this.deps.store.savePage(this.run.id, { phase: 'ALBUM_MEMBERS', albumKey: album.albumKey, entries: page.entries }, page.nextPageToken),
+        // Saving a page takes place while the pause before the next request runs: it is not waited for.
+        overlapSave: true,
+        pacer,
       });
     } catch (e) {
       if (e instanceof RpcFailed) {
@@ -365,15 +516,15 @@ class ScanSession {
    * can't see; a lost page or a list cut short would hardly repeat identically. The shared rules
    * decide what the outcome means. Albums still to check are found again on resume.
    */
-  private async albumRereads(): Promise<void> {
+  private async albumRereads(pacer: Pacer): Promise<void> {
     for (const status of await this.deps.store.albums(this.run.id)) {
       const reported = status.album.reportedItemCount;
       const mismatched = status.membersComplete && status.failureReason === null && reported !== null && reported !== status.membersSeen;
-      if (mismatched && status.reread === null) await this.rereadAlbum(status);
+      if (mismatched && status.reread === null) await this.rereadAlbum(status, pacer);
     }
   }
 
-  private async rereadAlbum(status: AlbumStatus): Promise<void> {
+  private async rereadAlbum(status: AlbumStatus, pacer: Pacer): Promise<void> {
     const album = status.album;
     // mediaKey -> dedupKey, the first of each, as the first read saved them.
     const entries = new Map<string, string>();
@@ -386,7 +537,7 @@ class ScanSession {
           const candidate = await this.deps.source.albumItemsPage(album.albumKey, album.authKey, token);
           refuseRepeatedPageToken(seenTokens, candidate.nextPageToken, 'album contents');
           return candidate;
-        });
+        }, pacer);
         this.verifyAccount(page.accountFingerprint);
         for (const entry of page.entries) if (!entries.has(entry.mediaKey)) entries.set(entry.mediaKey, entry.dedupKey);
         token = page.nextPageToken;
@@ -403,26 +554,54 @@ class ScanSession {
     await this.emitProgress();
   }
 
+  /** [pagedPages] for a phase whose [fetchAndSave] reads and saves a page in one go, and gives the next page token. */
+  private pagedPhase(phase: ScanPhase, scope: string, label: ScanRead, fetchAndSave: (token: string | null) => Promise<string | null>, pacer: Pacer): Promise<void> {
+    return this.pagedPages(phase, scope, label, {
+      fetch: async (token) => ({ nextPageToken: await fetchAndSave(token) }),
+      save: async () => {},
+      overlapSave: false,
+      pacer,
+    });
+  }
+
   /**
    * Pages through one phase from its saved resume point. A saved page token that Google no
    * longer accepts restarts the phase from the beginning, once.
+   *
+   * With [io.overlapSave] the page just read is saved while the next one is requested. The pages are still saved one
+   * after another, each only once the one before it is saved, so the resume point never moves past a page that isn't
+   * saved; a failure or a pause lets the page being saved finish first.
    */
-  private async pagedPhase(phase: ScanPhase, scope: string, label: ScanRead, fetchAndSave: (token: string | null) => Promise<string | null>): Promise<void> {
+  private async pagedPages<P extends { nextPageToken: string | null }>(
+    phase: ScanPhase,
+    scope: string,
+    label: ScanRead,
+    io: { fetch: (token: string | null) => Promise<P>; save: (page: P) => Promise<void>; overlapSave: boolean; pacer: Pacer },
+  ): Promise<void> {
     const cursor = await this.deps.store.cursor(this.run.id, phase, scope);
     if (cursor?.completed) return;
     let token = cursor?.nextPageToken ?? null;
     let usingSavedToken = token !== null;
     const seenTokens = new Set<string>();
+    let saving: Promise<void> | null = null;
+    const finishSaving = async (): Promise<void> => {
+      if (saving === null) return;
+      const earlier = saving;
+      saving = null;
+      await earlier;
+      await this.emitProgress();
+    };
     for (;;) {
       if (token !== null) seenTokens.add(token);
-      let next: string | null;
+      let page: P;
       try {
-        next = await this.request(label, async () => {
-          const candidate = await fetchAndSave(token);
-          refuseRepeatedPageToken(seenTokens, candidate, label);
+        page = await this.request(label, async () => {
+          const candidate = await io.fetch(token);
+          refuseRepeatedPageToken(seenTokens, candidate.nextPageToken, label);
           return candidate;
-        });
+        }, io.pacer);
       } catch (e) {
+        await finishSaving();
         if (!(e instanceof RpcFailed)) throw e;
         if (!usingSavedToken) {
           if (phase === 'ALBUM_MEMBERS') throw e;
@@ -437,32 +616,49 @@ class ScanSession {
         continue;
       }
       usingSavedToken = false;
-      await this.emitProgress();
-      if (next === null) return;
-      token = next;
+      await finishSaving();
+      const saved = io.save(page);
+      if (io.overlapSave && page.nextPageToken !== null) {
+        saving = saved;
+        saved.catch(() => {}); // seen by finishSaving, which throws it; this only keeps it from being reported unhandled meanwhile
+      } else {
+        await saved;
+        await this.emitProgress();
+      }
+      if (page.nextPageToken === null) return;
+      token = page.nextPageToken;
     }
   }
 
   // --- request policy ---
 
-  private async request<T>(label: ScanRead, block: () => Promise<T>): Promise<T> {
+  private async request<T>(label: ScanRead, block: () => Promise<T>, pacer: Pacer = this.mainPacer): Promise<T> {
     let transientFailures = 0;
     let rateLimits = 0;
     let rpcFailures = 0;
     for (;;) {
       if (await this.deps.shouldStop()) throw new UserStop();
-      await this.wait(label, this.policy.pacingMs);
+      if (this.laneFailure !== null || this.streamFailure !== null) throw new LaneAborted();
+      const held = this.holdUntilMs - this.now();
+      if (held > 0) await this.wait(label, held);
+      if (pacer.lastStartMs !== null) {
+        const remaining = this.policy.pacingMs - (this.now() - pacer.lastStartMs);
+        if (remaining > 0) await this.wait(label, remaining);
+      }
       const start = this.now();
+      pacer.lastStartMs = start;
       try {
         const result = await block();
         this.stats.page(label, this.now() - start);
         if (transientFailures > 0 || rateLimits > 0) this.notice = null;
+        if (transientFailures === 0 && rateLimits === 0 && rpcFailures === 0 && label === 'album contents' && this.tuner?.cleanPage() === true) this.fillLanes?.();
         return result;
       } catch (e) {
         if (!(e instanceof SourceError)) throw e;
         switch (e.kind) {
           case 'TRANSIENT': {
             transientFailures++;
+            if (label === 'album contents') this.tuner?.retried();
             if (transientFailures > this.policy.maxTransientRetries) {
               throw new ScanStop('paused', `Repeated network problems while reading the ${label}. Resume when the connection is stable.`, e);
             }
@@ -474,15 +670,19 @@ class ScanSession {
           }
           case 'RATE_LIMIT': {
             rateLimits++;
+            this.tuner?.rateLimited();
             if (rateLimits > this.policy.maxRateLimitRetries) throw new ScanStop('paused', 'Google is limiting requests. Resume the scan later.', e);
             this.notice = `Google is limiting requests; waiting before retrying (${rateLimits}/${this.policy.maxRateLimitRetries}).`;
             await this.emitProgressIfStarted();
             this.stats.retry(label, 'rate limit');
-            await this.wait(label, this.policy.rateLimitBaseDelayMs * 2 ** (rateLimits - 1));
+            const rateLimitDelay = this.policy.rateLimitBaseDelayMs * 2 ** (rateLimits - 1);
+            this.holdUntilMs = Math.max(this.holdUntilMs, this.now() + rateLimitDelay);
+            await this.wait(label, rateLimitDelay);
             break;
           }
           case 'RPC_ERROR':
             rpcFailures++;
+            if (label === 'album contents') this.tuner?.retried();
             this.stats.retry(label, 'refused');
             if (rpcFailures > this.policy.maxRpcRetries) throw new RpcFailed(e);
             await this.wait(label, this.policy.transientBaseDelayMs);
@@ -524,7 +724,13 @@ class ScanSession {
 
   // --- progress ---
 
-  private async emitProgress(): Promise<void> {
+  private emitProgress(): Promise<void> {
+    const report = this.progressChain.then(() => this.reportProgress());
+    this.progressChain = report.catch(() => {});
+    return report;
+  }
+
+  private async reportProgress(): Promise<void> {
     const store = this.deps.store;
     const cursors = await store.cursors(this.run.id);
     const seen = (phase: ScanPhase) => cursors.find((c) => c.phase === phase && c.scope === '')?.entriesSeen ?? 0;
@@ -538,7 +744,7 @@ class ScanSession {
       albumsListed: albums.length,
       albumsRead: albums.filter((a) => a.membersComplete && a.failureReason === null).length,
       albumsFailed: albums.filter((a) => a.failureReason !== null).length,
-      libraryReachedMs: this.phase === 'LIBRARY' ? this.libraryReachedMs : null,
+      libraryReachedMs: this.libraryReading ? this.libraryReachedMs : null,
       notice: this.notice,
       googleProblem: this.googleProblem,
       albumsReadAtMs: fullReadStartedAtMs(this.run),

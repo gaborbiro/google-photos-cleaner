@@ -11,7 +11,7 @@ import { feedbackView, type FeedbackView } from './feedback';
 import { count, n } from './format';
 import { googleProblemLine } from './googleProblems';
 import { albumsReadAtMs, NOT_RESPONDING_TEXT, notResponding, type AnalysisJob, type Job, type JobKind, type ScanJob } from './job';
-import type { AccountAnswer, ReviewTab } from './messages';
+import { WORK_TABS, type AccountAnswer, type ReviewTab } from './messages';
 import type { ReviewSummary } from '../duplicates/reviewStore';
 import type { ProtectionChoices } from './preferences';
 import type { FreezeEntry, PreviewEntry, ProblemEntry, RunEntry } from './problemLog';
@@ -54,9 +54,15 @@ interface ScanSummary {
   /** Whether the protection details belong to this Scan: once its photo list is read (not a previous scan's while reading). */
   protectionKnown: boolean;
   /** For the tab, as on the desktop: "scanning", "needed", "out of date" or "done". */
-  tabStatus: 'scanning' | 'needed' | 'out of date' | 'done';
+  tabStatus: 'scanning' | 'paused' | 'needed' | 'out of date' | 'done';
   /** The Full speed switch throughout both scan stages; null when it isn't shown. */
   fullSpeed: boolean | null;
+  /** While photos are being analysed, in the review tab: that nobody has to wait for the end to start, one line for each tab that has appeared or is coming (see [analysisHints]). */
+  hints: readonly string[];
+  /** "Per photo (ms): AI 325 …": where each photo's time goes, behind a speed icon in the review tab; null elsewhere. */
+  perPhotoText: string | null;
+  /** The finder animation (a magnifier over photos) while photos are analysed, in the review tab. No percentage: the analysis goes newest first, so any number would read as nearly done. */
+  animating: boolean;
 }
 
 export interface ScanStepView {
@@ -87,6 +93,9 @@ export interface ScanStepView {
   noticeAction: { action: ScanAction; actionLabel: string; target: JobKind } | null;
   timesText: string | null;
   fullSpeed: boolean | null;
+  hints: readonly string[];
+  perPhotoText: string | null;
+  animating: boolean;
   protectionKnown: boolean;
 }
 
@@ -116,7 +125,7 @@ function duration(seconds: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, protectionKnown: false };
+const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, hints: [], perPhotoText: null, animating: false, protectionKnown: false };
 
 /** The Scan tab's title with its status: "Scan (done)". */
 export function scanTabTitle(view: ScanView): string {
@@ -136,17 +145,17 @@ export type ScanSurface = 'popup' | 'tab';
 const CHECK_FOR_NEW_PHOTOS = 'Check for new photos';
 
 /** The account's Scan: what it is doing, how far it is and the one button the user needs next. */
-export function scanView(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: number, surface: ScanSurface): ScanView {
-  const summary = scanSummary(scan, analysis, nowMs, surface);
+export function scanView(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: number, surface: ScanSurface, shown: ShownTabs = ALL_SHOWN): ScanView {
+  const summary = scanSummary(scan, analysis, nowMs, surface, shown);
   return { ...summary, steps: scanSteps(scan, analysis, summary, nowMs) };
 }
 
-function scanSummary(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: number, surface: ScanSurface): ScanSummary {
+function scanSummary(scan: ScanJob | null, analysis: AnalysisJob | null, nowMs: number, surface: ScanSurface, shown: ShownTabs): ScanSummary {
   if (scan === null) return { ...NONE, title: 'Not scanned yet', action: 'start', actionLabel: 'Scan library', target: 'library-scan', tabStatus: 'needed' };
   if (scan.status !== 'finished') return readingView(scan, analysis?.fullSpeed ?? false, nowMs);
   const summary: ScanSummary = analysis === null
     ? { ...NONE, title: 'Photos not analysed yet', stage: 'Stage 2 of 2 · Analysing photos', action: 'start', actionLabel: 'Analyse photos', target: 'analysis', tabStatus: 'needed', protectionKnown: true, fullSpeed: false }
-    : analysingView(scan, analysis, nowMs, surface);
+    : analysingView(scan, analysis, nowMs, surface, shown);
   // Resuming the analysis on an old photo list would never let anything be trashed: read it again first.
   return staleMidAnalysis(scan, analysis, nowMs)
     ? { ...summary, tone: 'caution', action: 'restart', actionLabel: CHECK_FOR_NEW_PHOTOS, target: 'library-scan', tabStatus: 'out of date' }
@@ -211,15 +220,32 @@ function readingView(scan: ScanJob, fullSpeed: boolean | null, nowMs: number): S
       if (notResponding(scan, nowMs)) return { ...base, ...NOT_RESPONDING };
       return { ...base, title: 'Scanning', indeterminate: true, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
     case 'paused':
-      if (scan.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
-      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
+      if (scan.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'paused' };
+      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'paused' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Start a new scan', tabStatus: 'needed' };
   }
 }
 
+/** Said beside the analysis while it runs (2026-12-27): the review tabs work on what is analysed so far, and more joins as it goes. */
+export const DUPLICATES_COMING_HINT = 'We’ll show Duplicates as soon as we find some. Photos are looked through newest first.';
+export const START_NOW_HINT = 'You don’t have to wait. Start reviewing Duplicates now: photos are looked through newest first, so more turns up as it goes.';
+export const CLUTTER_HINT = 'Clutter is ready to look at too. It may shift a little while the rest is analysed.';
+
+/** Which of the work tabs that have something to say about the analysis have appeared (tabReveal.ts). */
+export interface ShownTabs {
+  duplicates: boolean;
+  clutter: boolean;
+}
+const ALL_SHOWN: ShownTabs = { duplicates: true, clutter: true };
+
+/** What the Scan tab says while photos are analysed: one line about Duplicates (coming, or ready), one about Clutter once it is there. */
+export function analysisHints(shown: ShownTabs): readonly string[] {
+  return [shown.duplicates ? START_NOW_HINT : DUPLICATES_COMING_HINT, ...(shown.clutter ? [CLUTTER_HINT] : [])];
+}
+
 /** Stage 2: analysing the new photos; once done, the Scan is up to date. */
-function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: ScanSurface): ScanSummary {
+function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: ScanSurface, shown: ShownTabs): ScanSummary {
   const p = job.progress;
   if (job.status === 'finished') {
     const finishedAt = scan.finishedAtMs ?? job.updatedAtMs;
@@ -242,27 +268,30 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
     };
   }
   // The bar fills once for the model download (only the first time: then it moves without a measure while the
-  // model is got ready from this computer), then again for this run's new photos.
-  const percent = p.stage === 'model' ? p.modelPercent : p.newPhotos ? Math.floor((p.newAnalysed * 100) / p.newPhotos) : null;
+  // model is got ready from this computer). Analysing photos has none (2026-12-27): it goes newest first, so "42%" or
+  // "at 2019" would read as nearly done when it is not; the count of photos looked at says how far it has got.
+  const percent = p.stage === 'model' ? p.modelPercent : null;
   const lines: string[] = [];
   if (p.stage === 'model') {
     lines.push(p.modelPercent !== null
       ? `Downloading the AI model (once): ${p.modelPercent}% of about ${Math.round(MODEL_DOWNLOAD_BYTES / 1e7) * 10} MB`
       : 'Getting the AI model ready on the graphics card (about 10–20 s)…');
   }
-  if (p.newPhotos) {
-    lines.push(`Analysed: ${n(p.newAnalysed)} of ${n(p.newPhotos)} photos` + (p.failed > 0 ? ` · ${n(p.failed)} could not be fetched (tried again next time)` : ''));
-  }
-  if (job.status === 'running' && p.photosPerSecond !== null) {
-    lines.push(`${p.photosPerSecond.toFixed(1)} photos a second` + (p.etaSeconds !== null ? ` · about ${duration(p.etaSeconds)} left` : ''));
-  }
-  // Where each photo's time goes: only in the review tab, which has room for it.
+  // One line (the user, 2026-12-27): the photos looked at, their share of this run's new photos (a number, not a bar) and the speed.
+  const checked = p.newPhotos ? `${count(p.newAnalysed, 'photo', 'photos')} checked` : null;
+  const share = p.stage === 'analysing' && p.newPhotos ? `${Math.floor((p.newAnalysed * 100) / p.newPhotos)}% · ` : '';
+  const speed = job.status === 'running' && p.photosPerSecond !== null ? `${share}${p.photosPerSecond.toFixed(1)} photos a second` : null;
+  const failed = p.newPhotos && p.failed > 0 ? `${n(p.failed)} could not be fetched (tried again next time)` : null;
+  const progress = [checked, speed, failed].filter((part) => part !== null).join(' · ');
+  if (progress !== '') lines.push(progress);
+  // Where each photo's time goes: only in the review tab, which has room for it, and behind a small speed icon there.
+  let perPhotoText: string | null = null;
   if (surface === 'tab' && job.status === 'running' && p.perPhotoMs !== null) {
     const t = p.perPhotoMs;
     const ms = (value: number) => Math.round(value);
     // The AI's steps run side by side, so they don't add up to its time; each shows on its own.
     const steps = t.fingerprint === undefined || t.faces === undefined ? '' : ` (fingerprint ${ms(t.fingerprint)} · faces ${ms(t.faces)}, side by side)`;
-    lines.push(`Per photo (ms): AI ${ms(t.ai)}${steps} · preview ${ms(t.preview)} · save ${ms(t.save)} · gentle ${ms(t.pace)} · other ${ms(t.other)}`);
+    perPhotoText = `Per photo (ms): AI ${ms(t.ai)}${steps} · preview ${ms(t.preview)} · save ${ms(t.save)} · gentle ${ms(t.pace)} · other ${ms(t.other)}`;
   }
   const base = {
     ...NONE,
@@ -271,6 +300,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
     percent,
     // (The speed check's verdict isn't shown: the live speed and time left say it better.)
     lines,
+    perPhotoText,
     notice: p.notice,
     target: 'analysis' as const,
     fullSpeed: job.fullSpeed,
@@ -278,10 +308,13 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
   switch (job.status) {
     case 'running':
       if (notResponding(job, nowMs)) return { ...base, ...NOT_RESPONDING };
-      return { ...base, title: 'Scanning', indeterminate: p.stage === 'model' && p.modelPercent === null, waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning' };
+      return {
+        ...base, title: 'Scanning', indeterminate: p.stage === 'model' && p.modelPercent === null, waiting: p.waiting, action: 'pause', actionLabel: 'Pause', tabStatus: 'scanning',
+        hints: surface === 'tab' && p.stage === 'analysing' ? analysisHints(shown) : [], animating: surface === 'tab' && p.stage === 'analysing',
+      };
     case 'paused':
-      if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'needed' };
-      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'needed' };
+      if (job.resumeWhenPhotosOpen === true) return { ...base, title: 'Scan paused', tone: 'caution', ...waitingForPhotos(p.notice), tabStatus: 'paused' };
+      return { ...base, title: 'Scan paused', tone: 'caution', action: 'resume', actionLabel: 'Resume', tabStatus: 'paused' };
     default:
       return { ...base, title: 'Scan stopped', tone: 'negative', action: 'restart', actionLabel: 'Try again', tabStatus: 'needed' };
   }
@@ -339,8 +372,8 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
     {
       ...NONE,
       number: 2,
-      title: 'Analyse photos',
-      description: 'Find similar photos and make your library searchable, on this computer.',
+      title: 'Find duplicates and clutter',
+      description: 'Find similar photos and sort out clutter, on this computer.',
       state: analysisState,
       statusText: analysisReady ? STEP_STATUS[analysisState] : scan ? 'Up next' : 'Not started',
       phase: analysisReady && analysis.status !== 'finished' ? ANALYSIS_PHASES[analysis.progress.stage ?? 'analysing'] : null,
@@ -356,6 +389,9 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       notice: analysisStalled ? NOT_RESPONDING_TEXT : analysisReady ? analysis.progress.notice : null,
       noticeAction: summary.target === 'analysis' && analysisReady && analysis.resumeWhenPhotosOpen === true ? summaryAction : null,
       fullSpeed: analysis?.fullSpeed ?? false,
+      hints: analysisReady ? summary.hints : [],
+      perPhotoText: analysisReady ? summary.perPhotoText : null,
+      animating: analysisReady && summary.animating,
     },
   ];
 }
@@ -412,6 +448,8 @@ export interface ScanCardStepView extends ScanStepView {
 }
 
 export interface ScanCardView extends Omit<ScanView, 'steps'> {
+  /** A library never scanned, in the review tab: just the one big button, none of the steps (2026-12-27). */
+  firstRun: boolean;
   steps: [ScanCardStepView, ScanCardStepView];
   /** The title's button; not shown when a step's warning carries the same action. */
   actionShown: boolean;
@@ -423,8 +461,8 @@ export interface ScanCardView extends Omit<ScanView, 'steps'> {
 }
 
 /** The Scan card, as drawn in the popup and the review tab, with the protection report of [version]. */
-export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null, report: ReportView | null | undefined, nowMs: number, surface: ScanSurface, version: string): ScanCardView {
-  const view = scanView(scan, analysis, nowMs, surface);
+export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null, report: ReportView | null | undefined, nowMs: number, surface: ScanSurface, version: string, shown: ShownTabs = ALL_SHOWN): ScanCardView {
+  const view = scanView(scan, analysis, nowMs, surface, shown);
   const card = (step: ScanStepView): ScanCardStepView => ({
     ...step,
     current: step.state === 'running',
@@ -436,6 +474,7 @@ export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null,
   });
   return {
     ...view,
+    firstRun: scan === null && surface === 'tab',
     steps: [card(view.steps[0]), card(view.steps[1])],
     actionShown: !view.steps.some((step) => step.noticeAction !== null),
     actionPrimary: view.action !== 'pause' && view.actionLabel !== CHECK_FOR_NEW_PHOTOS,
@@ -464,29 +503,6 @@ export function diagnosticsCopyText(input: {
   const { log, usageAnswer, usageConfig, version, nowMs, scan, analysis, report } = input;
   if (log === undefined || usageAnswer === undefined) return null;
   return diagnosticsText({ version, nowMs, scan, analysis, problems: log.problems, runs: log.runs, freezes: log.freezes, previews: log.previews, report, usageAnswer, usageConfigured: usageConfig !== null });
-}
-
-/** One of Settings' protection checkboxes: which choice, its words, and whether it is ticked. */
-export interface ProtectionBox {
-  key: keyof ProtectionChoices;
-  label: string;
-  checked: boolean;
-}
-
-const PROTECTION_BOX_LABELS: { key: keyof ProtectionChoices; label: string }[] = [
-  { key: 'favourites', label: 'favourites' },
-  { key: 'albums', label: 'in an album' },
-  { key: 'archived', label: 'archived' },
-];
-
-/** Settings' "Never trash photos that are" boxes. */
-export function protectionBoxes(choices: ProtectionChoices): ProtectionBox[] {
-  return PROTECTION_BOX_LABELS.map(({ key, label }) => ({ key, label, checked: choices[key] }));
-}
-
-/** [choices] with one box ticked or unticked. */
-export function withProtectionChoice(choices: ProtectionChoices, key: keyof ProtectionChoices, checked: boolean): ProtectionChoices {
-  return { ...choices, [key]: checked };
 }
 
 // --- the review tab's page ---
@@ -543,6 +559,17 @@ export interface ReviewPageView {
   feedback: FeedbackView;
   /** The tabs' labels. The Scan tab's carries its status: "Scan (done)". */
   tabLabels: Record<ReviewTab, string>;
+  /**
+   * The work tabs to draw. A library never scanned shows the Scan tab alone: Duplicates, Clutter and Search have nothing to
+   * show yet, and the one thing to do is press Scan library (2026-12-27). Everything while the jobs are still loading.
+   */
+  workTabs: readonly ReviewTab[];
+  /** While the analysis runs, how many [REFRESH_EVERY_PHOTOS] it has analysed: Duplicates builds its groups again when it changes. Null when it isn't running. */
+  duplicatesStep: number | null;
+  /** The analysis is running (Duplicates, Clutter and Search say they are still looking). */
+  analysing: boolean;
+  /** What the work tabs' appearing reads (tabReveal.ts); null while the jobs are still loading. [firstRun]: never scanned. */
+  revealFacts: { firstRun: boolean; analysed: number; analysisFinished: boolean } | null;
   /** The browser tab's title, with the Scan's progress: "42% · Scanning · Photo Cleaner" (see [documentTitle]). */
   documentTitle: string;
   /** While the Scan runs, the browser tab's icon turns, so it shows from any tab. */
@@ -552,6 +579,8 @@ export interface ReviewPageView {
    * "Never trashed: favourites and archived photos." Null with no account or while the choices load.
    */
   protectionText: string | null;
+  /** The same, as padlocks on the tabs that have them (Search first). */
+  protection: ProtectionView | null;
   /** Other accounts scanned on this computer, each a link to its own review. */
   otherAccounts: OtherAccountRow[];
   /**
@@ -571,6 +600,12 @@ export interface ReviewPageView {
    */
   photosReachable: boolean;
 }
+
+/**
+ * Duplicates builds its groups again each time this many more photos are analysed, while the analysis runs: about a
+ * minute apart at 5 photos a second (the user, 2026-12-27: no need to wait for the end to start).
+ */
+export const REFRESH_EVERY_PHOTOS = 300;
 
 /** How long after a finished scan the analysis it starts may take to show as running. */
 export const ANALYSIS_FOLLOWS_SCAN_MS = 60_000;
@@ -610,6 +645,43 @@ export function protectionText(choices: ProtectionChoices): string {
   return `Never trashed: ${list}.`;
 }
 
+/** One kind of photo on a work tab's protection row: locked while it is never trashed. */
+export interface ProtectionLock {
+  kind: keyof ProtectionChoices;
+  name: string;
+  locked: boolean;
+}
+
+/** The protection row of a work tab (Search first): a padlock per kind, and what the choices mean as a whole. */
+export interface ProtectionView {
+  locks: ProtectionLock[];
+  /** What the choices mean: "Favourites and archived photos won’t be offered for trashing". */
+  text: string;
+}
+
+const LOCK_ORDER: { key: keyof ProtectionChoices; name: string; inText: string }[] = [
+  { key: 'favourites', name: 'Favourites', inText: 'favourites' },
+  { key: 'archived', name: 'Archive', inText: 'archived photos' },
+  { key: 'albums', name: 'Albums', inText: 'photos in albums' },
+];
+
+export function protectionView(choices: ProtectionChoices): ProtectionView {
+  const protectedKinds = LOCK_ORDER.filter((k) => choices[k.key]).map((k) => k.inText);
+  const first = protectedKinds[0];
+  const list = first === undefined ? '' : protectedKinds.length === 1 ? first : `${protectedKinds.slice(0, -1).join(', ')} and ${protectedKinds[protectedKinds.length - 1]}`;
+  return {
+    locks: LOCK_ORDER.map(({ key, name }) => ({ kind: key, name, locked: choices[key] })),
+    text: first === undefined ? 'All photos can be suggested for trashing' : `${list.charAt(0).toUpperCase()}${list.slice(1)} won’t be offered for trashing`,
+  };
+}
+
+/** The choices after one kind's padlock is clicked: shut if it was open, open if it was shut. */
+export function protectionToggled(view: ProtectionView, kind: keyof ProtectionChoices): ProtectionChoices {
+  const choices = { favourites: false, albums: false, archived: false };
+  for (const l of view.locks) choices[l.kind] = l.kind === kind ? !l.locked : l.locked;
+  return choices;
+}
+
 export function reviewPageView(input: {
   selected: string | null;
   signedIn: { fingerprint: string; email: string | null } | null;
@@ -632,9 +704,14 @@ export function reviewPageView(input: {
     versionLabel: versionLabel(version, localBuild, worktree),
     feedback: feedbackView(version),
     tabLabels: { scan: shown ? scanTabTitle(shown) : 'Scan', duplicates: 'Duplicates', categories: 'Clutter', search: 'Search', settings: 'Settings' },
+    workTabs: selected !== null && scan === null ? ['scan'] : WORK_TABS,
+    revealFacts: selected === null || scan === undefined || analysis === undefined ? null : { firstRun: scan === null, analysed: analysis?.progress.analysed ?? 0, analysisFinished: analysis?.status === 'finished' },
+    analysing: analysis?.status === 'running',
+    duplicatesStep: analysis?.status === 'running' ? Math.floor(analysis.progress.analysed / REFRESH_EVERY_PHOTOS) : null,
     documentTitle: (worktree === null ? '' : `${worktree} · `) + (shown ? documentTitle(shown) : 'Photo Cleaner'),
     tabIconSpinning: shown?.tabStatus === 'scanning',
     protectionText: selected === null || choices === undefined ? null : protectionText(choices),
+    protection: selected === null || choices === undefined ? null : protectionView(choices),
     otherAccounts: jobs
       .filter((j): j is ScanJob => j.kind === 'library-scan' && j.account !== selected)
       .map((j) => ({

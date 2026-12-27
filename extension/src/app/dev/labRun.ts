@@ -173,6 +173,14 @@ export async function runLabRequest(page: LabPage, folder: WritableFolder, reque
     localStorage.setItem(BLIND_DRAWS_KEY, rememberBlindDraw(localStorage.getItem(BLIND_DRAWS_KEY), from, again.keys));
     return again.keys;
   };
+  // Every photo's numbers, to test the sorting on this library (2026-12-27): no keys, links or images.
+  if (request.exportPhotos) {
+    const ordered = [...worked.photos.values()].sort((a, b) => b.takenAtMs - a.takenAtMs);
+    const vectors = packFingerprints(new Map(ordered.map((p, i) => [String(i).padStart(7, '0'), p.vector])));
+    const photos = ordered.map((p, i) => ({ i, takenAtMs: p.takenAtMs, takenOffsetMs: p.takenOffsetMs, quality: p.quality, faces: facesOf(p.mediaKey) }));
+    await writeFile(out, 'photos.json', JSON.stringify({ model: vectors.model, vectors: vectors.descriptions, photos }));
+    notes.push(`Wrote ${ordered.length} photos' numbers (photos.json), newest first; ${photos.filter((p) => p.faces === null).length} have no faces looked for yet (send findFaces first to look).`);
+  }
   // The list and tuning as this browser has them, to ship (2026-11-26).
   if (request.exportList) {
     await writeFile(out, 'list.json', JSON.stringify(list, null, 2));

@@ -1,23 +1,30 @@
 // The account's Scan: two visible steps, one action, and each step's own results and settings.
 
-import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { scanButton, setAnalysisFullSpeed } from '../shared/actions';
 import { ALIVE_EVERY_MS, type AnalysisJob, type ScanJob } from '../shared/job';
 import { EraseModel, eraseRequest } from '../shared/eraseModel';
-import { copyButtonText, diagnosticsCopyText, protectionBoxes, scanCardView, withProtectionChoice, type ScanAction, type ScanSurface, type StepReportView } from '../shared/jobView';
+import { copyButtonText, diagnosticsCopyText, protectionToggled, protectionView, scanCardView, type ProtectionView, type ScanAction, type ScanSurface, type ShownTabs, type StepReportView } from '../shared/jobView';
 import type { ReportView } from '../scan/report';
 import { parseAutoAnalysisLimit, type ProtectionChoices } from '../shared/preferences';
 import { USAGE_CONFIG } from '../shared/usage';
 import { allowSiteAccess, extensionVersion, logFailure, openPhotos, send, setAutoAnalysisLimit, setProtectionChoices, store, useClock, useProblems, useStorageProblem, useUsageAnswer } from './hooks';
 
 /** One Scan in two stages: reading the photo list, then analysing the new photos. */
-export function ScanCard({ account, scan, analysis, report, surface }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface }) {
-  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion());
+export function ScanCard({ account, scan, analysis, report, surface, shown }: { account: string; scan: ScanJob | null; analysis: AnalysisJob | null; report: ReportView | null | undefined; surface: ScanSurface; shown?: ShownTabs }) {
+  const view = scanCardView(scan, analysis, report, useClock(ALIVE_EVERY_MS), surface, extensionVersion(), shown);
   const act = (action: ScanAction, target: typeof view.target, actionLabel: string) => {
     if (action === 'open-photos') void openPhotos();
     else if (action === 'allow-access') void allowSiteAccess();
     else void scanButton({ action, target }, store, send, account, Date.now()).catch(logFailure(actionLabel));
   };
+  if (view.firstRun) {
+    return (
+      <section className="card scan-card first-run" aria-live="polite">
+        <button className="primary first-run-button" onClick={() => act(view.action, view.target, view.actionLabel)}>{view.actionLabel}</button>
+      </section>
+    );
+  }
   return (
     <section className="card scan-card" aria-live="polite">
       <div className="scan-title">
@@ -35,9 +42,28 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
             <div className="step-body">
               <p className="muted">{step.description}</p>
               {step.phase && <p className="step-phase">{step.phase}</p>}
+              {step.animating && (
+                <div className="finder" aria-hidden="true">
+                  {/* Rows of photos, the last the same as the first: the magnifier crosses a row, the rows scroll up and the next arrives, and the loop closes unseen. */}
+                  <div className="finder-strip">
+                    {['a', 'b', 'c', 'a'].map((kind, row) => (
+                      <div key={row} className={`finder-row finder-row-${kind}`}>
+                        {Array.from({ length: 8 }, (_, i) => <span key={i} className="finder-photo" />)}
+                      </div>
+                    ))}
+                  </div>
+                  <span className="finder-lens" />
+                </div>
+              )}
+              {step.hints.map((hint) => <p key={hint} className="step-hint">{hint}</p>)}
               {step.indeterminate && <div className="bar indeterminate"><div /></div>}
               {step.percent !== null && <div className="bar"><div style={{ width: `${step.percent}%` }} /></div>}
-              {step.lines.length > 0 && <div className="lines">{step.lines.map((line) => <div key={line} className="mono">{line}</div>)}</div>}
+              {step.lines.length > 0 && (
+                <div className="lines-row">
+                  <div className={step.number === 2 ? 'lines small' : 'lines'}>{step.lines.map((line) => <div key={line} className="mono">{line}</div>)}</div>
+                  {step.perPhotoText && <PerPhotoTime text={step.perPhotoText} />}
+                </div>
+              )}
               {step.waiting && <p className="muted">{step.waiting}</p>}
               {step.notice && (
                 <div className="scan-notice">
@@ -72,6 +98,23 @@ function CopyChromeCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => void navigator.clipboard.writeText(command).then(() => setCopied(true), logFailure('copying the Chrome command'));
   return <button className="small" onClick={copy} title={command}>{copyButtonText(copied, 'Copy Chrome command')}</button>;
+}
+
+/** Where each photo's time goes: behind a small speed icon, shown when it is pressed. */
+function PerPhotoTime({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="ghost speed-icon" aria-expanded={open} title="Where each photo's time goes" aria-label="Where each photo's time goes" onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5.64 18.36a9 9 0 1 1 12.72 0" />
+          <path d="M12 12l4 -4" />
+          <circle cx="12" cy="12" r="1" />
+        </svg>
+      </button>
+      {open && <div className="lines small per-photo"><div className="mono">{text}</div></div>}
+    </>
+  );
 }
 
 /** Folded away by default: when the scan ran and how many photos are protected, eligible or unknown. */
@@ -147,20 +190,14 @@ export function DiagnosticsCard({ scan, analysis, report }: { scan: ScanJob | nu
 }
 
 /**
- * Which kinds of photo are never trashed, all ticked unless the user unticks one. In Settings, and
- * named on every work tab by [ProtectionLine]: it decides what Duplicates and Search may offer for the trash.
+ * Which kinds of photo are never trashed, all shut unless the user opens one: it decides what Duplicates and Search may
+ * offer for the trash. The same padlocks as on Search, with what they mean always showing.
  */
 export function ProtectionCard({ account, choices }: { account: string; choices: ProtectionChoices }) {
   return (
     <section className="card protection-card">
       <h2>Never trash photos that are</h2>
-      <div className="row protection-boxes">
-        {protectionBoxes(choices).map((box) => (
-          <label key={box.key}>
-            <input type="checkbox" checked={box.checked} onChange={(e) => void setProtectionChoices(account, withProtectionChoice(choices, box.key, e.target.checked)).catch(logFailure('saving the protection choices'))} />{box.label}
-          </label>
-        ))}
-      </div>
+      <ProtectionToggles account={account} view={protectionView(choices)} label={null} always />
       <p className="muted">
         Photos of unknown status, whose details the scan couldn't read, are always kept. Trashing a photo also removes it from every album it's in.
       </p>
@@ -200,6 +237,65 @@ export function AutoCheckCard({ account, limit }: { account: string; limit: numb
       </label>
       <p className="muted">With more, they wait until you press Check for new photos on the Scan tab. 0 never analyses by itself.</p>
     </section>
+  );
+}
+
+/** The glyphs of Google's own Material icons (Apache 2.0) for albums, favourites and archive. */
+const KIND_ICONS: Record<keyof ProtectionChoices, string> = {
+  albums: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4zm0 15l3-3.86 2.14 2.58 3-3.86L18 19H6z',
+  favourites: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
+  archived: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+};
+
+/** One kind of photo with a padlock on it: shut while the kind is protected, open while it is not. The shackle moves when that changes. */
+function ProtectionIcon({ kind, name, locked }: { kind: keyof ProtectionChoices; name: string; locked: boolean }) {
+  // Only a change of state animates (shutting with a snap, or swinging open), not the first drawing.
+  const before = useRef(locked);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (before.current === locked) return;
+    before.current = locked;
+    setMoved(true);
+  });
+  return (
+    <span className={`protect-icon ${locked ? 'locked' : 'unlocked'}${moved ? ' moved' : ''}`} role="img" aria-label={`${name}: ${locked ? 'protected' : 'not protected'}`}>
+      <svg className="kind" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={KIND_ICONS[kind]} fill="currentColor" /></svg>
+      <svg className="padlock" viewBox="0 0 12 12" width="17" height="17" aria-hidden="true">
+        <path className="shackle" d="M3.5 5.6V3.9a2.5 2.5 0 0 1 5 0v1.7" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+        <rect className="body" x="1.5" y="5.4" width="9" height="6.2" rx="1.5" />
+        <circle className="keyhole" cx="6" cy="8.4" r="1.05" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * What is never trashed, as a padlock for each kind of photo (favourites, archive, albums): click one to shut or open
+ * it. It saves the choices at once, as Settings' boxes do. What the choices mean slides in under the row while the
+ * pointer is over any of it (no delay, not a tooltip), in a line kept free for it so nothing moves.
+ */
+export function ProtectionToggles({ account, view, label = 'Photo protection:', always = false }: { account: string; view: ProtectionView | null; label?: string | null; always?: boolean }) {
+  if (view === null) return null;
+  return (
+    <div className={`protect-block${always ? '' : ' protect-corner'}`}>
+      <div className="protect-row">
+        {label !== null && <span className="muted">{label}</span>}
+        <span className="protect-locks">
+          {view.locks.map((l) => (
+            <button
+              key={l.kind} tabIndex={-1} className={`protect-kind${l.locked ? ' locked' : ''}`} aria-pressed={l.locked}
+              onClick={() => void setProtectionChoices(account, protectionToggled(view, l.kind)).catch(logFailure('saving the protection choices'))}
+            >
+              <ProtectionIcon kind={l.kind} name={l.name} locked={l.locked} />
+              <span className="protect-kind-name">{l.name}</span>
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className={`protect-reveal${always ? ' always' : ''}`} aria-hidden={always ? undefined : true}>
+        <p className="muted protect-text">{view.text}</p>
+      </div>
+    </div>
   );
 }
 

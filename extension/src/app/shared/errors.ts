@@ -15,3 +15,13 @@ export function plainMessage(error: unknown, fallback: string): string {
   console.warn(`Photo Cleaner: ${fallback}`, error);
   return fallback;
 }
+
+/**
+ * The AI runtime sometimes throws something that is no Error (a number, once its WebAssembly gave up), which the problem log can
+ * only call "Not an Error": it is made one, saying what was thrown (2026-12-27, a graphics connection gone bad).
+ */
+export function asError(thrown: unknown): Error {
+  if (thrown instanceof Error) return thrown;
+  const text = typeof thrown === 'object' ? Object.prototype.toString.call(thrown) : String(thrown);
+  return new Error(`The AI runtime stopped with a ${typeof thrown} instead of an error: ${text.slice(0, 200)}`, { cause: thrown });
+}

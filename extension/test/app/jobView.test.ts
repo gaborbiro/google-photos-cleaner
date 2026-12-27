@@ -7,7 +7,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionBoxes, protectionText, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, surfaceView, versionLabel, versionLine, withProtectionChoice,
+  protectionText, protectionToggled, protectionView, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -36,17 +36,17 @@ describe('one Scan in two stages', () => {
   it('shows both steps before starting, with the speed choice in analysis only', () => {
     const [library, analysis] = scanView(null, null, NOW, 'tab').steps;
     expect(library).toMatchObject({ number: 1, title: 'Read your library', state: 'pending', statusText: 'Not started', protectionKnown: false, fullSpeed: null });
-    expect(analysis).toMatchObject({ number: 2, title: 'Analyse photos', state: 'pending', statusText: 'Not started', fullSpeed: false, waiting: 'Starts automatically after step 1.' });
+    expect(analysis).toMatchObject({ number: 2, title: 'Find duplicates and clutter', state: 'pending', statusText: 'Not started', fullSpeed: false, waiting: 'Starts automatically after step 1.' });
   });
 
   it('keeps library counts and protection in step 1 while step 2 analyses', () => {
     const [library, analysis] = scanView(scanned, analysing, NOW, 'tab').steps;
     expect(library).toMatchObject({ state: 'complete', statusText: 'Complete', protectionKnown: true, percent: null, fullSpeed: null, timesText: 'Checked today 21:40' });
     expect(library.lines).toEqual([]); // The final counts are supplied by the protection report.
-    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: 24, fullSpeed: false, protectionKnown: false });
+    expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: null, animating: true, hints: [START_NOW_HINT, CLUTTER_HINT], fullSpeed: false, protectionKnown: false });
     expect(library.detailText).toBe('Detail 140'); // Shown beside the protection details' scan times.
     expect(analysis.detailText).toBeNull();
-    expect(analysis.lines[0]).toBe('Analysed: 4,300 of 17,202 photos');
+    expect(analysis.lines[0]).toBe('4,300 photos checked · 24% · 5.7 photos a second'); // one line (2026-12-27)
   });
 
   it('does not present a previous analysis or protection report as the new scan completing', () => {
@@ -239,9 +239,14 @@ describe('one Scan in two stages', () => {
     const downloading = scanView(scanned, reportProgress(analysing, { ...NO_ANALYSIS, stage: 'model', modelPercent: 42, photos: 17_202 }, 1), NOW, 'tab');
     expect(downloading).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Getting the AI model ready', percent: 42, indeterminate: false, target: 'analysis' });
     expect(downloading.lines[0]).toBe('Downloading the AI model (once): 42% of about 320 MB');
+    // Until the Duplicates tab has appeared, the hint says it is coming; "start reviewing now" only once it is there.
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: false, clutter: false }).hints).toEqual([DUPLICATES_COMING_HINT]);
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: true, clutter: false }).hints).toEqual([START_NOW_HINT]); // no word of Clutter before its tab is there
+    expect(scanView(scanned, analysing, NOW, 'tab', { duplicates: false, clutter: true }).hints).toEqual([DUPLICATES_COMING_HINT, CLUTTER_HINT]);
     const view = scanView(scanned, analysing, NOW, 'tab');
-    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: 24, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
-    expect(view.lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
+    expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hints: [START_NOW_HINT, CLUTTER_HINT], action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
+    // No total and no time left: going newest first, either would read as nearly done (2026-12-27).
+    expect(view.lines).toEqual(['4,300 photos checked · 24% · 5.7 photos a second']);
     expect(view.steps[0].detailText).toBe('Detail 140');
   });
 
@@ -259,21 +264,22 @@ describe('one Scan in two stages', () => {
   it('shows where each photo’s time goes in the review tab only', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 120.4, preview: 30.6, save: 5, pace: 40, other: 2 } }, 1);
     const perPhoto = 'Per photo (ms): AI 120 · preview 31 · save 5 · gentle 40 · other 2';
-    expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines).toContain(perPhoto);
-    expect(scanView(scanned, timed, NOW, 'popup').steps[1].lines).toEqual(['Analysed: 4,300 of 17,202 photos', '5.7 photos a second · about 38 min left']);
+    // Behind the speed icon, not among the lines.
+    expect(scanView(scanned, timed, NOW, 'tab').steps[1]).toMatchObject({ perPhotoText: perPhoto, lines: ['4,300 photos checked · 24% · 5.7 photos a second'] });
+    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked · 24% · 5.7 photos a second'], animating: false, hints: [], perPhotoText: null }); // the popup has no room for the animation, the hint or the times
   });
 
   it('shows the AI\'s two steps on their own: they run side by side, so they don\'t add up to its time', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 281, fingerprint: 279.6, faces: 131.2, preview: 30.6, save: 5, pace: 0, other: 2 } }, 1);
-    expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines)
-      .toContain('Per photo (ms): AI 281 (fingerprint 280 · faces 131, side by side) · preview 31 · save 5 · gentle 0 · other 2');
+    expect(scanView(scanned, timed, NOW, 'tab').steps[1].perPhotoText)
+      .toBe('Per photo (ms): AI 281 (fingerprint 280 · faces 131, side by side) · preview 31 · save 5 · gentle 0 · other 2');
   });
 
   it('checking again counts only the new photos, not the whole library', () => {
     const again = reportProgress(analysing, { ...analysing.progress, analysed: 17_200, newPhotos: 3, newAnalysed: 1 }, 1);
     const view = scanView(scanned, again, NOW, 'tab');
-    expect(view.percent).toBe(33);
-    expect(view.lines[0]).toBe('Analysed: 1 of 3 photos');
+    expect(view.percent).toBeNull();
+    expect(view.lines[0]).toBe('1 photo checked · 33% · 5.7 photos a second');
   });
 
   it('a paused or stopped stage 2 is resumed or tried again', () => {
@@ -336,7 +342,7 @@ describe('one Scan in two stages', () => {
     const view = scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour + 1, 'tab');
     expect(view).toMatchObject({ tabStatus: 'out of date', actionLabel: 'Check for new photos' });
     expect(view.steps[0]).toMatchObject({ state: 'stale', notice: expect.stringContaining('Out of date, so nothing can be trashed yet') });
-    expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('needed');
+    expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('paused');
     expect(launchButton({ account: 'acc1', groupsToReview: 3, atMs: NOW + 1, protection: ALL_PROTECTED }, refreshed, done, ALL_PROTECTED, NOW + 13 * hour + 1))
       .toEqual({ text: 'Open in tab', tab: null });
   });
@@ -346,7 +352,7 @@ describe('one Scan in two stages', () => {
     const older = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), NO_PROGRESS, NOW - 30_000), 'completed', null, NOW);
     // Seen where an old photo list still shows: the analysis stopped part way on it.
     const paused = pauseJob(analysing, 2);
-    expect(scanView(older, paused, NOW + 86_400_000 - 60_000, 'tab').tabStatus).toBe('needed');
+    expect(scanView(older, paused, NOW + 86_400_000 - 60_000, 'tab').tabStatus).toBe('paused');
     expect(scanView(older, paused, NOW + 86_400_000 - 59_000, 'tab').tabStatus).toBe('out of date');
     expect(scanView(older, done, NOW + 86_400_000 - 59_000, 'tab').title).toBe('Scan complete');
   });
@@ -366,9 +372,9 @@ describe('one Scan in two stages', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanTabTitle(scanView(null, null, NOW, 'tab'))).toBe('Scan (needed)');
     expect(scanTabTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan (needed)');
+    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan (paused)');
     expect(scanTabTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (needed)');
+    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (paused)');
     expect(scanTabTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (out of date)');
@@ -377,7 +383,7 @@ describe('one Scan in two stages', () => {
   it('the browser tab shows the progress, so the Scan can be followed from any tab', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(documentTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scanning… · Photo Cleaner');
-    expect(documentTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('24% · Scanning · Photo Cleaner');
+    expect(documentTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scanning… · Photo Cleaner');
     expect(documentTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan paused · Photo Cleaner');
     expect(documentTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Photo Cleaner');
   });
@@ -469,14 +475,6 @@ describe('the Scan card', () => {
     expect(diagnosticsCopyText(input)).toContain('1.2.3');
   });
 
-  it("Settings' protection boxes, and ticking or unticking one", () => {
-    expect(protectionBoxes({ favourites: true, albums: false, archived: true })).toEqual([
-      { key: 'favourites', label: 'favourites', checked: true },
-      { key: 'albums', label: 'in an album', checked: false },
-      { key: 'archived', label: 'archived', checked: true },
-    ]);
-    expect(withProtectionChoice(ALL_PROTECTED, 'albums', false)).toEqual({ ...ALL_PROTECTED, albums: false });
-  });
 });
 
 describe('the review tab', () => {
@@ -516,10 +514,23 @@ describe('the review tab', () => {
     const input = { selected: 'acc1', signedIn: null, jobs: [], choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
     const running = reportProgress(startAnalysisJob('acc1', 0, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 10, analysed: 4, newPhotos: 10, newAnalysed: 4 }, 1);
     const scanning = reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: markAlive(running, NOW) });
-    expect(scanning).toMatchObject({ documentTitle: '40% · Scanning · Photo Cleaner', tabIconSpinning: true });
+    expect(scanning).toMatchObject({ documentTitle: 'Scanning… · Photo Cleaner', tabIconSpinning: true });
     expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: endJob(running, 'completed', null, NOW) })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });
     expect(reviewPageView({ ...input, scan: undefined, analysis: undefined })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false }); // loading
     expect(reviewPageView({ ...input, selected: null, scan: null, analysis: null })).toMatchObject({ documentTitle: 'Photo Cleaner', tabIconSpinning: false });
+  });
+
+  it('Duplicates is built again each step of photos the analysis gets through, and only while it runs', () => {
+    const input = { selected: 'acc1', signedIn: null, jobs: [], choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
+    const at = (analysed: number) => markAlive(reportProgress(startAnalysisJob('acc1', 0, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 17_202, analysed, newPhotos: 17_202, newAnalysed: analysed }, 1), NOW);
+    const step = (analysed: number) => reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: at(analysed) }).duplicatesStep;
+    expect(step(0)).toBe(0);
+    expect(step(REFRESH_EVERY_PHOTOS - 1)).toBe(0);
+    expect(step(REFRESH_EVERY_PHOTOS)).toBe(1);
+    expect(step(4_300)).toBe(Math.floor(4_300 / REFRESH_EVERY_PHOTOS));
+    expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: endJob(at(500), 'completed', null, NOW) }).duplicatesStep).toBeNull();
+    expect(reviewPageView({ ...input, scan: finishedScan('acc1'), analysis: pauseJob(at(500), NOW) }).duplicatesStep).toBeNull();
+    expect(reviewPageView({ ...input, scan: undefined, analysis: undefined }).duplicatesStep).toBeNull(); // loading
   });
 
   it('names the account, shows the version, labels the tabs and lists the other accounts with links', () => {
@@ -548,6 +559,23 @@ describe('the review tab', () => {
     const input = { selected: 'acc1', signedIn: null, jobs: [], scan: null, analysis: null, choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.61', localBuild: true };
     expect(reviewPageView({ ...input, worktree: 'b13-code-shape' }).documentTitle).toBe(`b13-code-shape · ${reviewPageView({ ...input, worktree: null }).documentTitle}`);
     expect(reviewPageView({ ...input, worktree: 'b13-code-shape' }).versionLabel).toBe('v0.4.61 · local build · b13-code-shape');
+  });
+
+  it('the protection row has a padlock per kind, favourites, archive, albums, and says what the choices mean', () => {
+    const at = (favourites: boolean, albums: boolean, archived: boolean) => protectionView({ favourites, albums, archived });
+    expect(at(true, true, true).text).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
+    expect(at(true, false, true).text).toBe('Favourites and archived photos won’t be offered for trashing');
+    expect(at(true, false, false).text).toBe('Favourites won’t be offered for trashing');
+    expect(at(false, true, false).text).toBe('Photos in albums won’t be offered for trashing');
+    expect(at(false, false, false).text).toBe('All photos can be suggested for trashing');
+    expect(at(true, false, true).locks).toEqual([{ kind: 'favourites', name: 'Favourites', locked: true }, { kind: 'archived', name: 'Archive', locked: true }, { kind: 'albums', name: 'Albums', locked: false }]);
+    // Clicking a padlock changes only its own kind.
+    expect(protectionToggled(at(true, false, true), 'albums')).toEqual({ favourites: true, albums: true, archived: true });
+    expect(protectionToggled(at(true, true, true), 'favourites')).toEqual({ favourites: false, albums: true, archived: true });
+    expect(protectionToggled(at(false, false, false), 'archived')).toEqual({ favourites: false, albums: false, archived: true });
+    const input = { selected: 'acc1', signedIn: null, jobs: [], scan: null, analysis: null, choices: ALL_PROTECTED, nowMs: NOW, version: '0.4.14', localBuild: false, worktree: null };
+    expect(reviewPageView(input).protection?.locks.every((l) => l.locked)).toBe(true);
+    expect(reviewPageView({ ...input, choices: undefined }).protection).toBeNull();
   });
 
   it('names which photos are never trashed, since the choices themselves are in Settings', () => {

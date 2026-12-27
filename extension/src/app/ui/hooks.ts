@@ -430,10 +430,13 @@ const SPINNER_PX = 32;
  * Chrome also copies each new icon to the bookmarks of the page's exact address, which would make a
  * bookmark of this page flicker; so while the ring turns, the address carries "scanning" (markScanning).
  * It is taken off before the page's own icon is put back, so the bookmark gets that icon and no ring.
+ *
+ * [alerting]: a tab is due and nobody looks at the Scan tab (tabReveal.ts): a bright dot blinks in the icon, with the ring
+ * if it turns, until they do.
  */
-export function useSpinningTabIcon(spinning: boolean): void {
+export function useSpinningTabIcon(spinning: boolean, alerting = false): void {
   useEffect(() => {
-    if (!spinning) {
+    if (!spinning && !alerting) {
       markAddressScanning(false); // left by a reload, or a bookmark made during a scan
       return;
     }
@@ -445,8 +448,9 @@ export function useSpinningTabIcon(spinning: boolean): void {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) throw new Error('The page has no tab icon to animate (link rel="icon")');
     const ownIcon = link.href;
-    markAddressScanning(true);
+    markAddressScanning(spinning);
     let turn = 0;
+    let frame = 0;
     const draw = () => {
       context.clearRect(0, 0, SPINNER_PX, SPINNER_PX);
       context.lineWidth = 5;
@@ -455,12 +459,22 @@ export function useSpinningTabIcon(spinning: boolean): void {
       context.beginPath();
       context.arc(SPINNER_PX / 2, SPINNER_PX / 2, 12, 0, 2 * Math.PI);
       context.stroke();
-      context.strokeStyle = '#8b74ff';
-      context.beginPath();
-      context.arc(SPINNER_PX / 2, SPINNER_PX / 2, 12, turn, turn + 1.5 * Math.PI);
-      context.stroke();
+      if (spinning) {
+        context.strokeStyle = '#8b74ff';
+        context.beginPath();
+        context.arc(SPINNER_PX / 2, SPINNER_PX / 2, 12, turn, turn + 1.5 * Math.PI);
+        context.stroke();
+        turn += Math.PI / 6;
+      }
+      // Blinks: on for half a second, off for half a second.
+      if (alerting && Math.floor(frame / 5) % 2 === 0) {
+        context.fillStyle = '#ffd166';
+        context.beginPath();
+        context.arc(SPINNER_PX / 2, SPINNER_PX / 2, 8, 0, 2 * Math.PI);
+        context.fill();
+      }
+      frame++;
       link.href = canvas.toDataURL('image/png');
-      turn += Math.PI / 6;
     };
     draw();
     const timer = setInterval(draw, SPINNER_FRAME_MS);
@@ -469,7 +483,7 @@ export function useSpinningTabIcon(spinning: boolean): void {
       markAddressScanning(false);
       link.href = ownIcon;
     };
-  }, [spinning]);
+  }, [spinning, alerting]);
 }
 
 /** Adds "scanning" to this page's address or takes it off, without reloading it or adding to its history. */

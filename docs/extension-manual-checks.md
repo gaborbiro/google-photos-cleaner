@@ -160,7 +160,7 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    to one outline. A plain click outlines just that photo and toggles it between TRASH and KEEP.
    **Ctrl/Cmd-click** adds or removes a photo without changing any TRASH or KEEP mark (the last one
    stays); **Shift-click** outlines a range from the photo last clicked without changing the marks.
-   **Space** then toggles all outlined photos together. Its button is second, beside **Trash selected**: a
+   **Space** then toggles all outlined photos together. Its button is second, beside **Trash marked**: a
    checkbox, empty, half ticked or ticked as none, some or all of the outlined photos that can go are for the trash.
    Clicking blank, non-interactive space in the tab removes every outline without changing TRASH or KEEP.
 4. **D** trashes the selection, **K** keeps the photos (**K · Keep these**: every photo of the group, kept by you

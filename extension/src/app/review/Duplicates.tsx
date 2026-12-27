@@ -1,16 +1,17 @@
 // The Duplicates review in the review tab: status lines that scroll away, a pinned action bar,
 // one group at a time, the viewer and toasts. All state and texts come from DuplicatesReview.
 
-import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { gridKey } from '../duplicates/keys';
 import type { QueueProblemsModel } from '../duplicates/queueProblems';
 import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { onJobsChanged } from '../shared/store';
-import { ProtectionLine } from '../ui/JobCard';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
-import { MarkBox, SizeButtons, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import { MarkBox, SizeButtons, StillLooking, ToggleNote, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import type { ProtectionView } from '../shared/jobView';
+import { ProtectionToggles } from '../ui/JobCard';
 import type { EmbeddingStats } from './embeddingStats';
 import type { MediaKey } from '../../shared/ids';
 
@@ -84,14 +85,10 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
   );
 }
 
-function Status({ view, protectionText, openScan, openSettings }: { view: DuplicatesView; protectionText: string | null; openScan: () => void; openSettings: () => void }) {
+function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
-      {/* What counts as a duplicate, then what is left out, as on the Search and Clutter pages. */}
-      {view.ruleText && <p className="muted">{view.ruleText}</p>}
-      <div className="left-out">
-        <ProtectionLine text={protectionText} openSettings={openSettings} />
-      </div>
+      <ProtectionToggles account={account} view={protection} />
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
       {view.blockedText && (
         <div className="banner tone-caution">
@@ -100,15 +97,18 @@ function Status({ view, protectionText, openScan, openSettings }: { view: Duplic
         </div>
       )}
       {view.groupsText && <strong>{view.groupsText}</strong>}
-      {view.notAnalysedText && <span className="warn">{view.notAnalysedText}</span>}
-      {view.queueText && <span className="muted">{view.queueText}</span>}
+      {/* What counts as a duplicate, on request. */}
+      {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
+      <StillLooking text={view.stillLookingText} />
+      <StillLooking text={view.notAnalysedText} paused />
+      {view.queueText && <span className="muted status-note">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}
     </section>
   );
 }
 
 const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void; trash?: boolean }[] = [
-  { key: 'D', label: 'Trash selected', act: (r) => r.approve(), trash: true },
+  { key: 'D', label: 'Trash marked', act: (r) => r.approve(), trash: true },
   { key: 'K', label: 'Keep these', act: (r) => r.keep() },
   { key: 'S', label: 'Skip', act: (r) => r.defer() },
   { key: 'A', label: 'Select all photos', act: (r) => r.focusAll() },
@@ -117,25 +117,33 @@ const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void;
 
 /**
  * The Duplicates tab. [refreshKey]: null while the jobs are still loading; the groups are (re)built
- * when it becomes or changes to a value. [onSearchLike]: "Search more like these" with the group's photos.
+ * when it becomes or changes to a value. [analysisStep]: null unless the analysis is running, else how far it has gone,
+ * in steps of REFRESH_EVERY_PHOTOS: the groups are built again at each new step. [onSearchLike]: "Search more like these" with the group's photos.
  */
-export function Duplicates({ review, stats, active, refreshKey, protectionText, openScan, openSettings, onSearchLike }: {
-  review: DuplicatesReview; active: boolean; refreshKey: string | null; protectionText: string | null;
+export function Duplicates({ review, stats, active, refreshKey, analysisStep, account, protection, openScan, onSearchLike }: {
+  review: DuplicatesReview; active: boolean; refreshKey: string | null; analysisStep: number | null; account: string; protection: ProtectionView | null;
   stats: EmbeddingStats;
-  openScan: () => void; openSettings: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
+  openScan: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
 }) {
   // Built when the tab opens, and again when a library scan or analysis finishes.
   useEffect(() => {
     if (refreshKey !== null) review.show();
   }, [review, refreshKey]);
-  return <DuplicatesScreen review={review} stats={stats} active={active} protectionText={protectionText} openScan={openScan} openSettings={openSettings} onSearchLike={onSearchLike} />;
+  // While the analysis runs, and this tab is shown, again each time it has gone a step on (the page's duplicatesStep).
+  useEffect(() => {
+    review.setAnalysing(analysisStep !== null);
+  }, [review, analysisStep !== null]);
+  useEffect(() => {
+    if (active && analysisStep !== null) review.analysisGrew();
+  }, [review, active, analysisStep]);
+  return <DuplicatesScreen review={review} stats={stats} active={active} account={account} protection={protection} openScan={openScan} onSearchLike={onSearchLike} />;
 }
 
 /** What the Duplicates tab shows and how it answers keys and clicks. [active]: shown and answering keys. */
-export function DuplicatesScreen({ review, stats, active, protectionText, openScan, openSettings, onSearchLike }: {
-  review: DuplicatesReview; active: boolean; protectionText: string | null;
+export function DuplicatesScreen({ review, stats, active, account, protection, openScan, onSearchLike }: {
+  review: DuplicatesReview; active: boolean; account: string; protection: ProtectionView | null;
   stats: EmbeddingStats;
-  openScan: () => void; openSettings: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
+  openScan: () => void; onSearchLike: (mediaKeys: MediaKey[]) => void;
 }) {
   const view = useSyncExternalStore(review.subscribe, review.getView);
   useEffect(() => { review.setUsageActive(active); return () => review.setUsageActive(false); }, [review, active]);
@@ -174,7 +182,7 @@ export function DuplicatesScreen({ review, stats, active, protectionText, openSc
       const target = e.target as HTMLElement;
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
-      <Status view={view} protectionText={protectionText} openScan={openScan} openSettings={openSettings} />
+      <Status view={view} account={account} protection={protection} openScan={openScan} />
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}

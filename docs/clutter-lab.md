@@ -271,6 +271,9 @@ folder `lab/<id>/` already has a `result.json` is done and is not run again.
   face vote's checks (certainty, size, cut off, facing; whatever the vote's weight), it drops out of its side, as if
   it weren't in the list, and the hover card says so. A photo the face model hasn't looked at yet keeps it, so it
   does nothing until faces are found (`findFaces`, or "Find faces in every photo").
+- `exportPhotos` (optional, default false): writes `photos.json` into the result's folder: every photo's fingerprint, taken
+  time, quality and faces found (null where not looked for yet; send `findFaces` too), newest first, with no keys, links or
+  images. For `extension/test/app/sortingStability.test.ts` to run on a real library; the lab folder is git-ignored.
 - `findFaces` (optional, default false): looks for faces in every photo not looked at yet before measuring, so the face vote
   counts them all (a photo not looked at counts as without a face; the result's notes say how many were). Kept in the page's
   cache (`dev-clutter-cache`, version 2), so it is done once; refused if stopped before the end. Settings has the same as

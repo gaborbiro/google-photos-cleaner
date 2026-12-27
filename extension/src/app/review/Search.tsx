@@ -6,10 +6,11 @@ import { searchKey } from '../search/keys';
 import type { ExampleView, SearchModel, SearchTile } from '../search/searchModel';
 import { clickClearsSelection } from '../shared/gridSelection';
 import { viewerKeyWithHide } from '../shared/keys';
-import { ProtectionLine } from '../ui/JobCard';
+import { ProtectionToggles } from '../ui/JobCard';
+import type { ProtectionView } from '../shared/jobView';
 import { ScrollFrame } from '../ui/scrollFrames';
 import { VirtualGrid } from '../ui/VirtualGrid';
-import { BlockedBanner, Confirm, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, useLift, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
+import { BlockedBanner, StillLooking, ToggleNote, Confirm, ExpandButton, MarkBox, OrderButtons, SizeButtons, Thumb, TileCaption, tileSizeStyle, Toast, useLift, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
 import type { EmbeddingStats } from './embeddingStats';
 
 
@@ -46,8 +47,8 @@ function Examples({ label, examples, model, stats }: { label: string; examples: 
 }
 
 /** [active]: shown and answering keys; a hidden tab keeps its state but ignores the keyboard. */
-export function Search({ model, stats, active, protectionText, openScan, openSettings }: {
-  model: SearchModel; stats: EmbeddingStats; active: boolean; protectionText: string | null; openScan: () => void; openSettings: () => void;
+export function Search({ model, stats, active, account, protection, openScan }: {
+  model: SearchModel; stats: EmbeddingStats; active: boolean; account: string; protection: ProtectionView | null; openScan: () => void;
 }) {
   const view = useSyncExternalStore(model.subscribe, model.getView);
   const field = useRef<HTMLInputElement>(null);
@@ -89,7 +90,11 @@ export function Search({ model, stats, active, protectionText, openScan, openSet
     }}>
       <section className="collapsing search-head">
         <label htmlFor="search-query">Describe the photos</label>
-        <p className="muted">{view.introText}</p>
+        {/* At the top right, under the Settings tab, on a wide page. */}
+        <ProtectionToggles account={account} view={protection} />
+        {/* The title, how to search on request, then how far the looking is: the order of the other tabs. */}
+        <ToggleNote label="How does searching work?" text={view.introText} />
+        <StillLooking text={view.stillLookingText} />
         <form className="row search-form" onSubmit={(e) => { e.preventDefault(); model.searchText(); }}>
           <input
             ref={field}
@@ -106,7 +111,6 @@ export function Search({ model, stats, active, protectionText, openScan, openSet
         <Examples label="Less like:" examples={view.less} model={model} stats={stats} />
         {/* What the results leave out, on one line, as on a Clutter page. */}
         <div className="left-out">
-          <ProtectionLine text={protectionText} openSettings={openSettings} />
           {view.hiddenText && <p className="muted">{view.hiddenText}</p>}
         </div>
       </section>

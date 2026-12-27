@@ -157,7 +157,7 @@ describe('the Duplicates review', () => {
   it('shows the first group with the proposals selected for the trash', async () => {
     const { view } = await opened();
     expect(view()).toMatchObject({
-      groupsText: '2 groups (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null,
+      groupsText: '2 groups of duplicates (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null, stillLookingText: null,
       ruleText: 'Photos count as duplicates when they are at least 91.5% similar and taken within 2 minutes of each other. ' +
         'Each says how close it is to the keeper: practically identical from 97.0%, very close from 95.0%, otherwise similar, check it. ' +
         'Nothing is trashed without your approval.',
@@ -213,7 +213,7 @@ describe('the Duplicates review', () => {
     review.keep();
     await settle();
     expect(fakes.decisions[0]).toMatchObject({ groupId: 'g1', kind: 'KEPT', items: [] });
-    expect(view()).toMatchObject({ notice: null, groupsText: '2 groups (1 decided · 1 to go)' });
+    expect(view()).toMatchObject({ notice: null, groupsText: '2 groups of duplicates (1 decided · 1 to go)' });
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
   });
 
@@ -258,6 +258,31 @@ describe('the Duplicates review', () => {
     review.decisionsChangedElsewhere();
     await settle();
     expect(fakes.reuses).toEqual([false, true, false]);
+  });
+
+  it('analysis that went on: builds the groups again, quietly, reading the analysis again; nothing before the first build', async () => {
+    const fakes = new Fakes();
+    const review = new DuplicatesReview(fakes);
+    review.gridWidthMeasured(3 * 300 + 2 * 24);
+    review.analysisGrew();
+    await settle();
+    expect(fakes.loads).toBe(0);
+    review.show();
+    await settle();
+    expect(fakes.loads).toBe(1);
+    const working: (string | null)[] = [];
+    review.subscribe(() => working.push(review.getView().workingText));
+    review.analysisGrew();
+    await settle();
+    expect(fakes.reuses).toEqual([false, false]);
+    expect(working.every((text) => text === null)).toBe(true);
+    // Groups made meanwhile are there, and the one being looked at stays.
+    const before = review.getView().group!.tiles.map((t) => t.mediaKey);
+    fakes.pending = [...fakes.pending, group('late-group', member('late-a', 'KEEPER'), member('late-b', 'PROPOSED'))];
+    review.analysisGrew();
+    await settle();
+    expect(fakes.loads).toBe(3);
+    expect(review.getView().group!.tiles.map((t) => t.mediaKey)).toEqual(before);
   });
 
   it('tells Search when it decides or undoes, not when there was nothing to undo', async () => {
@@ -544,7 +569,7 @@ describe('the Duplicates review', () => {
     const { review, view } = await opened();
     review.defer();
     await settle();
-    expect(view().groupsText).toBe('2 groups (0 decided · 2 to go · 1 skipped)');
+    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go · 1 skipped)');
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
     review.keep();
     await settle();
@@ -574,14 +599,14 @@ describe('the Duplicates review', () => {
     await settle();
     review.defer(); // g2 goes to the end
     await settle();
-    expect(view().groupsText).toBe('2 groups (1 decided · 1 to go · 1 skipped)');
+    expect(view().groupsText).toBe('2 groups of duplicates (1 decided · 1 to go · 1 skipped)');
     review.undo(); // the skip
     await settle();
-    expect(view().groupsText).toBe('2 groups (1 decided · 1 to go)');
+    expect(view().groupsText).toBe('2 groups of duplicates (1 decided · 1 to go)');
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
     review.undo(); // the keep
     await settle();
-    expect(view().groupsText).toBe('2 groups (0 decided · 2 to go)');
+    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go)');
     expect(view().group!.tiles[0]!.mediaKey).toBe('a');
     expect(fakes.loads).toBe(loads);
   });
@@ -601,7 +626,7 @@ describe('the Duplicates review', () => {
     expect(view().workingText).toBeNull();
     expect(fakes.loads).toBe(loads + 1);
     expect(view().group!.tiles[0]!.mediaKey).toBe('a');
-    expect(view().groupsText).toBe('2 groups (0 decided · 2 to go)');
+    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go)');
   });
 
   it('the viewer steps through the group, toggles, and leaves the focus on the last photo shown', async () => {
@@ -665,7 +690,7 @@ describe('the Duplicates review', () => {
     const fakes = new Fakes();
     fakes.scanOutOfDate = true;
     const { review, view } = await opened(fakes);
-    expect(view()).toMatchObject({ blockedText: null, groupsText: '2 groups (0 decided · 2 to go)' });
+    expect(view()).toMatchObject({ blockedText: null, groupsText: '2 groups of duplicates (0 decided · 2 to go)' });
     expect(view().group!.selectionText).toBe('1 of 3 photos selected for the trash');
     review.approve();
     await settle();
@@ -680,7 +705,7 @@ describe('the Duplicates review', () => {
     fakes.notAnalysed = 437;
     const { review, view } = await opened(fakes);
     expect(view().notAnalysedText).toBe(
-      '437 photos are not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. Check for new photos on the Scan tab to analyse them.',
+      '437 photos are not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. Resume the scan from the Scan tab whenever you like.',
     );
     fakes.notAnalysed = 1;
     review.show();
@@ -697,6 +722,19 @@ describe('the Duplicates review', () => {
     review.show();
     await settle();
     expect(view().notAnalysedText).toBeNull();
+  });
+
+  it('while the analysis runs, a quiet "still looking" note (with a spinner) stands in for the warning about photos not analysed yet', async () => {
+    const fakes = new Fakes();
+    fakes.notAnalysed = 437;
+    const { review, view } = await opened(fakes);
+    expect(view().stillLookingText).toBeNull();
+    review.setAnalysing(true);
+    expect(view().stillLookingText).toBe('Still looking through your photos, more may turn up.');
+    expect(view().notAnalysedText).toBeNull();
+    review.setAnalysing(false);
+    expect(view().stillLookingText).toBeNull();
+    expect(view().notAnalysedText).toMatch(/^437 photos are not analysed yet,/);
   });
 
   it('a missing preview says so; the trash queue line counts the jobs', async () => {

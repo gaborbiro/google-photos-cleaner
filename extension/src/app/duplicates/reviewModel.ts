@@ -1,6 +1,7 @@
 // The Duplicates review: one group at a time, decided with the keyboard. The state machine (focus, selection, decisions, undo, previews,
 // viewer) lives here, and view() works out every text and colour the screen shows.
 
+import { STILL_LOOKING_TEXT } from '../shared/stillLooking';
 import { count, n } from '../shared/format';
 import { INCOMPATIBLE_TEXT, previewProblem, previewProblemText } from '../shared/googleProblems';
 import { PhotoSize, type SizeMemory, type SizeStep } from '../shared/photoSize';
@@ -137,6 +138,8 @@ export interface DuplicatesView {
   ruleText: string | null;
   /** Photos the AI has not analysed yet are in no group, so a moment already decided can come back with one. */
   notAnalysedText: string | null;
+  /** While the analysis still runs: a quiet note, drawn with a small spinner, that more may turn up (in place of [notAnalysedText]). */
+  stillLookingText: string | null;
   blockedText: string | null;
   emptyText: string | null;
   problemText: string | null;
@@ -254,6 +257,8 @@ export class DuplicatesReview {
   private settings: ReviewQueue['settings'] | null = null;
   private similarityBreaks: SimilarityBreaks | null = null;
   private notAnalysed = 0;
+  /** The analysis is running: photos not analysed yet are being looked at, not forgotten. */
+  private analysing = false;
   private notice: Notice | null = null;
   private sequence = 0;
   private kept: ReadonlyMap<MediaKey, KeptBy> = new Map();
@@ -323,13 +328,46 @@ export class DuplicatesReview {
     this.rebuild();
   }
 
-  private rebuild(): void {
+  /** How many groups are known (decided ones too): none before the first build. */
+  groupsFound(): number {
+    return this.totalGroups;
+  }
+
+  /**
+   * The Duplicates tab hasn't appeared yet, and the analysis went on: finds out whether there is a group to show it for. The
+   * first time it builds, after that as [analysisGrew] does.
+   */
+  /** Whether the analysis is running now (the Scan tab's job), which changes what is said of photos not analysed yet. */
+  setAnalysing(analysing: boolean): void {
+    if (this.analysing === analysing) return;
+    this.analysing = analysing;
+    this.publish();
+  }
+
+  buildForReveal(): void {
+    if (this.loaded) this.analysisGrew();
+    else this.show();
+  }
+
+  /**
+   * The analysis went on since the groups were built, while this tab is open: they are built again, quietly (no
+   * "Updating the groups…"), so the newest photos' duplicates show before the analysis ends (the user, 2026-12-27).
+   * Groups run newest first, as the analysis does, so the new ones join the end and the one on screen stays. Before
+   * the tab first builds there is nothing to rebuild: its own first build reads what is analysed by then.
+   */
+  analysisGrew(): void {
+    if (!this.loaded) return;
+    this.analysisChanged = true;
+    this.rebuild(true);
+  }
+
+  private rebuild(quiet = false): void {
     if (this.busy) {
       this.refreshAgain = true;
       return;
     }
     this.busy = true;
-    if (this.loaded) this.working = 'Updating the groups…';
+    if (this.loaded && !quiet) this.working = 'Updating the groups…';
     this.publish();
     void this.run(() => this.reload());
   }
@@ -856,7 +894,7 @@ export class DuplicatesReview {
       workingText: this.working,
       // Only once there are groups to count: while blocked (no scan yet, an unfinished one) the reason takes their place.
       groupsText: loaded && this.blocked === null
-        ? `${count(this.totalGroups, 'group', 'groups')} (${n(this.decidedGroups)} decided · ${n(this.pending.length)} to go` +
+        ? `${count(this.totalGroups, 'group of duplicates', 'groups of duplicates')} (${n(this.decidedGroups)} decided · ${n(this.pending.length)} to go` +
           (this.deferredIds.size > 0 ? ` · ${n(this.deferredIds.size)} skipped)` : ')')
         : null,
       // What counts as a duplicate, and what each photo's words mean, in the same terms as its "% similar".
@@ -866,9 +904,10 @@ export class DuplicatesReview {
           `${VERY_CLOSE.toLowerCase()} from ${percent(this.similarityBreaks.veryClose)}, otherwise ${SIMILAR_CHECK_IT.toLowerCase()}. ` +
           'Nothing is trashed without your approval.'
         : null,
-      notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0
+      stillLookingText: loaded && this.blocked === null && this.analysing ? STILL_LOOKING_TEXT : null,
+      notAnalysedText: loaded && this.blocked === null && this.notAnalysed > 0 && !this.analysing
         ? `${count(this.notAnalysed, 'photo is', 'photos are')} not analysed yet, so a moment you have decided on may come back with a photo you haven’t seen. ` +
-          'Check for new photos on the Scan tab to analyse them.'
+          'Resume the scan from the Scan tab whenever you like.'
         : null,
       blockedText: this.blocked ? BLOCKED_TEXT[this.blocked] : null,
       emptyText: loaded && this.blocked === null && group === null ? 'No groups left to review.' : null,

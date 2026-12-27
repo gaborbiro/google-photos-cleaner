@@ -5,16 +5,18 @@
 // what applies to all of them: the protection choices, usage statistics, diagnostics, the version
 // and erasing.
 
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { addressAccount, erasedNotice, erasedSearch, reviewAccount, reviewPageView } from '../shared/jobView';
 import type { Erased } from '../shared/store';
-import { isShowEmbeddingStats, WORK_TABS, type ReviewTab } from '../shared/messages';
+import { isShowEmbeddingStats, type ReviewTab } from '../shared/messages';
 import { browserTabMemory, ReviewTabs } from '../shared/reviewTabs';
 import { tabSurface } from '../shared/usageClient';
 import { LOCAL_BUILD, WORKTREE } from '../shared/version';
 import { extensionVersion, openPhotos, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
-import { ProtectionLine, ScanCard, StorageProblem } from '../ui/JobCard';
+import { ScanCard, StorageProblem } from '../ui/JobCard';
+import { useRevealView, useTabReveal } from '../ui/revealHooks';
+import { isThere } from '../shared/tabReveal';
 import { QueueProblemsModel } from '../duplicates/queueProblems';
 import { DuplicatesReview } from '../duplicates/reviewModel';
 import { reviewDeps } from '../duplicates/session';
@@ -43,6 +45,18 @@ function afterErase(erased: Erased): void {
 }
 
 const ERASED = erasedNotice(location.search);
+
+/**
+ * Sparks flying out of a tab that bursts in (drawn by CSS; each flies along its own angle). Only downwards and sideways, over
+ * the page: the tab bar sits at the very top of the page, and nothing can be drawn above it, over the browser's own bar.
+ */
+function Sparkles() {
+  return (
+    <span className="sparkles" aria-hidden="true">
+      {Array.from({ length: 10 }, (_, i) => <span key={i} className="spark" style={{ '--a': `${i * 20}deg`, '--d': `${i % 2 === 0 ? 46 : 34}px` } as CSSProperties} />)}
+    </span>
+  );
+}
 
 /** The Settings tab's gear (Tabler's "settings" icon, MIT). */
 function GearIcon() {
@@ -92,13 +106,20 @@ function Review() {
   useEffect(() => {
     document.title = documentTitle;
   }, [documentTitle]);
-  useSpinningTabIcon(page.tabIconSpinning);
-  const { refreshKey } = page;
+  const { refreshKey, workTabs } = page;
+  // A tab that isn't drawn (a library never scanned shows Scan alone) is not left open, whatever the address or memory asked for.
+  useEffect(() => {
+    if (tab !== 'settings' && !workTabs.includes(tab)) tabModel.open('scan');
+  }, [tab, workTabs, tabModel]);
   // The workbenches, once per account; both show decisions handled by the background trash queue.
   const duplicates = useMemo(() => (selected === null ? null : new DuplicatesReview(reviewDeps(selected))), [selected]);
   const search = useMemo(() => (selected === null ? null : new SearchModel(searchDeps(selected))), [selected]);
   const categories = useMemo(() => (selected === null ? null : new CategoriesModel(categoriesDeps(selected))), [selected]);
   const stats = useMemo(() => (selected === null ? null : new EmbeddingStats(embeddingStatsDeps(selected))), [selected]);
+  // The work tabs appear when there is something in them, bursting in while the Scan tab is looked at (tabReveal.ts).
+  const reveal = useTabReveal(selected, page.revealFacts, duplicates, page.duplicatesStep, tab);
+  const revealView = useRevealView(reveal);
+  useSpinningTabIcon(page.tabIconSpinning, revealView.waiting);
   useEffect(() => {
     if (stats === null) return;
     let alive = true;
@@ -129,6 +150,11 @@ function Review() {
   }, [search, categories, refreshKey]);
   // Clutter's categories are worked out without waiting for its tab, while the background page is free. After the
   // effect above, so a first start that comes with a finished scan or analysis reads the library once, not twice.
+  const { analysing } = page;
+  useEffect(() => {
+    categories?.setAnalysing(analysing);
+    search?.setAnalysing(analysing);
+  }, [categories, search, analysing]);
   const { backgroundIdle } = page;
   useEffect(() => {
     categories?.backgroundIdle(backgroundIdle);
@@ -207,9 +233,13 @@ function Review() {
         )}
       </header>
       <nav className="tabs" ref={tabs}>
-        {WORK_TABS.map((t) => (
+        {reveal.shownTabs(page.workTabs).map((t) => (
           <Fragment key={t}>
-            <button tabIndex={-1} className={t === tab ? 'tab selected' : 'tab'} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>{page.tabLabels[t]}</button>
+            <button tabIndex={-1} className={`${t === tab ? 'tab selected' : 'tab'}${reveal.playing(t) ? ` reveal-burst reveal-${t}` : ''}`} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>
+              {page.tabLabels[t]}
+              {reveal.isNew(t) && <span className="new-dot" role="img" aria-label="New" />}
+              {reveal.playing(t) && <Sparkles />}
+            </button>
             {t === 'categories' && <span className="page-tabs-slot" ref={setPageTabsSlot} />}
           </Fragment>
         ))}
@@ -231,17 +261,16 @@ function Review() {
       ) : (
         <>
           {opened.has('duplicates') && duplicates && stats && (
-            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} onSearchLike={searchLike} />
+            <Duplicates review={duplicates} stats={stats} active={tab === 'duplicates'} refreshKey={refreshKey} analysisStep={page.duplicatesStep} account={selected!} protection={page.protection} openScan={() => open('scan')} onSearchLike={searchLike} />
           )}
           {opened.has('categories') && categories && stats && (
-            <Categories model={categories} stats={stats} active={tab === 'categories'} tabsSlot={pageTabsSlot} openTab={() => open('categories')} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} />
+            <Categories model={categories} stats={stats} active={tab === 'categories'} tabsSlot={pageTabsSlot} openTab={() => open('categories')} account={selected!} protection={page.protection} openScan={() => open('scan')} openSettings={openSettings} />
           )}
-          {opened.has('search') && search && stats && <Search model={search} stats={stats} active={tab === 'search'} protectionText={page.protectionText} openScan={() => open('scan')} openSettings={openSettings} />}
+          {opened.has('search') && search && stats && <Search model={search} stats={stats} active={tab === 'search'} account={selected!} protection={page.protection} openScan={() => open('scan')} />}
           {opened.has('scan') && (
             <ScrollFrame className="scan-tab" active={tab === 'scan'}>
               <UsageCard place="question" />
-              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" />}
-              <ProtectionLine text={page.protectionText} openSettings={openSettings} />
+              {job !== undefined && analysis !== undefined && <ScanCard account={selected} scan={job} analysis={analysis} report={report} surface="tab" shown={{ duplicates: isThere(revealView.state.duplicates), clutter: isThere(revealView.state.categories) }} />}
               {page.otherAccounts.length > 0 && (
                 <section className="card other-accounts">
                   <h2>Other accounts on this computer</h2>

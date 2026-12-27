@@ -222,6 +222,8 @@ const photosOpened = () => vi.waitFor(() => expect(requests('app-open-photos')).
 
 beforeEach(() => {
   vi.resetModules();
+  vi.spyOn(window, 'close').mockImplementation(() => {}); // the popup closes itself after opening the review tab
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true); // the person is at the browser (the tabs burst in only then)
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.stubGlobal('indexedDB', new IDBFactory()); // each test its own saved data
@@ -398,7 +400,9 @@ describe('the pages draw', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     const allProtected = 'Never trashed: favourites, photos in an album and archived photos.';
-    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Scan complete', allProtected);
+    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Scan complete');
+    // What is left out is said on Duplicates, Clutter and Search, not on the Scan tab (the user, 2026-12-27).
+    expect(root.textContent).not.toContain(allProtected);
     expect(root.querySelector('h1')?.textContent).toBe('Photo Cleaner');
     // The Scan tab holds the scan only: the choices, diagnostics, erasing and the version are in Settings.
     expect(root.textContent).not.toContain('Never trash photos that are');
@@ -409,14 +413,25 @@ describe('the pages draw', () => {
 
     await click(root, 'Duplicates');
     await vi.waitFor(() => expect(root.querySelectorAll('.duplicates:not([hidden]) .tiles > *')).toHaveLength(3), { timeout: 3_000 });
-    await shows(root, 'D · Trash selected');
-    // Each tab says what is left out on one line under what the page is (the user, 2026-12-07: in step across the tabs).
-    expect(root.querySelector('.duplicates:not([hidden]) .left-out > .protection-line')?.textContent).toBe(`${allProtected} Change`);
+    await shows(root, 'D · Trash marked');
+    // Duplicates, Clutter and Search show the same padlocks for what is never trashed (one component), in the corner.
+    expect(root.querySelector('.duplicates:not([hidden]) .protect-corner .protect-row')?.textContent).toContain('Photo protection:');
+    expect([...root.querySelectorAll('.duplicates:not([hidden]) .protect-icon')].map((i) => i.getAttribute('aria-label'))).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: protected']);
+    // What a duplicate is waits behind a link under the group count, and opens under it.
+    expect(root.textContent).not.toContain('Photos count as duplicates when');
+    await click(root, 'How are duplicates found?');
+    await shows(root, 'Photos count as duplicates when they are at least');
+    await click(root, 'How are duplicates found?');
+    expect(root.textContent).not.toContain('Photos count as duplicates when');
 
     await click(root, 'Search more like these');
     await vi.waitFor(() => expect(root.querySelectorAll('.search-results .search-tile').length).toBeGreaterThan(0), { timeout: 3_000 });
     await shows(root, 'More like:');
-    expect(root.querySelector('.search:not([hidden]) .left-out > .protection-line')?.textContent).toBe(`${allProtected} Change`);
+    // Search shows what is never trashed as a padlock per kind, shut while the kind is protected, and what that means.
+    expect(root.querySelector('.search:not([hidden]) .protect-reveal')?.textContent).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
+    expect(root.querySelector('.search:not([hidden]) .protect-row')?.textContent).toContain('Photo protection:');
+    const locks = () => [...root.querySelectorAll('.search:not([hidden]) .protect-icon')].map((i) => `${i.getAttribute('aria-label')}`);
+    expect(locks()).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: protected']);
     // How clicks select is said on each photo, not at the top, as on a Clutter page.
     expect(root.textContent).not.toContain('Click to select');
     expect(root.querySelector<HTMLElement>('.search-results .search-tile-image')!.title).toBe('Click to select, Ctrl/Cmd-click to add or remove a photo, Shift-click to select a range');
@@ -439,7 +454,7 @@ describe('the pages draw', () => {
     await scannedAndAnalysed(indexedDB, 2);
     const root = await open('review', '?account=account-a');
     await click(root, 'Duplicates');
-    await shows(root, '2 photos are not analysed yet', 'D · Trash selected');
+    await shows(root, '2 photos are not analysed yet', 'D · Trash marked');
   });
 
   it('each page beats to the service worker while shown, the review tab as its open tab, and stops when taken down (freezes)', async () => {
@@ -448,8 +463,9 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(ports.map((p) => [p.name, p.posted[0]])).toEqual([['photo-cleaner-heartbeat', { kind: 'beat', surface: 'popup', visible: true }]]));
     for (const mounted of roots.splice(0)) mounted.unmount();
     expect(ports[0]!.disconnected).toBe(true);
+    await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
-    await shows(root, 'Scan library');
+    await shows(root, 'Scan complete');
     await vi.waitFor(() => expect(ports[1]?.posted[0]).toEqual({ kind: 'beat', surface: 'scan', visible: true }));
     await click(root, 'Search');
     // One port for the page, whichever tab shows; the next beat names the tab.
@@ -457,13 +473,31 @@ describe('the pages draw', () => {
     expect(ports).toHaveLength(2);
   });
 
-  it('review tab before any scan: every tab says what to do first', async () => {
+  it('review tab before any scan: the Scan button alone, no other tabs, no steps and no protection line; pressing it starts the scan and the tabs come', async () => {
     const root = await open('review', '?account=account-a');
     await shows(root, 'Scan library');
-    await click(root, 'Duplicates');
-    await shows(root, 'Open Scan');
+    const tabs = () => [...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    expect(tabs()).toEqual(['Scan (needed)', 'Settings']);
+    expect(root.querySelector('.scan-card.first-run .first-run-button')?.textContent).toBe('Scan library');
+    expect(root.querySelectorAll('.scan-step')).toHaveLength(0);
+    expect(root.textContent).not.toContain('Never trashed');
+    await click(root, 'Scan library');
+    await shows(root, 'Read your library', 'Find duplicates and clutter');
+    // Nothing to look at yet: the work tabs stay away until there is something in them (shared/tabReveal.ts).
+    expect(tabs()).toEqual(['Scan (scanning)', 'Settings']);
+    // 1,000 photos analysed: Search and Clutter burst in, with sparks, while the Scan tab is looked at; Duplicates waits for a group.
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 5_000, analysed: 1_000, newPhotos: 5_000, newAnalysed: 1_000 }, NOW));
+    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
+    expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(2);
+    expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
+    // Each new tab wears a pulsing dot until it is opened, except Search, which never does.
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
+    expect(root.querySelector('nav.tabs .new-dot')!.parentElement!.textContent).toBe('Clutter');
     await click(root, 'Search');
-    await shows(root, 'Open Scan');
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
+    await click(root, 'Clutter');
+    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(0);
   });
 
   it('after the data was erased the review tab says so, and offers erasing even with no account signed in', async () => {
@@ -536,7 +570,7 @@ describe('clicks and keys reach what they should', () => {
     const root = await duplicatesShown();
     await vi.waitFor(() => expect(focusedTile(dupTiles(root))).toBe(0));
     await shows(root, '2 of 3 photos selected for the trash');
-    expect([...root.querySelectorAll('.duplicates .buttons > button')].slice(0, 2).map((b) => b.textContent)).toEqual(['D · Trash selected', 'Space · Trash']);
+    expect([...root.querySelectorAll('.duplicates .buttons > button')].slice(0, 2).map((b) => b.textContent)).toEqual(['D · Trash marked', 'Space · Trash']);
     // Space is a checkbox of the outlined photos: empty on the first, a favourite that is always kept.
     const markBox = () => root.querySelector<HTMLElement>('.duplicates [role="checkbox"]')!;
     expect(markBox().getAttribute('aria-checked')).toBe('false');
@@ -861,7 +895,7 @@ describe('clicks and keys reach what they should', () => {
     press('h', root.querySelector('input[type="search"]')!);
     press('Delete');
     await click(root, 'Oldest');
-    await vi.waitFor(() => expect(root.querySelector('.search button[aria-pressed="true"]')!.textContent).toBe('Oldest'));
+    await vi.waitFor(() => expect(root.querySelector('.search-body button[aria-pressed="true"]')!.textContent).toBe('Oldest'));
     expect(root.querySelector('.search [role="alertdialog"]')).toBeNull();
     expect(searchTiles(root)).toHaveLength(before);
     await click(root, 'H · Hide from results');
@@ -998,28 +1032,39 @@ describe('clicks and keys reach what they should', () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('review', '?account=account-a');
     await shows(root, 'Eligible5');
-    root.querySelector<HTMLButtonElement>('.scan-tab .protection-line button')!.click();
+    await click(root, 'Search'); // it is drawn once opened: it says what is protected
+    await click(root, 'Settings');
     const favourites = await vi.waitFor(() => {
-      const box = root.querySelector<HTMLInputElement>('.settings-tab:not([hidden]) .protection-card input[type="checkbox"]');
+      const box = root.querySelector<HTMLButtonElement>('.settings-tab:not([hidden]) .protection-card button.protect-kind');
       expect(box).not.toBeNull();
       return box!;
     });
-    expect(favourites.checked).toBe(true);
+    expect(favourites.textContent).toBe('Favourites');
+    expect(favourites.getAttribute('aria-pressed')).toBe('true');
+    // In Settings what the padlocks mean is always showing, under the title.
+    expect(root.querySelector('.settings-tab .protection-card .protect-reveal.always .protect-text')?.textContent).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
 
     favourites.click();
-    await shows(root, 'Eligible6', 'Never trashed: photos in an album and archived photos.');
+    await shows(root, 'Eligible6');
+    // Search's padlocks follow: favourites open, and what that means is said.
+    await vi.waitFor(() => expect(root.querySelector('.search .protect-text')?.textContent).toBe('Archived photos and photos in albums won’t be offered for trashing'));
     expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: false, albums: true, archived: true });
     favourites.click();
-    await shows(root, 'Eligible5', 'Never trashed: favourites, photos in an album and archived photos.');
+    await shows(root, 'Eligible5');
 
-    await click(root, 'Duplicates');
-    const change = await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('.duplicates:not([hidden]) .protection-line button');
-      expect(button).not.toBeNull();
-      return button!;
-    });
-    change.click();
-    await vi.waitFor(() => expect(root.querySelector('.settings-tab')?.hasAttribute('hidden')).toBe(false));
+    // Clicking a kind's padlock and name on Search sets the same choices, that kind only.
+    await click(root, 'Search');
+    const kind = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.search:not([hidden]) button.protect-kind')].find((b) => b.textContent === name)!;
+    const states = () => [...root.querySelectorAll('.search .protect-icon')].map((i) => i.getAttribute('aria-label'));
+    kind('Albums').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: protected', 'Archive: protected', 'Albums: not protected']));
+    expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: true, albums: false, archived: true });
+    kind('Favourites').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: not protected', 'Archive: protected', 'Albums: not protected']));
+    kind('Archive').click();
+    await vi.waitFor(() => expect(states()).toEqual(['Favourites: not protected', 'Archive: not protected', 'Albums: not protected']));
+    expect(root.querySelector('.search .protect-text')?.textContent).toBe('All photos can be suggested for trashing');
+    expect(await new IndexedDbPreferences(indexedDB).protection('account-a')).toEqual({ favourites: false, albums: false, archived: false });
 
     await click(root, 'Scan');
     await click(root, 'Check for new photos');
@@ -1076,6 +1121,8 @@ describe('clicks and keys reach what they should', () => {
     expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Open in tab ↗']);
     await click(root, 'Open in tab');
     expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: null }]);
+    // Firefox leaves the popup open after the tab opens; Chrome closes it itself: so it closes itself, once the request is sent.
+    await vi.waitFor(() => expect(window.close).toHaveBeenCalledTimes(1));
   });
 
   it('popup: with groups waiting its button offers to review them, opening the review tab on Duplicates', async () => {
@@ -1385,7 +1432,7 @@ describe('clicks and keys reach what they should', () => {
     const reading = startScanJob('account-a', NOW);
     await jobs.update(reading.id, () => reading);
     const root = await open(page, page === 'review' ? '?account=account-a' : undefined);
-    await shows(root, 'Read your library', 'Analyse photos', 'Full speed');
+    await shows(root, 'Read your library', 'Find duplicates and clutter', 'Full speed');
     const steps = () => [...root.querySelectorAll<HTMLElement>('.scan-step')];
     expect(steps()).toHaveLength(2);
     expect(steps()[0].getAttribute('aria-current')).toBe('step');
@@ -1407,6 +1454,43 @@ describe('clicks and keys reach what they should', () => {
     expect(checkbox().checked).toBe(true);
     checkbox().click();
     await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({ status: 'running', fullSpeed: false }));
+  });
+
+  it.each(['popup', 'review'] as const)('%s: while photos are analysed there is no bar and no total; the review tab shows the finder and says to start now, the popup neither', async (page) => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
+      ...NO_ANALYSIS, stage: 'analysing', detail: 140, photos: 600, newPhotos: 600, newAnalysed: 120, analysed: 120,
+    }, NOW));
+    const root = await open(page, page === 'review' ? '?account=account-a' : undefined);
+    await shows(root, '120 photos checked');
+    expect(root.textContent).not.toContain('of 600');
+    expect(root.querySelector('.scan-step .bar')).toBeNull();
+    if (page === 'review') {
+      expect(root.querySelector('.finder .finder-lens')).not.toBeNull();
+      expect(root.querySelector('.step-hint')?.textContent).toContain('You don’t have to wait');
+    } else {
+      expect(root.querySelector('.finder')).toBeNull();
+      expect(root.querySelector('.step-hint')).toBeNull();
+    }
+  });
+
+  it('review tab: where each photo\'s time goes is behind a small speed icon, shown when it is pressed', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
+      ...NO_ANALYSIS, stage: 'analysing', detail: 140, photos: 600, newPhotos: 600, newAnalysed: 120, analysed: 120, photosPerSecond: 3, perPhotoMs: { ai: 325, fingerprint: 325, faces: 86, preview: 1, save: 3, pace: 1, other: 0 },
+    }, NOW));
+    const root = await open('review', '?account=account-a');
+    await shows(root, '120 photos checked · 20% · 3.0 photos a second');
+    expect(root.textContent).not.toContain('Per photo (ms)');
+    const icon = root.querySelector<HTMLButtonElement>('button.speed-icon')!;
+    expect(icon.getAttribute('aria-expanded')).toBe('false');
+    icon.click();
+    await shows(root, 'Per photo (ms): AI 325');
+    expect(icon.getAttribute('aria-expanded')).toBe('true');
+    icon.click();
+    await vi.waitFor(() => expect(root.textContent).not.toContain('Per photo (ms)'));
   });
 
   it.each(['popup', 'review'] as const)('%s: the protection report stays in step 1 with the analysis detail beside its scan times, and Resume stays at the top', async (page) => {
@@ -1785,6 +1869,10 @@ describe('the Categories tab', () => {
 
     await jobs.update(jobId('analysis', 'account-a'), (job) => endJob(job!, 'completed', null, NOW));
     await vi.waitFor(() => expect(shippedReads.count).toBe(1), { timeout: 3_000 });
+    // Clutter was due while someone was on Duplicates: it waits for them to look at Scan, then bursts in.
+    expect([...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent)).not.toContain('Clutter');
+    await click(root, 'Scan');
+    await vi.waitFor(() => expect([...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent?.trim())).toContain('Clutter'), { timeout: 3_000 });
     await click(root, 'Clutter');
     await shows(root, 'Probably clutter', 'A few more');
     expect(shippedReads.count).toBe(1);
@@ -1792,7 +1880,7 @@ describe('the Categories tab', () => {
 
   it('the list: arrows and Enter open "A few more" and a category, with its surest photos; Review opens its review page, the Clutter tab comes back, Esc doesn’t', async () => {
     const root = await categoriesShown();
-    expect(root.querySelector('.categories:not([hidden]) .list-head > .protection-line')?.textContent).toBe('Never trashed: favourites, photos in an album and archived photos. Change');
+    expect(root.querySelector('.categories:not([hidden]) .protect-corner .protect-row')?.textContent).toContain('Photo protection:');
     press('Enter'); // the first fold: the clutter's "A few more"
     await vi.waitFor(() => expect(fold(root, 'Receipts')).toBeDefined());
     expect(fold(root, 'Receipts')!.querySelector('.fold-head')!.textContent).toContain('3 photos · 1 protected');

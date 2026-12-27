@@ -26,6 +26,8 @@ import { PreviewFailures } from './previewFailures';
 export interface Embedder {
   /** Downloads (first time) and prepares the model; [onProgress] gets 0–1, only while it downloads. */
   load(onProgress: (fraction: number) => void): Promise<void>;
+  /** After [load]: whether it had to download the model's files (false: they were already on this computer). */
+  readonly downloaded?: boolean;
   /** An L2-normalised fingerprint of [image] at [detail]. */
   embed(image: RgbaImage, detail: Detail): Promise<Float32Array>;
 }
@@ -96,6 +98,11 @@ export interface AnalysisDeps {
   sleep?: (ms: number) => Promise<void>;
   shouldStop: () => Promise<boolean>;
   /**
+   * Asked when the AI fails before getting anywhere: true lets a fresh background page (a new graphics connection) try, as after
+   * real progress. The answer must be true only now and then, so a page that fails again straight away still pauses.
+   */
+  takeFreshStart?: () => boolean;
+  /**
    * Called before each photo with how long the last one took: waits as gentle mode asks (slower
    * while the computer is in use, not at all on battery), saying why through [show] while it
    * waits, and null when going at full speed.
@@ -112,6 +119,8 @@ export interface AnalysisDeps {
    * instead of from 0 of the photos left. Null for a new job.
    */
   newPhotosThisJob?: number | null;
+  /** And how many of them were done before this run (with [newPhotosThisJob], the job's progress carried on). */
+  newAnalysedThisJob?: number;
 }
 
 /** [why]: usage's fixed reason (shared/usage.ts' PAUSE_REASONS). */
@@ -133,14 +142,22 @@ class AiFailure extends Error {
 export const AI_FAILED_TEXT = 'The AI stopped working on the graphics card. What was analysed is kept, and nothing in your library was changed. Resume to try again; if it keeps happening, update the graphics driver or restart the computer.';
 
 /**
- * Photos this run must have analysed before an AI failure for a fresh start to be tried by itself:
- * an AI that fails again straight away pauses, instead of restarting over and over.
+ * Photos this run must have analysed before an AI failure for a fresh start to be tried by itself; before that, only when
+ * [AnalysisDeps.takeFreshStart] says so (once in a while): an AI that fails again straight away pauses, instead of
+ * restarting over and over.
  */
 export const PHOTOS_BEFORE_RESTART = 20;
 
 const MAX_PAGE_ATTEMPTS = 3;
 /** The AI model failed to download or start for a reason it didn't explain itself (details in the log). */
 export const MODEL_FAILED_TEXT = 'The AI model could not be downloaded or started. Check the internet connection, then resume.';
+/**
+ * The browser ran out of memory for the AI (seen when the browser's own processes had taken nearly all of the computer's memory
+ * after hours of use and many extension reloads). Not a fault of the AI or the library: closing tabs or restarting the browser frees it.
+ */
+export const OUT_OF_MEMORY_TEXT = 'The computer ran out of memory for the AI. Nothing in your library was changed. Close other tabs or programs, or restart the browser, then resume.';
+/** The model's files were not downloaded this time, so a failure is not about the network. */
+export const MODEL_START_FAILED_TEXT = 'The AI model could not be started on the graphics card. Resume to try again; if it keeps happening, reload Photo Cleaner in the browser’s extensions page, or restart the browser.';
 const MAX_RATE_LIMITS = 3;
 const RATE_LIMIT_WAIT_MS = 30_000;
 /**
@@ -219,7 +236,9 @@ class AnalysisSession {
     this.photos = newestFirst(snapshot.items);
     this.photoKeys = new Set(this.photos.keys());
     this.usageTotal = this.photoKeys.size;
-    this.progress = { ...NO_ANALYSIS, photos: this.photoKeys.size };
+    // A resumed job keeps counting from where it was, also when this run stops before the first photo (the AI model fails to
+    // start): its progress is saved as it stands, and starting from nothing here made the next resume begin again at 0%.
+    this.progress = { ...NO_ANALYSIS, photos: this.photoKeys.size, newPhotos: this.deps.newPhotosThisJob ?? null, newAnalysed: this.deps.newAnalysedThisJob ?? 0 };
     if (this.photoKeys.size === 0) {
       emitUsage({ name: 'analysis_started', params: { work_kind: 'no_work' } }, `${this.usageKey}:started`);
       await this.emit(true);
@@ -269,17 +288,17 @@ class AnalysisSession {
     } catch (e) {
       if (e instanceof UserStop) return { kind: 'stopped' };
       if (e instanceof AiFailure) {
-        const restart = this.embeddedThisRun >= PHOTOS_BEFORE_RESTART;
+        const restart = this.embeddedThisRun >= PHOTOS_BEFORE_RESTART || (this.deps.takeFreshStart?.() ?? false);
         const why = modelFailureReason(e.cause);
         // A fresh start after real progress carries on unseen: not a failure the person meets, so not feature_failed
         // (the owner's error alert), but counted, so a restart that comes back often still shows. (The engine keeps
         // the error in the problem log.)
         emitUsage(restart ? { name: 'analysis_restarted', params: {} } : { name: 'feature_failed', params: { feature: 'analysis', reason: why } });
         if (!restart) {
-          this.progress = { ...this.progress, notice: AI_FAILED_TEXT, waiting: null };
+          this.progress = { ...this.progress, notice: why === 'out_of_memory' ? OUT_OF_MEMORY_TEXT : AI_FAILED_TEXT, waiting: null };
           await this.emit(true);
         }
-        return { kind: 'ai failed', reason: AI_FAILED_TEXT, restart, error: e.cause, why };
+        return { kind: 'ai failed', reason: why === 'out_of_memory' ? OUT_OF_MEMORY_TEXT : AI_FAILED_TEXT, restart, error: e.cause, why };
       }
       if (e instanceof Pause) {
         this.progress = { ...this.progress, notice: e.message, waiting: null, googleProblem: e.googleProblem };
@@ -310,7 +329,8 @@ class AnalysisSession {
       // No graphics card access, no disk space, no network for the download: say why, resumable. Usage gets which
       // (network, storage_full, model…) and the problem log the error, for Copy diagnostics.
       const why = reportModelFailure('analysis', 'analysis: loading the AI model', e);
-      throw new Pause(plainMessage(e, MODEL_FAILED_TEXT), why);
+      const fallback = why === 'out_of_memory' ? OUT_OF_MEMORY_TEXT : this.deps.embedder.downloaded === false ? MODEL_START_FAILED_TEXT : MODEL_FAILED_TEXT;
+      throw new Pause(plainMessage(e, fallback), why);
     } finally {
       this.stats.add('modelMs', this.now() - loading);
     }
