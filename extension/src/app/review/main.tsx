@@ -155,6 +155,11 @@ function Review() {
     categories?.setAnalysing(analysing);
     search?.setAnalysing(analysing);
   }, [categories, search, analysing]);
+  // Clutter is sorted again at milestones of the analysis (categories/milestones.ts), not only when it ends.
+  const analysedCount = page.revealFacts?.analysed ?? 0;
+  useEffect(() => {
+    categories?.analysisProgress(analysedCount);
+  }, [categories, analysedCount]);
   const { backgroundIdle } = page;
   useEffect(() => {
     categories?.backgroundIdle(backgroundIdle);

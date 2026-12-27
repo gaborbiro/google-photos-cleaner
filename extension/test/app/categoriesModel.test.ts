@@ -1201,6 +1201,50 @@ describe('ready before the tab is opened (the user, 2026-12-07)', () => {
     expect(fake.loads).toBe(2);
   });
 
+  it('sorts at milestones while the analysis runs, tab opened or not, and not at every batch', async () => {
+    const fake = new FakeCategories();
+    const model = new CategoriesModel(fake.deps());
+    model.backgroundIdle(false);
+    model.setAnalysing(true);
+    model.analysisProgress(999);
+    await settle();
+    expect(fake.sorts).toBe(0);
+    model.analysisProgress(1_000);
+    await settle();
+    expect(fake.sorts).toBe(1);
+    expect(fake.reuses).toEqual([false]);
+    expect(model.getView().clutter!.folds.map((f) => f.name)).toEqual(['Receipts', 'A few more']);
+    // Photos are analysed meanwhile: nothing until a step (1,000 under 10,000 photos) has passed since the sorting.
+    fake.photos.delete(mk('h-1'));
+    model.analysisProgress(1_999);
+    await settle();
+    expect(fake.sorts).toBe(1);
+    model.analysisProgress(2_000);
+    await settle();
+    expect(fake.sorts).toBe(2);
+    expect(fake.reuses).toEqual([false, false]);
+  });
+
+  it('does not sort at a milestone when the analysis is not running, and does not try a failing sorting at every batch', async () => {
+    const fake = new FakeCategories();
+    const model = new CategoriesModel(fake.deps());
+    model.analysisProgress(5_000);
+    await settle();
+    expect(fake.loads).toBe(0);
+    model.setAnalysing(true);
+    fake.failLoad = true;
+    model.analysisProgress(1_000);
+    await settle();
+    expect(fake.loads).toBe(1);
+    model.analysisProgress(1_100);
+    model.analysisProgress(1_900);
+    await settle();
+    expect(fake.loads).toBe(1);
+    model.analysisProgress(2_000);
+    await settle();
+    expect(fake.loads).toBe(2);
+  });
+
   it('opening Clutter starts at once whatever runs, and from then on follows every change, as before', async () => {
     const fake = new FakeCategories();
     const model = new CategoriesModel(fake.deps());

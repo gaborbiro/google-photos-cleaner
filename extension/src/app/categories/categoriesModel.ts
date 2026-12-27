@@ -21,6 +21,7 @@ import { TILE_SIZES, type SearchBlocked } from '../search/searchModel';
 import type { NewChoice } from './choices';
 import type { KeptBy } from '../shared/kept';
 import { HARD_TO_SAY, type Place } from './places';
+import { sortingDue } from './milestones';
 import type { Face } from '../ai/faces';
 import type { Quality } from '../ai/quality';
 import { historyView, recentBatches, restorableFrom, type HistoryView } from './history';
@@ -500,6 +501,10 @@ export class CategoriesModel {
   private momentOf = new Map<MediaKey, number>();
   /** The photo keys the categories were last worked out for: they are worked out again when these change. */
   private sortedFor: string | null = null;
+  /** How many photos the last sorting covered (0 before the first), for [analysisProgress]'s milestones. */
+  private sortedCount = 0;
+  /** How many photos were analysed when a milestone last started a sorting. */
+  private triedAt = 0;
   /** The photos kept now, in any tab: as read with the library, and changed at once by K here. */
   private kept = new Set<MediaKey>();
   private batchList: Batch[] = [];
@@ -643,6 +648,21 @@ export class CategoriesModel {
     this.publish();
   }
 
+  /**
+   * [analysed] photos are analysed now, while the analysis runs. At a milestone ([sortingDue]: a tenth of the library,
+   * never under 1,000 photos, since the last sorting) the categories are worked out again, tab opened or not, so Clutter
+   * grows with the analysis. Not while a read is on, which takes what is analysed by then.
+   */
+  analysisProgress(analysed: number): void {
+    if (!this.analysing || this.loadingNow) return;
+    // Counted from the last try too, so a failing sorting is tried again at the next milestone, not at every batch.
+    if (!sortingDue(analysed, Math.max(this.sortedCount, this.triedAt), this.library?.photosInLibrary ?? 0)) return;
+    this.triedAt = analysed;
+    this.started = true;
+    this.analysisChanged = true;
+    void this.reload();
+  }
+
   backgroundIdle(idle: boolean): void {
     this.idle = idle;
     if (idle) this.beginOrCatchUp();
@@ -754,6 +774,7 @@ export class CategoriesModel {
           this.places = new Map(places.map((p) => [p.mediaKey, p]));
           this.momentOf = new Map(moments.flatMap((keys, i) => keys.map((k) => [k, i] as const)));
           this.sortedFor = keys;
+          this.sortedCount = library.photos.size;
         }
       }
       this.failure = null;
