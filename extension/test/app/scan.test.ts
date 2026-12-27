@@ -1042,3 +1042,37 @@ describe('album lanes that adapt, and pages saved while the next is read', () =>
     });
   });
 });
+
+describe('the pause between requests', () => {
+  /** Every request takes [requestMs] on a clock that only requests and sleeps move. */
+  const timed = async (requestMs: number, pacingMs: number) => {
+    const source = standardAccount();
+    let clock = NOW;
+    const sleeps: number[] = [];
+    for (const name of ['status', 'libraryPage', 'favouritesPage', 'archivePage', 'albumsPage', 'albumItemsPage', 'documentAlbums', 'documentAlbumPage'] as const) {
+      const original = (source as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!.bind(source);
+      (source as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
+        clock += requestMs;
+        return original(...a);
+      };
+    }
+    const outcome = await runScan({
+      account: 'account-a', source, store: newStore(), policy: { ...TEST_POLICY, pacingMs },
+      now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; }, shouldStop: async () => false, onProgress: async () => {},
+    });
+    expect(outcome).toEqual({ kind: 'completed' });
+    return sleeps.filter((ms) => ms > 0);
+  };
+
+  it('waits for nothing when the request itself took longer than the pause', async () => {
+    expect(await timed(800, 300)).toEqual([]);
+  });
+
+  it('waits only for what is left of the pause after a quicker request', async () => {
+    const sleeps = await timed(100, 300);
+    expect(sleeps.length).toBeGreaterThan(0);
+    // 200 after a request of 100 ms; 100 after the screenshots read's first request, which looks the album up first (two calls).
+    expect(Math.max(...sleeps)).toBe(200);
+    expect(sleeps.every((ms) => ms === 200 || ms === 100)).toBe(true);
+  });
+});

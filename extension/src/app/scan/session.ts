@@ -23,6 +23,12 @@ import { SCREENSHOTS_DOCUMENT_KIND, SourceError, waitingForPhotosText, waitsForP
  * lanes; a rate limit from Google halves the lanes and holds all of them (see [ScanSession.holdUntilMs]).
  */
 export interface ScanPolicy extends LanePolicy {
+  /**
+   * The least time between the starts of two requests of one stream (the library read, or one album lane). Counted
+   * from the start of the earlier request, so a request that took longer than this is followed by none waiting.
+   * (Until 2026-12-27 it was a pause before every request on top of the request's own time; in the hidden page the
+   * browser stretched each pause to a second, and the waits were as long as the requests.)
+   */
   pacingMs: number;
   maxTransientRetries: number;
   transientBaseDelayMs: number;
@@ -117,6 +123,11 @@ class ScanStop extends Error {
 
 class UserStop extends Error {}
 
+/** When a stream of requests (the library read, or one album lane) last started a request: see [ScanPolicy.pacingMs]. */
+class Pacer {
+  lastStartMs: number | null = null;
+}
+
 /** Thrown into the other album lanes once one lane has failed, so they stop at their next request. */
 class LaneAborted extends Error {}
 
@@ -163,6 +174,8 @@ class ScanSession {
   private fillLanes: (() => void) | null = null;
   /** After Google limited requests: no lane sends anything before this time. */
   private holdUntilMs = 0;
+  /** The pacer of the phases that read one page after another. */
+  private readonly mainPacer = new Pacer();
   /** Progress reports go out one at a time, so a late, older one never follows a newer one. */
   private progressChain: Promise<void> = Promise.resolve();
 
@@ -374,13 +387,14 @@ class ScanSession {
     let read = 0;
     const lanes: Promise<void>[] = [];
     const lane = async (): Promise<void> => {
+      const pacer = new Pacer();
       try {
         for (;;) {
           if (this.laneFailure !== null || active > tuner.lanes) return;
           const next = queue.shift();
           if (next === undefined) return;
           try {
-            await this.readAlbum(next);
+            await this.readAlbum(next, pacer);
             read++;
           } catch (error) {
             this.laneFailure ??= { error };
@@ -414,7 +428,7 @@ class ScanSession {
     if (failure !== null) throw failure.error;
   }
 
-  private async readAlbum(status: AlbumStatus): Promise<void> {
+  private async readAlbum(status: AlbumStatus, pacer: Pacer): Promise<void> {
     const album = status.album;
     try {
       await this.pagedPages('ALBUM_MEMBERS', album.albumKey, 'album contents', {
@@ -426,6 +440,7 @@ class ScanSession {
         save: (page) => this.deps.store.savePage(this.run.id, { phase: 'ALBUM_MEMBERS', albumKey: album.albumKey, entries: page.entries }, page.nextPageToken),
         // Saving a page takes place while the pause before the next request runs: it is not waited for.
         overlapSave: true,
+        pacer,
       });
     } catch (e) {
       if (e instanceof RpcFailed) {
@@ -494,6 +509,7 @@ class ScanSession {
       fetch: async (token) => ({ nextPageToken: await fetchAndSave(token) }),
       save: async () => {},
       overlapSave: false,
+      pacer: this.mainPacer,
     });
   }
 
@@ -509,7 +525,7 @@ class ScanSession {
     phase: ScanPhase,
     scope: string,
     label: ScanRead,
-    io: { fetch: (token: string | null) => Promise<P>; save: (page: P) => Promise<void>; overlapSave: boolean },
+    io: { fetch: (token: string | null) => Promise<P>; save: (page: P) => Promise<void>; overlapSave: boolean; pacer: Pacer },
   ): Promise<void> {
     const cursor = await this.deps.store.cursor(this.run.id, phase, scope);
     if (cursor?.completed) return;
@@ -532,7 +548,7 @@ class ScanSession {
           const candidate = await io.fetch(token);
           refuseRepeatedPageToken(seenTokens, candidate.nextPageToken, label);
           return candidate;
-        });
+        }, io.pacer);
       } catch (e) {
         await finishSaving();
         if (!(e instanceof RpcFailed)) throw e;
@@ -565,7 +581,7 @@ class ScanSession {
 
   // --- request policy ---
 
-  private async request<T>(label: ScanRead, block: () => Promise<T>): Promise<T> {
+  private async request<T>(label: ScanRead, block: () => Promise<T>, pacer: Pacer = this.mainPacer): Promise<T> {
     let transientFailures = 0;
     let rateLimits = 0;
     let rpcFailures = 0;
@@ -574,8 +590,12 @@ class ScanSession {
       if (this.laneFailure !== null) throw new LaneAborted();
       const held = this.holdUntilMs - this.now();
       if (held > 0) await this.wait(label, held);
-      await this.wait(label, this.policy.pacingMs);
+      if (pacer.lastStartMs !== null) {
+        const remaining = this.policy.pacingMs - (this.now() - pacer.lastStartMs);
+        if (remaining > 0) await this.wait(label, remaining);
+      }
       const start = this.now();
+      pacer.lastStartMs = start;
       try {
         const result = await block();
         this.stats.page(label, this.now() - start);
