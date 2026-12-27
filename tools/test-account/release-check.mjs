@@ -7,7 +7,9 @@
 // In order, each as its own script (their output is shown as they go):
 //   1. trash.mjs   the saved shared photos are protected, then trashed and restored through the real queue
 //   2. canary.mjs  an ordinary eligible photo is trashed and restored through the real queue
-//   3. check.mjs   a library read compared with the baseline: last, so it also proves 1 and 2 restored everything
+//   3. resume.mjs  the scan is paused, its Photos tab closed, its background page closed and the extension reloaded
+//   4. erase.mjs   both erases on test2 (small, so it costs nothing to rescan)
+//   5. check.mjs   a library read compared with the baseline: last, so it also proves 1 and 2 restored everything
 // A step that fails doesn't stop the next ones: one run shows everything that is wrong.
 //
 // The commit it tests, and its mark on GitHub, are worked out as for the daily check (release.mjs): the build and its
@@ -29,6 +31,8 @@ const LOCAL = process.argv.includes('--local');
 const STEPS = [
   { name: 'shared-photo trash', script: 'trash.mjs' },
   { name: 'write canary', script: 'canary.mjs' },
+  { name: 'restart and resume', script: 'resume.mjs' },
+  { name: 'erase data (test2)', script: 'erase.mjs' },
   { name: 'library check', script: 'check.mjs' },
 ];
 

@@ -56,6 +56,9 @@ export const SET_ALBUM_PROTECTION = (on) => `(async () => {
 
 export const ALBUM_PROTECTION_IS_ON = `(() => { const b = [...document.querySelectorAll('input[type=checkbox]')].find((b) => /in an album/.test(b.closest('label')?.textContent ?? '')); return b ? b.checked : null; })()`;
 
+/** The protection "in an album" as 'on' or 'off' (until() takes false for "not yet"), null while Settings isn't drawn. */
+export const ALBUM_PROTECTION_STATE = `(() => { const b = [...document.querySelectorAll('input[type=checkbox]')].find((b) => /in an album/.test(b.closest('label')?.textContent ?? '')); return b ? (b.checked ? 'on' : 'off') : null; })()`;
+
 export const SEARCH = (query) => `(async () => {
   const input = document.querySelector('input[type=search]');
   if (!input) return null;
@@ -123,12 +126,12 @@ export async function freshSearch(browser, base, query) {
 }
 
 /**
- * Opens test1's Edge on a fresh copy of the build and returns what a check needs. Throws an error that is not a
+ * Opens [account]'s Edge (test1 unless named) on a fresh copy of the build and returns what a check needs. Throws an error that is not a
  * Failed (it could not run) when the browser doesn't answer or Google Photos is not signed in.
  */
-export async function openAccount() {
-  const { version, copyDir } = await openTestBrowser(ACCOUNT, 'https://photos.google.com/', [`--remote-debugging-port=${PORT}`]);
-  say(`Opened ${ACCOUNT}'s Edge with Photo Cleaner ${version}.`);
+export async function openAccount(account = ACCOUNT) {
+  const { version, copyDir } = await openTestBrowser(account, 'https://photos.google.com/', [`--remote-debugging-port=${PORT}`]);
+  say(`Opened ${account}'s Edge with Photo Cleaner ${version}.`);
   const browser = await connect(PORT).catch((e) => { throw new Error(`Couldn't run: ${e.message}`); });
   try {
     await pause(15_000);
@@ -138,15 +141,15 @@ export async function openAccount() {
     }
   } catch (e) {
     browser.close();
-    await closeBrowser(browserDir(ACCOUNT));
+    await closeBrowser(browserDir(account));
     throw e;
   }
   return { browser, base: `chrome-extension://${extensionId(copyDir)}/review.html`, version };
 }
 
-export async function closeAccount(browser) {
+export async function closeAccount(browser, account = ACCOUNT) {
   browser.close();
-  await closeBrowser(browserDir(ACCOUNT));
+  await closeBrowser(browserDir(account));
 }
 
 /**
@@ -174,6 +177,21 @@ export async function trashAndRestore(search, settings, keys) {
   check(restored.every((s) => s === 'RESTORED'), `The restore ended with ${restored.join(', ')}, not RESTORED.`);
   say('Restored (RESTORED), back in the library.');
 }
+
+/** What a page shows, as text. */
+export const PAGE_TEXT = `document.body.innerText`;
+
+/** Presses the first button whose text is exactly [label] (or matches the pattern [label]) if it is there and enabled; says whether it did. */
+export const CLICK_BUTTON = (label) => `(() => {
+  const want = ${label instanceof RegExp ? label.toString() : JSON.stringify(label)};
+  const b = [...document.querySelectorAll('button')].find((b) => (typeof want === 'string' ? b.textContent.trim() === want : want.test(b.textContent.trim())));
+  if (!b || b.disabled) return false;
+  b.click();
+  return true;
+})()`;
+
+/** Whether a button with that text (or matching that pattern) is on the page, enabled or not. */
+export const HAS_BUTTON = (label) => `[...document.querySelectorAll('button')].some((b) => ${label instanceof RegExp ? `${label.toString()}.test(b.textContent.trim())` : `b.textContent.trim() === ${JSON.stringify(label)}`})`;
 
 /** Runs a check script's body and exits with its code: 0 passed, 1 failed, 2 could not run. */
 export async function main(body, passedText) {

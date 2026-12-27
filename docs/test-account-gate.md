@@ -8,8 +8,9 @@ the laptop hasn't vouched for (the user, 2026-12-18).
 ## How
 
 1. `npm run release-check` (in `tools/test-account`) runs, in order, the shared-photo trash-and-restore check, the write
-   canary (an ordinary eligible photo trashed and restored through the real queue) and the library check (a read
-   compared with the baseline, speed included). A step that fails doesn't stop the next. The daily `npm run check`
+   canary (an ordinary eligible photo trashed and restored through the real queue), restart and resume (a scan paused,
+   its Photos tab closed, its background page closed, the extension reloaded), the two erases on test2 and the library
+   check (a read compared with the baseline, speed included). A step that fails doesn't stop the next. The daily `npm run check`
    alone marks nothing (`--mark` makes it). The run works out which commit it tests (`release.mjs`). It counts for a commit
    only when nothing in the build's sources (`extension`, `features`, `repositories`, the Gradle files) is
    uncommitted, and the build (`extension/dist-app`) was made after the last change to them, and neither changed
@@ -39,6 +40,5 @@ written in the run's summary, as a warning, and in the "Release x.y.z" commit.
 
 - How old the check is: a pass a week ago on the same commit still counts. The daily check would have marked it
   failed since, if Google had changed.
-- Step 2 (the AI analysis from a clean start), Duplicates and Clutter on real-looking pictures, restart and resume,
-  and erasing data: M7's release run, not built yet. (Search, protection and the trash queue are exercised by the
+- Step 2 (the AI analysis from a clean start) and Duplicates and Clutter on real-looking pictures: M7's release run, not built yet. (Search, protection and the trash queue are exercised by the
   two write steps.)

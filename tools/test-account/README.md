@@ -123,9 +123,12 @@ cd tools/test-account
 npm run release-check          # npm run release-check -- --local marks nothing on GitHub
 ```
 
-Run it before every release (about 15 to 25 minutes). It runs, one after the other, `trash.mjs` (below), `canary.mjs`
+Run it before every release (about 30 to 40 minutes). It runs, one after the other, `trash.mjs` (below), `canary.mjs`
 (the top Search result, an ordinary eligible photo, is trashed through the real queue, confirmed in Google's trash,
-restored) and `check.mjs` (the library read compared with the baseline, last, so it also shows the two write steps
+restored), `resume.mjs` (a library read on test1 is paused, its Google Photos tab closed, its background page closed,
+and the extension reloaded; each time it must carry on to the baseline's counts: manual checks 2.2, 2.3, 7.1, 7.4),
+`erase.mjs` (on test2, which has to have Developer mode on in its Edge: both erases and their Cancel buttons, manual
+checks 6 and 6a) and `check.mjs` (the library read compared with the baseline, last, so it also shows the write steps
 left the library as it was). A failing step doesn't stop the next. All three must pass for the mark on GitHub that
 Submit to Chrome Web Store asks for (`docs/test-account-gate.md`). Result: `checks/releases/<time>.json`. Exit code 0:
 all passed; 1: a step failed; 2: a step couldn't run. Each step also runs alone: `npm run trash`, `npm run canary`,
