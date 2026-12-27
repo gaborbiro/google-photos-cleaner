@@ -127,12 +127,19 @@ Run it before every release (about 30 to 40 minutes). It runs, one after the oth
 (the top Search result, an ordinary eligible photo, is trashed through the real queue, confirmed in Google's trash,
 restored), `resume.mjs` (a library read on test1 is paused, its Google Photos tab closed, its background page closed,
 and the extension reloaded; each time it must carry on to the baseline's counts: manual checks 2.2, 2.3, 7.1, 7.4),
-`erase.mjs` (on test2, which has to have Developer mode on in its Edge: both erases and their Cancel buttons, manual
-checks 6 and 6a) and `check.mjs` (the library read compared with the baseline, last, so it also shows the write steps
+`erase.mjs` (on test2, which has to have Developer mode on in its Edge: it scans and analyses test2's 8 photos, then
+both erases and their Cancel buttons with a second review tab open, what each empties and keeps, the same library
+afterwards, and that the full erase removes the AI model; manual checks 6 and 6a, except 6a.4 and 6a.5) and `check.mjs` (the library read compared with the baseline, last, so it also shows the write steps
 left the library as it was). A failing step doesn't stop the next. All three must pass for the mark on GitHub that
 Submit to Chrome Web Store asks for (`docs/test-account-gate.md`). Result: `checks/releases/<time>.json`. Exit code 0:
 all passed; 1: a step failed; 2: a step couldn't run. Each step also runs alone: `npm run trash`, `npm run canary`,
 `npm run check`. `driver.mjs` is what the two write steps share.
+
+**The AI model, kept in a folder** (`model.mjs`, `npm run model`): the model (316 MB) is in the browser's cache, and a
+full erase deletes it, so `erase.mjs` copies it back from `~/PhotoCleaner-test/model/` into test2's browser instead of
+downloading it. `npm run model` fills that folder from test1's browser (once, and after the model's revision in
+`extension/src/app/ai/model.ts` changes and test1 has analysed with the new one; the folder of another revision is
+refused). The download itself (its progress bar) stays a hand check.
 
 ## The shared-photo trash check
 

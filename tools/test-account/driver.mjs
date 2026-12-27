@@ -178,6 +178,18 @@ export async function trashAndRestore(search, settings, keys) {
   say('Restored (RESTORED), back in the library.');
 }
 
+/** The diagnostics text from Settings, as a person would copy it (as check.mjs reads it). */
+export const DIAGNOSTICS = `(async () => {
+  for (let i = 0; i < 120; i++) {
+    const details = document.querySelector('.diagnostics-card details');
+    if (details && !details.open) details.querySelector('summary').click();
+    const box = document.querySelector('.diagnostics-card textarea');
+    if (box && box.value) return box.value;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+})()`;
+
 /** What a page shows, as text. */
 export const PAGE_TEXT = `document.body.innerText`;
 

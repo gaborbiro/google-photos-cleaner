@@ -18,7 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLICK_BUTTON, Failed, HAS_BUTTON, check, closeAccount, dbRead, main, openAccount, pause, say, until } from './driver.mjs';
+import { CLICK_BUTTON, DIAGNOSTICS, Failed, HAS_BUTTON, check, closeAccount, dbRead, main, openAccount, pause, say, until } from './driver.mjs';
 import { compareWithBaseline, readDiagnostics } from './diagnostics.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,18 +29,6 @@ const NOT_RESPONDING_LIMIT_MS = 5 * 60 * 1000;
 
 /** The Scan card's title says what the scan is doing: [pattern] is one of its words. */
 const says = (pattern) => `${pattern.toString()}.test(document.body.innerText) ? true : null`;
-
-/** The diagnostics text from Settings, as a person would copy it (as check.mjs reads it). */
-const DIAGNOSTICS = `(async () => {
-  for (let i = 0; i < 120; i++) {
-    const details = document.querySelector('.diagnostics-card details');
-    if (details && !details.open) details.querySelector('summary').click();
-    const box = document.querySelector('.diagnostics-card textarea');
-    if (box && box.value) return box.value;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return null;
-})()`;
 
 async function photosTabs(browser) {
   return (await browser.targets()).filter((t) => t.type === 'page' && t.url.startsWith('https://photos.google.com/'));
