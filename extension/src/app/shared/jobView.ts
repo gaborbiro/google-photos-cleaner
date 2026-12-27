@@ -58,6 +58,8 @@ interface ScanSummary {
   fullSpeed: boolean | null;
   /** While photos are being analysed, in the review tab: that nobody has to wait for the end to start (see [START_NOW_HINT]). */
   hint: string | null;
+  /** "Per photo (ms): AI 325 …": where each photo's time goes, behind a speed icon in the review tab; null elsewhere. */
+  perPhotoText: string | null;
   /** The finder animation (a magnifier over photos) while photos are analysed, in the review tab. No percentage: the analysis goes newest first, so any number would read as nearly done. */
   animating: boolean;
 }
@@ -91,6 +93,7 @@ export interface ScanStepView {
   timesText: string | null;
   fullSpeed: boolean | null;
   hint: string | null;
+  perPhotoText: string | null;
   animating: boolean;
   protectionKnown: boolean;
 }
@@ -121,7 +124,7 @@ function duration(seconds: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, hint: null, animating: false, protectionKnown: false };
+const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lines: [], waiting: null, notice: null, noticeAction: null, timesText: null, fullSpeed: null, hint: null, perPhotoText: null, animating: false, protectionKnown: false };
 
 /** The Scan tab's title with its status: "Scan (done)". */
 export function scanTabTitle(view: ScanView): string {
@@ -259,19 +262,21 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
       ? `Downloading the AI model (once): ${p.modelPercent}% of about ${Math.round(MODEL_DOWNLOAD_BYTES / 1e7) * 10} MB`
       : 'Getting the AI model ready on the graphics card (about 10–20 s)…');
   }
-  if (p.newPhotos) {
-    lines.push(`${count(p.newAnalysed, 'photo', 'photos')} checked` + (p.failed > 0 ? ` · ${n(p.failed)} could not be fetched (tried again next time)` : ''));
-  }
-  if (job.status === 'running' && p.photosPerSecond !== null) {
-    lines.push(`${p.photosPerSecond.toFixed(1)} photos a second`);
-  }
-  // Where each photo's time goes: only in the review tab, which has room for it.
+  // One line (the user, 2026-12-27): the photos looked at, their share of this run's new photos (a number, not a bar) and the speed.
+  const checked = p.newPhotos ? `${count(p.newAnalysed, 'photo', 'photos')} checked` : null;
+  const share = p.stage === 'analysing' && p.newPhotos ? `${Math.floor((p.newAnalysed * 100) / p.newPhotos)}% · ` : '';
+  const speed = job.status === 'running' && p.photosPerSecond !== null ? `${share}${p.photosPerSecond.toFixed(1)} photos a second` : null;
+  const failed = p.newPhotos && p.failed > 0 ? `${n(p.failed)} could not be fetched (tried again next time)` : null;
+  const progress = [checked, speed, failed].filter((part) => part !== null).join(' · ');
+  if (progress !== '') lines.push(progress);
+  // Where each photo's time goes: only in the review tab, which has room for it, and behind a small speed icon there.
+  let perPhotoText: string | null = null;
   if (surface === 'tab' && job.status === 'running' && p.perPhotoMs !== null) {
     const t = p.perPhotoMs;
     const ms = (value: number) => Math.round(value);
     // The AI's steps run side by side, so they don't add up to its time; each shows on its own.
     const steps = t.fingerprint === undefined || t.faces === undefined ? '' : ` (fingerprint ${ms(t.fingerprint)} · faces ${ms(t.faces)}, side by side)`;
-    lines.push(`Per photo (ms): AI ${ms(t.ai)}${steps} · preview ${ms(t.preview)} · save ${ms(t.save)} · gentle ${ms(t.pace)} · other ${ms(t.other)}`);
+    perPhotoText = `Per photo (ms): AI ${ms(t.ai)}${steps} · preview ${ms(t.preview)} · save ${ms(t.save)} · gentle ${ms(t.pace)} · other ${ms(t.other)}`;
   }
   const base = {
     ...NONE,
@@ -280,6 +285,7 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
     percent,
     // (The speed check's verdict isn't shown: the live speed and time left say it better.)
     lines,
+    perPhotoText,
     notice: p.notice,
     target: 'analysis' as const,
     fullSpeed: job.fullSpeed,
@@ -369,6 +375,7 @@ function scanSteps(scan: ScanJob | null, analysis: AnalysisJob | null, summary: 
       noticeAction: summary.target === 'analysis' && analysisReady && analysis.resumeWhenPhotosOpen === true ? summaryAction : null,
       fullSpeed: analysis?.fullSpeed ?? false,
       hint: analysisReady ? summary.hint : null,
+      perPhotoText: analysisReady ? summary.perPhotoText : null,
       animating: analysisReady && summary.animating,
     },
   ];

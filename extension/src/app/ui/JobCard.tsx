@@ -44,14 +44,26 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
               {step.phase && <p className="step-phase">{step.phase}</p>}
               {step.animating && (
                 <div className="finder" aria-hidden="true">
-                  {Array.from({ length: 8 }, (_, i) => <span key={i} className="finder-photo" />)}
+                  {/* Rows of photos, the last the same as the first: the magnifier crosses a row, the rows scroll up and the next arrives, and the loop closes unseen. */}
+                  <div className="finder-strip">
+                    {['a', 'b', 'c', 'a'].map((kind, row) => (
+                      <div key={row} className={`finder-row finder-row-${kind}`}>
+                        {Array.from({ length: 8 }, (_, i) => <span key={i} className="finder-photo" />)}
+                      </div>
+                    ))}
+                  </div>
                   <span className="finder-lens" />
                 </div>
               )}
               {step.hint && <p className="step-hint">{step.hint}</p>}
               {step.indeterminate && <div className="bar indeterminate"><div /></div>}
               {step.percent !== null && <div className="bar"><div style={{ width: `${step.percent}%` }} /></div>}
-              {step.lines.length > 0 && <div className="lines">{step.lines.map((line) => <div key={line} className="mono">{line}</div>)}</div>}
+              {step.lines.length > 0 && (
+                <div className="lines-row">
+                  <div className={step.number === 2 ? 'lines small' : 'lines'}>{step.lines.map((line) => <div key={line} className="mono">{line}</div>)}</div>
+                  {step.perPhotoText && <PerPhotoTime text={step.perPhotoText} />}
+                </div>
+              )}
               {step.waiting && <p className="muted">{step.waiting}</p>}
               {step.notice && (
                 <div className="scan-notice">
@@ -77,6 +89,23 @@ export function ScanCard({ account, scan, analysis, report, surface }: { account
         ))}
       </ol>
     </section>
+  );
+}
+
+/** Where each photo's time goes: behind a small speed icon, shown when it is pressed. */
+function PerPhotoTime({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="ghost speed-icon" aria-expanded={open} title="Where each photo's time goes" aria-label="Where each photo's time goes" onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5.64 18.36a9 9 0 1 1 12.72 0" />
+          <path d="M12 12l4 -4" />
+          <circle cx="12" cy="12" r="1" />
+        </svg>
+      </button>
+      {open && <div className="lines small per-photo"><div className="mono">{text}</div></div>}
+    </>
   );
 }
 

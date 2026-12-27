@@ -1426,7 +1426,7 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(async () => expect(await jobs.get(jobId('analysis', 'account-a'))).toMatchObject({ status: 'running', fullSpeed: false }));
   });
 
-  it.each(['popup', 'review'] as const)('%s: while photos are analysed there is no percentage; the review tab shows the finder and says to start now, the popup neither', async (page) => {
+  it.each(['popup', 'review'] as const)('%s: while photos are analysed there is no bar and no total; the review tab shows the finder and says to start now, the popup neither', async (page) => {
     await scannedAndAnalysed(indexedDB);
     const jobs = new IndexedDbJobStore(indexedDB);
     await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
@@ -1436,7 +1436,6 @@ describe('clicks and keys reach what they should', () => {
     await shows(root, '120 photos checked');
     expect(root.textContent).not.toContain('of 600');
     expect(root.querySelector('.scan-step .bar')).toBeNull();
-    expect(root.textContent).not.toMatch(/\d+%/);
     if (page === 'review') {
       expect(root.querySelector('.finder .finder-lens')).not.toBeNull();
       expect(root.querySelector('.step-hint')?.textContent).toContain('You don’t have to wait');
@@ -1444,6 +1443,24 @@ describe('clicks and keys reach what they should', () => {
       expect(root.querySelector('.finder')).toBeNull();
       expect(root.querySelector('.step-hint')).toBeNull();
     }
+  });
+
+  it('review tab: where each photo\'s time goes is behind a small speed icon, shown when it is pressed', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), {
+      ...NO_ANALYSIS, stage: 'analysing', detail: 140, photos: 600, newPhotos: 600, newAnalysed: 120, analysed: 120, photosPerSecond: 3, perPhotoMs: { ai: 325, fingerprint: 325, faces: 86, preview: 1, save: 3, pace: 1, other: 0 },
+    }, NOW));
+    const root = await open('review', '?account=account-a');
+    await shows(root, '120 photos checked · 20% · 3.0 photos a second');
+    expect(root.textContent).not.toContain('Per photo (ms)');
+    const icon = root.querySelector<HTMLButtonElement>('button.speed-icon')!;
+    expect(icon.getAttribute('aria-expanded')).toBe('false');
+    icon.click();
+    await shows(root, 'Per photo (ms): AI 325');
+    expect(icon.getAttribute('aria-expanded')).toBe('true');
+    icon.click();
+    await vi.waitFor(() => expect(root.textContent).not.toContain('Per photo (ms)'));
   });
 
   it.each(['popup', 'review'] as const)('%s: the protection report stays in step 1 with the analysis detail beside its scan times, and Resume stays at the top', async (page) => {

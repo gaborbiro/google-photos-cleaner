@@ -189,15 +189,46 @@ body.popup .launch {
 /* A library never scanned: the one big button, nothing else (2026-12-27). */
 .scan-card.first-run { align-items: flex-start; background: transparent; border: none; padding: var(--space-4) 0; }
 button.first-run-button { font-size: 18px; min-height: 52px; padding: 10px 32px; border-radius: 10px; }
-/* The analysis: a magnifier gliding over a row of photos (2026-12-27); still when motion is reduced. */
-.finder { position: relative; display: flex; gap: 8px; padding: 10px 0; overflow: hidden; }
-.finder-photo { flex: 1 1 0; aspect-ratio: 4 / 3; border-radius: 6px; background: color-mix(in srgb, var(--pc-accent) 22%, var(--pc-surface)); }
-.finder-photo:nth-child(3n) { background: color-mix(in srgb, var(--pc-accent) 12%, var(--pc-surface)); }
-.finder-photo:nth-child(4n) { background: color-mix(in srgb, var(--pc-accent) 32%, var(--pc-surface)); }
-.finder-lens { position: absolute; top: 50%; left: 0; width: 34px; height: 34px; margin-top: -17px; border: 3px solid var(--pc-accent); border-radius: 50%; background: color-mix(in srgb, var(--pc-accent) 15%, transparent); animation: finder-glide 4.5s ease-in-out infinite alternate; }
+/* The analysis: a magnifier crosses a row of photos, then the rows scroll up as if by a mouse wheel: the old row leaves at the
+   top, the next comes in from below with a gap between them, the magnifier back at the start, again and again, so it is not
+   the same photos over and over (2026-12-27). Still when motion is reduced. */
+.finder { --row: 96px; --gap: 10px; --pitch: calc(var(--row) + var(--gap)); --cycle: 6s; position: relative; height: var(--row); overflow: hidden; margin: 10px 0; }
+.finder-strip { display: flex; flex-direction: column; animation: finder-rows calc(var(--cycle) * 3) linear infinite; }
+.finder-row { display: flex; gap: 8px; height: var(--row); margin-bottom: var(--gap); flex: none; box-sizing: border-box; padding: 0; }
+.finder-photo { flex: 1 1 0; border-radius: 6px; background: color-mix(in srgb, var(--pc-accent) 22%, var(--pc-surface)); }
+.finder-row-a .finder-photo:nth-child(3n) { background: color-mix(in srgb, var(--pc-accent) 12%, var(--pc-surface)); }
+.finder-row-a .finder-photo:nth-child(4n) { background: color-mix(in srgb, var(--pc-accent) 32%, var(--pc-surface)); }
+.finder-row-b .finder-photo:nth-child(2n) { background: color-mix(in srgb, var(--pc-accent) 30%, var(--pc-surface)); }
+.finder-row-b .finder-photo:nth-child(5n) { background: color-mix(in srgb, var(--pc-accent) 14%, var(--pc-surface)); }
+.finder-row-c .finder-photo:nth-child(3n + 1) { background: color-mix(in srgb, var(--pc-accent) 16%, var(--pc-surface)); }
+.finder-row-c .finder-photo:nth-child(3n + 2) { background: color-mix(in srgb, var(--pc-accent) 34%, var(--pc-surface)); }
+.finder-lens { position: absolute; top: 50%; left: 24px; width: 34px; height: 34px; margin-top: -17px; border: 3px solid var(--pc-accent); border-radius: 50%; background: color-mix(in srgb, var(--pc-accent) 15%, transparent); animation: finder-glide var(--cycle) ease-in-out infinite; }
 .finder-lens::after { content: ""; position: absolute; right: -9px; bottom: -7px; width: 12px; height: 3px; background: var(--pc-accent); border-radius: 2px; transform: rotate(45deg); }
-@keyframes finder-glide { from { left: 0; } to { left: calc(100% - 34px); } }
-@media (prefers-reduced-motion: reduce) { .finder-lens { animation: none; left: 40%; } }
+/* Each cycle (6 s): across the row, an inset from both edges, for the first 72%; then hidden while the rows scroll up (74% to 92%);
+   only once they have stopped, back at the start. */
+@keyframes finder-glide {
+  0% { left: 24px; opacity: 1; animation-timing-function: ease-in-out; }
+  72% { left: calc(100% - 58px); opacity: 1; animation-timing-function: linear; }
+  74%, 91.99% { left: calc(100% - 58px); opacity: 0; }
+  92% { left: 24px; opacity: 0; }
+  96%, 100% { left: 24px; opacity: 1; }
+}
+/* Three cycles for the three kinds of row, one row's pitch up after each pass; the strip's last row is its first, so the loop is unseen. */
+@keyframes finder-rows {
+  0%, 24.67% { transform: translateY(0); }
+  24.67% { animation-timing-function: ease-in-out; }
+  30.67%, 58% { transform: translateY(calc(var(--pitch) * -1)); }
+  58% { animation-timing-function: ease-in-out; }
+  64%, 91.33% { transform: translateY(calc(var(--pitch) * -2)); }
+  91.33% { animation-timing-function: ease-in-out; }
+  97.33%, 100% { transform: translateY(calc(var(--pitch) * -3)); }
+}
+@media (prefers-reduced-motion: reduce) { .finder-strip, .finder-lens { animation: none; } .finder-lens { left: 40%; opacity: 1; } }
+/* Step 2's lines: small and plain, with the speed icon (where each photo's time goes) right after the last words, not at the edge. */
+.scan-card .lines.small { font-size: 13px; gap: 4px; font-weight: 400; }
+.scan-card .lines-row { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--space-2); row-gap: 4px; }
+.scan-card .lines-row .per-photo { flex: 1 0 100%; }
+button.speed-icon { min-height: 28px; width: 28px; color: var(--pc-muted); flex: none; }
 .step-hint { color: var(--pc-text); }
 .scan-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .scan-title h2 { display: flex; align-items: center; gap: var(--space-2); font-size: 18px; }

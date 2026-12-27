@@ -45,7 +45,7 @@ describe('one Scan in two stages', () => {
     expect(analysis).toMatchObject({ state: 'running', statusText: 'In progress', percent: null, animating: true, hint: START_NOW_HINT, fullSpeed: false, protectionKnown: false });
     expect(library.detailText).toBe('Detail 140'); // Shown beside the protection details' scan times.
     expect(analysis.detailText).toBeNull();
-    expect(analysis.lines[0]).toBe('4,300 photos checked');
+    expect(analysis.lines[0]).toBe('4,300 photos checked · 24% · 5.7 photos a second'); // one line (2026-12-27)
   });
 
   it('does not present a previous analysis or protection report as the new scan completing', () => {
@@ -241,7 +241,7 @@ describe('one Scan in two stages', () => {
     const view = scanView(scanned, analysing, NOW, 'tab');
     expect(view).toMatchObject({ title: 'Scanning', stage: 'Stage 2 of 2 · Analysing photos', percent: null, animating: true, hint: START_NOW_HINT, action: 'pause', target: 'analysis', fullSpeed: false, indeterminate: false });
     // No total and no time left: going newest first, either would read as nearly done (2026-12-27).
-    expect(view.lines).toEqual(['4,300 photos checked', '5.7 photos a second']);
+    expect(view.lines).toEqual(['4,300 photos checked · 24% · 5.7 photos a second']);
     expect(view.steps[0].detailText).toBe('Detail 140');
   });
 
@@ -259,21 +259,22 @@ describe('one Scan in two stages', () => {
   it('shows where each photo’s time goes in the review tab only', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 120.4, preview: 30.6, save: 5, pace: 40, other: 2 } }, 1);
     const perPhoto = 'Per photo (ms): AI 120 · preview 31 · save 5 · gentle 40 · other 2';
-    expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines).toContain(perPhoto);
-    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked', '5.7 photos a second'], animating: false, hint: null }); // the popup has no room for the animation or the hint
+    // Behind the speed icon, not among the lines.
+    expect(scanView(scanned, timed, NOW, 'tab').steps[1]).toMatchObject({ perPhotoText: perPhoto, lines: ['4,300 photos checked · 24% · 5.7 photos a second'] });
+    expect(scanView(scanned, timed, NOW, 'popup').steps[1]).toMatchObject({ lines: ['4,300 photos checked · 24% · 5.7 photos a second'], animating: false, hint: null, perPhotoText: null }); // the popup has no room for the animation, the hint or the times
   });
 
   it('shows the AI\'s two steps on their own: they run side by side, so they don\'t add up to its time', () => {
     const timed = reportProgress(analysing, { ...analysing.progress, perPhotoMs: { ai: 281, fingerprint: 279.6, faces: 131.2, preview: 30.6, save: 5, pace: 0, other: 2 } }, 1);
-    expect(scanView(scanned, timed, NOW, 'tab').steps[1].lines)
-      .toContain('Per photo (ms): AI 281 (fingerprint 280 · faces 131, side by side) · preview 31 · save 5 · gentle 0 · other 2');
+    expect(scanView(scanned, timed, NOW, 'tab').steps[1].perPhotoText)
+      .toBe('Per photo (ms): AI 281 (fingerprint 280 · faces 131, side by side) · preview 31 · save 5 · gentle 0 · other 2');
   });
 
   it('checking again counts only the new photos, not the whole library', () => {
     const again = reportProgress(analysing, { ...analysing.progress, analysed: 17_200, newPhotos: 3, newAnalysed: 1 }, 1);
     const view = scanView(scanned, again, NOW, 'tab');
     expect(view.percent).toBeNull();
-    expect(view.lines[0]).toBe('1 photo checked');
+    expect(view.lines[0]).toBe('1 photo checked · 33% · 5.7 photos a second');
   });
 
   it('a paused or stopped stage 2 is resumed or tried again', () => {
