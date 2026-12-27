@@ -6,7 +6,7 @@ import type { ReportView } from '../scan/report';
 import { n } from './format';
 import type { AnalysisJob, ScanJob } from './job';
 import { MAX_FREEZES, MAX_PREVIEW_SUMMARIES, MAX_PROBLEMS, MAX_RUNS, PROBLEM_MAX_AGE_MS, type FreezeEntry, type FrameScript, type PreviewEntry, type ProblemEntry, type RunEntry } from './problemLog';
-import type { AnalysisRunStats, ListingStats, ReadKind, RefreshAuditOutcome, ScanRunStats, TabShare } from './runStats';
+import type { AlbumLaneStats, AnalysisRunStats, ListingStats, ReadKind, RefreshAuditOutcome, ScanRunStats, TabShare } from './runStats';
 import type { UsageAnswer } from './usage';
 
 export interface DiagnosticsInput {
@@ -117,8 +117,15 @@ function scanRunLines(s: ScanRunStats): string[] {
   return [
     ...(s.read === undefined ? [] : [readKindLine(s.read)]),
     ...(listings.length === 0 ? ['   No requests yet'] : listings.map(([label, l]) => listingLine(label, l))),
+    ...(s.albumLanes === undefined ? [] : [albumLanesLine(s.albumLanes)]),
     ...(s.refreshAudit === undefined ? [] : refreshAuditLines(s.refreshAudit)),
   ];
+}
+
+/** The album contents read in lanes (scan/laneTuner.ts): how many at once, and whether Google made it back off. */
+function albumLanesLine(l: AlbumLaneStats): string {
+  return `   Album lanes: ${n(l.albumsRead)} ${l.albumsRead === 1 ? 'album' : 'albums'} read in ${spanText(l.wallMs)}, ${n(l.startLanes)} ${l.startLanes === 1 ? 'lane' : 'lanes'} at first, ${n(l.peakLanes)} at most` +
+    ` · ${n(l.lanesAdded)} added, ${n(l.backoffs)} ${l.backoffs === 1 ? 'back-off' : 'back-offs'} after rate limits`;
 }
 
 /** A full read, or a quick refresh and what it carried over (scan/quickRefresh.ts). */

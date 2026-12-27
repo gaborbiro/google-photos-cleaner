@@ -35,6 +35,18 @@ export interface ReadKind {
   albumsCarried: number;
 }
 
+/** How the album contents were read in lanes (scan/laneTuner.ts); 2026-12-27. */
+export interface AlbumLaneStats {
+  /** Albums read (not carried over) and how long that took from the first to the last. */
+  albumsRead: number;
+  wallMs: number;
+  /** Lanes at the start and the most at once, and how often a lane was added or the lanes were halved after a rate limit. */
+  startLanes: number;
+  peakLanes: number;
+  lanesAdded: number;
+  backoffs: number;
+}
+
 export interface ScanRunStats {
   stage: 'library read';
   listings: Record<string, ListingStats>;
@@ -42,6 +54,8 @@ export interface ScanRunStats {
   read?: ReadKind;
   /** Set once a full read finished (2026-12-07; absent in stats saved before, and after a quick refresh). */
   refreshAudit?: RefreshAuditOutcome;
+  /** Set once the album contents were read (2026-12-27; absent in stats saved before, and when none had to be read). */
+  albumLanes?: AlbumLaneStats;
 }
 
 export interface AnalysisRunStats {
@@ -124,6 +138,10 @@ export class ScanStats {
 
   waited(label: string, ms: number): void {
     this.listing(label).waitedMs += ms;
+  }
+
+  albumsReadInLanes(lanes: AlbumLaneStats): void {
+    this.stats.albumLanes = lanes;
   }
 
   audited(outcome: RefreshAuditOutcome): void {
