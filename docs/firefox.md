@@ -60,6 +60,11 @@ Macs it is behind a flag, `dom.webgpu.enabled` in about:config).
 3. Open photos.google.com, signed in, then Photo Cleaner's toolbar button.
 4. After a rebuild, press **Reload** on the add-on in about:debugging, then reload the Google Photos tab.
 
+Or, for the developer's own Firefox (its default profile, signed in, with the add-on's data): `npm run build:firefox`
+then `npm run try:firefox`, from the main checkout or any worktree. It closes Firefox if it is open, starts it with that
+checkout's build (through Mozilla's `web-ext run`, fetched by npx) and loads the build again after each rebuild. One
+profile, one build at a time.
+
 Its errors: **Inspect** on the add-on in about:debugging (the service worker's are the event page's console); the
 engine tab's are in that tab's own console (F12).
 
@@ -123,7 +128,7 @@ Go through these in order; each one can end the trial.
 - **Releasing.** The package, the sources for Mozilla's reviewers and the listing are ready
   ([firefox-add-ons.md](firefox-add-ons.md)), and the release workflow sends each version to Mozilla once the
   first is submitted by hand. Still missing: "Add to Firefox" on the website once the listing is live.
-- **Firefox in `npm run full` and CI**, `npm run try` for Firefox (`web-ext run`), and a Firefox column in
+- **Firefox in `npm run full` and CI**, and a Firefox column in
   `extension-manual-checks.md`.
 - **Usage statistics** (above).
 - Firefox for Android: out of scope (no WebGPU there, and Google Photos' site sends phones to its app). The manifest

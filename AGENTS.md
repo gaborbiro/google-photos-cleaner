@@ -41,6 +41,10 @@ say so, run `npm run kotlin` (or `npm run full`, which does it).
   parts stay those of the last release. Verify that the built manifest has the same new version and
   report it to the user, so they can click Reload in Chrome's extensions page and confirm the new
   fixes or improvements are loaded.
+- Whenever you build, build for every browser: `npm run build` (Chrome, `extension/dist-app`) **and**
+  `npm run build:firefox` (`extension/dist-firefox`), and check that both built manifests carry the new
+  version. Tell the user which folder (of which checkout or worktree) each build is in. A build for one
+  browser alone leaves the other at an old version, which looks like the change did not load.
 - Only a three-part version is a release, and you never set one: the **Submit to Chrome Web Store**
   workflow does, when the user runs it and chooses the next patch or minor version. It commits
   "Release 0.6.15" to master, releases and submits it; after pulling that, the next local build is
@@ -226,6 +230,13 @@ it after a rebuild. Run it yourself when the user wants to try a build; the skil
 (`.claude/skills/try-in-browser/SKILL.md`) says how. `npm run try -- --days-ahead <n>` does the same
 with the extension's own pages pretending `<n>` days have passed (`scripts/pretendClock.mjs`), to see the app as
 users will tomorrow.
+
+**The developer's Firefox, from any checkout:** `cd extension && npm run build:firefox && npm run try:firefox`
+closes the Firefox that is open (politely: its tabs come back), then starts the developer's main Firefox (its default
+profile, signed in to Google Photos, with Photo Cleaner's data) with this checkout's `dist-firefox` loaded, and loads
+it again after each `npm run build:firefox`. Firefox has one profile, so one build at a time: running it from another
+checkout switches the build. Run it yourself when the user wants to try a Firefox build, **but ask first when their Firefox
+may be busy** (an analysis can be running in it: closing it stops that). Script header: `extension/scripts/tryInFirefox.mjs`.
 
 ## Agent skills
 

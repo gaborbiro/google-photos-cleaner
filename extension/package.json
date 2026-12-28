@@ -14,7 +14,8 @@
     "test:cpu": "vitest run --config vitest.cpu.config.mjs",
     "full": "node scripts/full.mjs",
     "bench:faces": "node scripts/benchFaces.mjs",
-    "try": "node scripts/tryInBrowser.mjs"
+    "try": "node scripts/tryInBrowser.mjs",
+    "try:firefox": "node scripts/tryInFirefox.mjs"
   },
   "devDependencies": {
     "@types/chrome": "0.3.5",
