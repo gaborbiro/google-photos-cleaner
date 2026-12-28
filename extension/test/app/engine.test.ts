@@ -25,6 +25,9 @@ vi.mock('../../src/app/ai/faceWorkerClient', () => ({
   faceWorker: () => ({ find: async () => { throw new Error('not used'); } }),
 }));
 
+// The page waits before asking to be closed (idleGrace.ts); most tests don't wait for that.
+vi.mock('../../src/app/engine/idleGrace', () => ({ IDLE_GRACE_MS: 0 }));
+
 /** What Chrome gives an offscreen document: runtime messaging. Reaching for anything else fails, as in Chrome. */
 const MESSAGING = new Set(['id', 'getURL', 'sendMessage', 'onMessage', 'connect', 'onConnect']);
 
@@ -70,6 +73,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.doMock('../../src/app/engine/idleGrace', () => ({ IDLE_GRACE_MS: 0 }));
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -82,6 +86,46 @@ describe('the background page', () => {
     vi.stubGlobal('chrome', chrome);
     await import('../../src/app/engine/main');
     await vi.waitFor(() => expect(sentKinds(sendMessage)).toEqual(['app-engine-idle']), { timeout: 3_000 });
+  });
+
+  it('stays open for a while with nothing to run, so a resume reuses the page and its loaded model, and only then asks to be closed', async () => {
+    const GRACE_MS = 600;
+    vi.doMock('../../src/app/engine/idleGrace', () => ({ IDLE_GRACE_MS: GRACE_MS }));
+    const askedAt: number[] = [];
+    const { chrome } = offscreenChrome((message) => {
+      if (message.kind === 'app-engine-idle') askedAt.push(Date.now());
+      return undefined;
+    });
+    vi.stubGlobal('chrome', chrome);
+    const started = Date.now();
+    await import('../../src/app/engine/main');
+    await new Promise((resolve) => setTimeout(resolve, GRACE_MS / 2));
+    expect(askedAt).toEqual([]);
+    await vi.waitFor(() => expect(askedAt).toHaveLength(1), { timeout: 3_000 });
+    expect(askedAt[0]! - started).toBeGreaterThanOrEqual(GRACE_MS - 50);
+  });
+
+  it('does not ask to be closed while a job it picked up during the wait runs, and waits again after it', async () => {
+    const GRACE_MS = 600;
+    vi.doMock('../../src/app/engine/idleGrace', () => ({ IDLE_GRACE_MS: GRACE_MS }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const jobs = new IndexedDbJobStore(indexedDB);
+    const askedAt: number[] = [];
+    const { chrome } = offscreenChrome((message): OpResult | undefined => {
+      if (message.kind === 'app-engine-idle') askedAt.push(Date.now());
+      if (message.kind !== 'app-run-op') return undefined;
+      if (message.op === 'status') return { ok: true, data: { accountFingerprint: 'account-a' } };
+      return { ok: false, error: { kind: 'PROTOCOL', message: 'Library page is not an array', diagnostic: { rpcId: 'lcxiM', at: null, answer: { k1: 's:6' }, focus: null, envelope: null, cause: null } } };
+    });
+    vi.stubGlobal('chrome', chrome);
+    await import('../../src/app/engine/main');
+    await new Promise((resolve) => setTimeout(resolve, GRACE_MS / 2));
+    await jobs.update(jobId('library-scan', 'account-a'), () => startScanJob('account-a', Date.now()));
+    await vi.waitFor(async () => expect(await jobs.get(jobId('library-scan', 'account-a'))).toMatchObject({ status: 'failed' }), { timeout: 5_000 });
+    const endedAt = Date.now();
+    expect(askedAt).toEqual([]); // the wait that started at the beginning is over by now, and it was cancelled
+    await vi.waitFor(() => expect(askedAt).toHaveLength(1), { timeout: 3_000 });
+    expect(askedAt[0]! - endedAt).toBeGreaterThanOrEqual(GRACE_MS - 100);
   });
 
   it('gives the AI its graphics memory back when the page goes away (Firefox kept 0.7 GB of every closed page, 2026-12-27)', async () => {

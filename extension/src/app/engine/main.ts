@@ -18,6 +18,7 @@ import { runScan } from '../scan/session';
 import { OpPhotosSource } from '../scan/source';
 import { ENGINE_STARTED_KEY } from '../shared/constants';
 import { runPageOp } from '../shared/pageOps';
+import { IDLE_GRACE_MS } from './idleGrace';
 import { ALIVE_EVERY_MS, endJob, markAlive, reportProgress, type AnalysisJob, type Job, type ScanJob } from '../shared/job';
 import { IndexedDbPreferences } from '../shared/preferences';
 import { IndexedDbProblemLog, keepProblemsHere, problemsSaved, recordUnexpected, type RunEntry, type RunOutcome } from '../shared/problemLog';
@@ -275,7 +276,19 @@ function startTrashQueues(): void {
     });
 }
 
-/** Starts a run for every running job that doesn't have one (one analysis at a time); asks to be closed when none is left. */
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Closing this page would lose problems not yet saved; the service worker closes it only if no job is running. */
+async function askToBeClosed(): Promise<void> {
+  try {
+    await problemsSaved();
+    await chrome.runtime.sendMessage({ kind: 'app-engine-idle' });
+  } catch (error) {
+    console.warn('Photo Cleaner: could not ask for this page to be closed', error);
+  }
+}
+
+/** Starts a run for every running job that doesn't have one (one analysis at a time); after a while with none left, asks to be closed. */
 async function check(): Promise<void> {
   if (replacing) return;
   const all = await jobs.all();
@@ -298,9 +311,14 @@ async function check(): Promise<void> {
   }
   if (!trashRunning && (await review.trashWorkAccounts()).length > 0) startTrashQueues();
   if (active.size === 0 && !trashRunning) {
-    // Closing this page would lose problems not yet saved.
-    await problemsSaved();
-    await chrome.runtime.sendMessage({ kind: 'app-engine-idle' });
+    // Nothing to run: it asks to be closed only after a while, so a resume reuses this page and its loaded model (idleGrace.ts).
+    idleTimer ??= setTimeout(() => {
+      idleTimer = null;
+      void askToBeClosed();
+    }, IDLE_GRACE_MS);
+  } else if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
   }
 }
 
