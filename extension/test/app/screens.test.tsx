@@ -485,19 +485,15 @@ describe('the pages draw', () => {
     await shows(root, 'Read your library', 'Find duplicates and clutter');
     // Nothing to look at yet: the work tabs stay away until there is something in them (shared/tabReveal.ts).
     expect(tabs()).toEqual(['Scan (scanning)', 'Settings']);
-    // 1,000 photos analysed: Search and Clutter burst in, with sparks, while the Scan tab is looked at; Duplicates waits for a group.
+    // 1,000 photos analysed: Search bursts in, with sparks, while the Scan tab is looked at; Duplicates waits for a group, Clutter for a big category.
     const jobs = new IndexedDbJobStore(indexedDB);
     await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 5_000, analysed: 1_000, newPhotos: 5_000, newAnalysed: 1_000 }, NOW));
-    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Clutter', 'Search', 'Settings']), { timeout: 3_000 });
-    expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(2);
+    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Search', 'Settings']), { timeout: 3_000 });
+    expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(1);
     expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
-    // Each new tab wears a pulsing dot until it is opened, except Search, which never does.
-    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
-    expect(root.querySelector('nav.tabs .new-dot')!.parentElement!.textContent).toBe('Clutter');
-    await click(root, 'Search');
-    expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(1);
-    await click(root, 'Clutter');
+    // Search never wears a pulsing dot (the other tabs do until opened).
     expect(root.querySelectorAll('nav.tabs .new-dot')).toHaveLength(0);
+    await click(root, 'Search');
   });
 
   it('after the data was erased the review tab says so, and offers erasing even with no account signed in', async () => {

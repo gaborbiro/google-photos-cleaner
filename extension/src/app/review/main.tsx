@@ -40,6 +40,9 @@ import type { MediaKey } from '../../shared/ids';
 type Tab = ReviewTab;
 
 /** After an erase: the page starts again from nothing and says what happened. */
+/** For a model that is not there yet (no account): nothing to listen to. */
+const NO_SUBSCRIBE = () => () => {};
+
 function afterErase(erased: Erased): void {
   location.replace(`${location.pathname}${erasedSearch(erased)}`);
 }
@@ -117,8 +120,9 @@ function Review() {
   const categories = useMemo(() => (selected === null ? null : new CategoriesModel(categoriesDeps(selected))), [selected]);
   const stats = useMemo(() => (selected === null ? null : new EmbeddingStats(embeddingStatsDeps(selected))), [selected]);
   // The work tabs appear when there is something in them, bursting in while the Scan tab is looked at (tabReveal.ts).
-  const reveal = useTabReveal(selected, page.revealFacts, duplicates, page.duplicatesStep, tab);
+  const reveal = useTabReveal(selected, page.revealFacts, duplicates, categories, page.duplicatesStep, tab);
   const revealView = useRevealView(reveal);
+  const bigCategoryText = useSyncExternalStore(categories?.subscribe ?? NO_SUBSCRIBE, () => categories?.bigCategoryText() ?? null);
   useSpinningTabIcon(page.tabIconSpinning, revealView.waiting);
   useEffect(() => {
     if (stats === null) return;
@@ -227,6 +231,12 @@ function Review() {
         {queueProblemLines.length > 0 && (
           <section className="banner tone-caution queue-problems" role="alert">
             {queueProblemLines.map((line) => <strong key={line}>{line}</strong>)}
+          </section>
+        )}
+        {bigCategoryText !== null && reveal.isNew('categories') && (
+          <section className="banner tone-positive" role="status">
+            <strong>{bigCategoryText}</strong>
+            <button className="small" onClick={() => openTab('categories')}>Open Clutter</button>
           </section>
         )}
         <RatingCard model={rating} />

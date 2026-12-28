@@ -21,7 +21,7 @@ import { TILE_SIZES, type SearchBlocked } from '../search/searchModel';
 import type { NewChoice } from './choices';
 import type { KeptBy } from '../shared/kept';
 import { HARD_TO_SAY, type Place } from './places';
-import { sortingDue } from './milestones';
+import { BIG_CATEGORY_PHOTOS, sortingDue } from './milestones';
 import type { Face } from '../ai/faces';
 import type { Quality } from '../ai/quality';
 import { historyView, recentBatches, restorableFrom, type HistoryView } from './history';
@@ -503,6 +503,8 @@ export class CategoriesModel {
   private sortedFor: string | null = null;
   /** How many photos the last sorting covered (0 before the first), for [analysisProgress]'s milestones. */
   private sortedCount = 0;
+  /** The first clutter category to reach [BIG_CATEGORY_PHOTOS] photos, as it was then: what [bigCategoryText] says. */
+  private bigFound: { label: string; photos: number } | null = null;
   /** How many photos were analysed when a milestone last started a sorting. */
   private triedAt = 0;
   /** The photos kept now, in any tab: as read with the library, and changed at once by K here. */
@@ -663,6 +665,16 @@ export class CategoriesModel {
     void this.reload();
   }
 
+  /** The largest clutter category's photos (not kept, not in the trash queue); 0 before the first sorting. */
+  biggestClutterPhotos(): number {
+    return this.listed('clutter')[0]?.shown ?? 0;
+  }
+
+  /** Said while the Clutter tab is new: its first big category, as found. Null until there is one. */
+  bigCategoryText(): string | null {
+    return this.bigFound === null ? null : `Clutter found its first big category: ${this.bigFound.label}, ${count(this.bigFound.photos, 'photo', 'photos')} so far.`;
+  }
+
   backgroundIdle(idle: boolean): void {
     this.idle = idle;
     if (idle) this.beginOrCatchUp();
@@ -813,6 +825,8 @@ export class CategoriesModel {
         kept: list.length - shown.length,
       });
     }
+    const biggest = this.listed('clutter')[0];
+    if (this.bigFound === null && biggest !== undefined && biggest.shown >= BIG_CATEGORY_PHOTOS) this.bigFound = { label: biggest.info.label, photos: biggest.shown };
   }
 
   // --- the list page ---

@@ -1225,6 +1225,21 @@ describe('ready before the tab is opened (the user, 2026-12-07)', () => {
     expect(fake.reuses).toEqual([false, false]);
   });
 
+  it('says nothing of a big category until a clutter category has 200 photos, then keeps what it found', async () => {
+    const small = await opened();
+    expect(small.model.biggestClutterPhotos()).toBe(30);
+    expect(small.model.bigCategoryText()).toBeNull();
+    const { model, fake } = await opened(SPECS.map((s) => (s.category === 'receipts' ? { ...s, count: 200 } : s)));
+    expect(model.biggestClutterPhotos()).toBe(200);
+    expect(model.bigCategoryText()).toBe('Clutter found its first big category: Receipts, 200 photos so far.');
+    // Photos leaving it later don't change what was said, nor take the message back.
+    fake.photos.delete(mk('r-3'));
+    model.libraryChanged();
+    await settle();
+    expect(model.biggestClutterPhotos()).toBe(199);
+    expect(model.bigCategoryText()).toBe('Clutter found its first big category: Receipts, 200 photos so far.');
+  });
+
   it('does not sort at a milestone when the analysis is not running, and does not try a failing sorting at every batch', async () => {
     const fake = new FakeCategories();
     const model = new CategoriesModel(fake.deps());

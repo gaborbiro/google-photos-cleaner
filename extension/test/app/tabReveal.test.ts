@@ -1,7 +1,8 @@
 // When the work tabs appear: what is due, waiting for the Scan tab to be looked at, the burst, and not playing twice.
 
 import { describe, expect, it } from 'vitest';
-import { browserRevealMemory, BURST_MS, CLUTTER_AT_PHOTOS, isRevealTab, REVEAL_TABS, revealDue, SEARCH_AT_PHOTOS, TabReveal, type RevealMemory, type RevealTab, type RevealTimers } from '../../src/app/shared/tabReveal';
+import { BIG_CATEGORY_PHOTOS } from '../../src/app/categories/milestones';
+import { browserRevealMemory, BURST_MS, isRevealTab, REVEAL_TABS, revealDue, SEARCH_AT_PHOTOS, TabReveal, type RevealMemory, type RevealTab, type RevealTimers } from '../../src/app/shared/tabReveal';
 
 class FakeTimers implements RevealTimers {
   private next = 1;
@@ -42,13 +43,16 @@ function make(memory = new FakeMemory()) {
 }
 
 describe('what is due', () => {
-  it('Duplicates with its first group, Search at about 1,000 photos, Clutter at its stand-in; all once the analysis is done', () => {
-    expect(revealDue({ analysed: 0, analysisFinished: false, duplicateGroups: 0 })).toEqual(NOTHING);
-    expect(revealDue({ analysed: 400, analysisFinished: false, duplicateGroups: 1 })).toEqual(only('duplicates'));
-    expect(revealDue({ analysed: SEARCH_AT_PHOTOS - 1, analysisFinished: false, duplicateGroups: 0 })).toEqual(NOTHING);
-    expect(revealDue({ analysed: SEARCH_AT_PHOTOS, analysisFinished: false, duplicateGroups: 0 })).toEqual(only('search', 'categories'));
-    expect(CLUTTER_AT_PHOTOS).toBeGreaterThan(0);
-    expect(revealDue({ analysed: 10, analysisFinished: true, duplicateGroups: 0 })).toEqual({ duplicates: true, search: true, categories: true });
+  it('Duplicates with its first group, Search at about 1,000 photos, Clutter with its first big category; all once the analysis is done', () => {
+    const due = (analysed: number, duplicateGroups: number, biggestClutter: number, analysisFinished = false) => revealDue({ analysed, analysisFinished, duplicateGroups, biggestClutter });
+    expect(due(0, 0, 0)).toEqual(NOTHING);
+    expect(due(400, 1, 0)).toEqual(only('duplicates'));
+    expect(due(SEARCH_AT_PHOTOS - 1, 0, 0)).toEqual(NOTHING);
+    expect(due(SEARCH_AT_PHOTOS, 0, 0)).toEqual(only('search'));
+    expect(due(SEARCH_AT_PHOTOS, 0, BIG_CATEGORY_PHOTOS - 1)).toEqual(only('search'));
+    expect(due(SEARCH_AT_PHOTOS, 0, BIG_CATEGORY_PHOTOS)).toEqual(only('search', 'categories'));
+    expect(due(300, 0, BIG_CATEGORY_PHOTOS)).toEqual(only('categories'));
+    expect(due(10, 0, 0, true)).toEqual({ duplicates: true, search: true, categories: true });
   });
 });
 

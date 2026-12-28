@@ -2,6 +2,7 @@
 // whether the Scan tab is shown and visible. The model decides; this only passes it on.
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { CategoriesModel } from '../categories/categoriesModel';
 import type { DuplicatesReview } from '../duplicates/reviewModel';
 import type { ReviewPageView } from '../shared/jobView';
 import type { ReviewTab } from '../shared/messages';
@@ -35,13 +36,14 @@ function usePageVisible(): boolean {
  * While Duplicates hasn't appeared and the analysis runs, its groups are built again each step to find the first one.
  * Returns the model; read its view with [useRevealView].
  */
-export function useTabReveal(account: string | null, facts: ReviewPageView['revealFacts'], duplicates: DuplicatesReview | null, duplicatesStep: number | null, openTab: ReviewTab): TabReveal {
+export function useTabReveal(account: string | null, facts: ReviewPageView['revealFacts'], duplicates: DuplicatesReview | null, categories: CategoriesModel | null, duplicatesStep: number | null, openTab: ReviewTab): TabReveal {
   const reveal = useMemo(
     () => new TabReveal(account === null ? NO_MEMORY : browserRevealMemory(account), { set: (fn, ms) => setTimeout(fn, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }),
     [account],
   );
   const visible = usePageVisible();
   const groups = useSyncExternalStore(duplicates?.subscribe ?? NO_STORE, () => duplicates?.groupsFound() ?? 0);
+  const biggestClutter = useSyncExternalStore(categories?.subscribe ?? NO_STORE, () => categories?.biggestClutterPhotos() ?? 0);
   const firstRun = facts?.firstRun ?? null;
   const analysed = facts?.analysed ?? 0;
   const analysisFinished = facts?.analysisFinished ?? false;
@@ -51,8 +53,8 @@ export function useTabReveal(account: string | null, facts: ReviewPageView['reve
       reveal.reset();
       return;
     }
-    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups }), openTab === 'scan' && visible, analysisFinished);
-  }, [reveal, firstRun, analysed, analysisFinished, groups, openTab, visible]);
+    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups, biggestClutter }), openTab === 'scan' && visible, analysisFinished);
+  }, [reveal, firstRun, analysed, analysisFinished, groups, biggestClutter, openTab, visible]);
   // A tab someone is on never vanishes.
   useEffect(() => {
     if (firstRun === false) reveal.open(openTab);

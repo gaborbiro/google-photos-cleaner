@@ -1,9 +1,10 @@
 // When the review tab's work tabs appear (2026-12-27): not before there is something in them, and with a burst the user
 // can see. A library that has never been scanned shows Scan alone; Duplicates comes with its first duplicate group, Search
-// at about 1,000 photos analysed and Clutter once there is something to sort (see [revealDue]). A tab that is due while
+// at about 1,000 photos analysed and Clutter once one category has about 200 clutter photos (see [revealDue]). A tab that is due while
 // nobody looks at the Scan tab waits, and the browser tab's icon blinks; it bursts in once the Scan tab is shown and
 // visible. (The tab bar is always in view, so the page does not scroll to it.) A tab that was due when the page opened, or burst in before, is simply there.
 
+import { BIG_CATEGORY_PHOTOS } from '../categories/milestones';
 import type { ReviewTab } from './messages';
 
 export const REVEAL_TABS = ['duplicates', 'search', 'categories'] as const;
@@ -11,11 +12,6 @@ export type RevealTab = (typeof REVEAL_TABS)[number];
 
 /** Search appears once this many photos are analysed (the user, 2026-12-27). */
 export const SEARCH_AT_PHOTOS = 1_000;
-/**
- * Clutter appears at this many photos analysed, for now. The user wants it with its first big category (about 200 photos
- * in one clutter category), which needs Clutter sorted while the analysis runs; until that is built this stands in.
- */
-export const CLUTTER_AT_PHOTOS = 1_000;
 /** How long the burst plays before the tab counts as shown. */
 export const BURST_MS = 1_800;
 
@@ -29,6 +25,8 @@ export interface RevealInput {
   analysisFinished: boolean;
   /** Duplicate groups found so far. */
   duplicateGroups: number;
+  /** Photos in the largest clutter category so far (0 before Clutter is first sorted). */
+  biggestClutter: number;
 }
 
 /** Which tabs have something to show. */
@@ -36,7 +34,7 @@ export function revealDue(input: RevealInput): Record<RevealTab, boolean> {
   return {
     duplicates: input.analysisFinished || input.duplicateGroups > 0,
     search: input.analysisFinished || input.analysed >= SEARCH_AT_PHOTOS,
-    categories: input.analysisFinished || input.analysed >= CLUTTER_AT_PHOTOS,
+    categories: input.analysisFinished || input.biggestClutter >= BIG_CATEGORY_PHOTOS,
   };
 }
 

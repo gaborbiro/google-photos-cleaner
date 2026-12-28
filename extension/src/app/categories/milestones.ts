@@ -8,6 +8,9 @@ export const MILESTONE_MIN_PHOTOS = 1_000;
 /** Of the whole library, the share that must be analysed since the last sorting, when that is more than the least. */
 export const MILESTONE_SHARE = 0.1;
 
+/** Clutter's tab appears when one clutter category first has this many photos (the user, 2026-12-27). */
+export const BIG_CATEGORY_PHOTOS = 200;
+
 /** How many newly analysed photos make the next sorting due: a tenth of the library, never under 1,000. */
 export function milestoneStep(photosInLibrary: number): number {
   return Math.max(MILESTONE_MIN_PHOTOS, Math.ceil(photosInLibrary * MILESTONE_SHARE));
