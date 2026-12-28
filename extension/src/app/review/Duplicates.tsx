@@ -88,7 +88,6 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
 function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
-      <ProtectionToggles account={account} view={protection} />
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
       {view.blockedText && (
         <div className="banner tone-caution">
@@ -101,6 +100,8 @@ function Status({ view, account, protection, openScan }: { view: DuplicatesView;
       {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
       <StillLooking text={view.stillLookingText} />
       <StillLooking text={view.notAnalysedText} paused />
+      {/* At the top right on a wide page; on a narrow one it stays here, under the progress notes. */}
+      <ProtectionToggles account={account} view={protection} />
       {view.queueText && <span className="muted status-note">{view.queueText}</span>}
       {view.queueWaitingText && <span className="warn">{view.queueWaitingText}</span>}
     </section>

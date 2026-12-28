@@ -474,7 +474,8 @@ export function scanCardView(scan: ScanJob | null, analysis: AnalysisJob | null,
   });
   return {
     ...view,
-    firstRun: scan === null && surface === 'tab',
+    // Never scanned: just the Scan button, in the tab and the popup, with none of the steps (the user, 2026-12-28).
+    firstRun: scan === null,
     steps: [card(view.steps[0]), card(view.steps[1])],
     actionShown: !view.steps.some((step) => step.noticeAction !== null),
     actionPrimary: view.action !== 'pause' && view.actionLabel !== CHECK_FOR_NEW_PHOTOS,

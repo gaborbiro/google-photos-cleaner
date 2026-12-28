@@ -306,10 +306,12 @@ export function Categories({ model, stats, active, tabsSlot, openTab, account, p
   model: CategoriesModel; stats: EmbeddingStats; active: boolean; tabsSlot: HTMLElement | null; openTab: () => void; account: string; protection: ProtectionView | null; openScan: () => void; openSettings: () => void;
 }) {
   const view = useSyncExternalStore(model.subscribe, model.getView);
-  const notes = (view.stillLookingText || view.coverageText) && (
+  // The progress notes, then the padlocks: at the top right on a wide page, under the notes on a narrow one.
+  const notes = (
     <div className="section-notes">
       <StillLooking text={view.stillLookingText} />
       <StillLooking text={view.coverageText} paused />
+      <ProtectionToggles account={account} view={protection} />
     </div>
   );
   const page = view.page;
@@ -402,7 +404,6 @@ export function Categories({ model, stats, active, tabsSlot, openTab, account, p
           <ReviewPage key={page.id} page={page} model={model} stats={stats} active={active} tilePx={view.tilePx} canShrink={view.canShrink} canGrow={view.canGrow} />
         ) : (
           <div className="category-list">
-            <ProtectionToggles account={account} view={protection} />
             {view.recentlyTrashed && (
               <div className="head-row list-head">
                 <HistoryButton history={view.recentlyTrashed} model={model} />

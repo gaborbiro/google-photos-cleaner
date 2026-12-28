@@ -406,6 +406,10 @@ describe('the Scan card', () => {
     const running = scanCardView(scanned, analysing, report, NOW, 'tab', '1.2.3');
     expect(running).toMatchObject({ title: 'Scanning', action: 'pause', actionShown: true, actionPrimary: false });
     expect(scanCardView(null, null, null, NOW, 'popup', '1.2.3')).toMatchObject({ action: 'start', actionShown: true, actionPrimary: true });
+    // Never scanned: only the button, on the popup as on the tab; once there is a scan, the steps.
+    expect(scanCardView(null, null, null, NOW, 'popup', '1.2.3').firstRun).toBe(true);
+    expect(scanCardView(null, null, null, NOW, 'tab', '1.2.3').firstRun).toBe(true);
+    expect(scanCardView(scanned, analysing, report, NOW, 'popup', '1.2.3').firstRun).toBe(false);
     // Paused until Google Photos opens again: the step's warning carries the button, so the title has none.
     const waiting = pauseJob({ ...reading, resumeWhenPhotosOpen: true }, NOW);
     const card = scanCardView({ ...waiting, resumeWhenPhotosOpen: true }, null, null, NOW, 'tab', '1.2.3');

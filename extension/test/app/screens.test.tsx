@@ -267,6 +267,19 @@ describe('the pages draw', () => {
     await vi.waitFor(() => expect(events).toContainEqual({ name: 'surface_ready', params: { surface: 'review' } }));
   });
 
+  it('popup before any scan: two buttons, Scan library and Open in tab, and none of the steps; Scan library starts it and the steps show', async () => {
+    const root = await open('popup');
+    await shows(root, 'Scan library');
+    expect(root.querySelector('.scan-card.first-run .first-run-button')?.textContent).toBe('Scan library');
+    expect(root.querySelector('.launch button')?.textContent).toContain('Open in tab');
+    expect(root.querySelectorAll('.scan-step')).toHaveLength(0);
+    expect(root.textContent).not.toContain('Read your library');
+    await click(root, 'Scan library');
+    await shows(root, 'Read your library', 'Find duplicates and clutter');
+    expect(root.querySelector('.first-run')).toBeNull();
+    expect(root.querySelector('.launch button')?.textContent).toContain('Open in tab'); // still pinned below
+  });
+
   it('the Clutter tab says it is the Clutter tab in usage, not the code\'s name for it', async () => {
     const { bindUsageEmitter } = await import('../../src/app/shared/usageClient');
     const events: import('../../src/app/shared/usage').UsageEvent[] = [];
