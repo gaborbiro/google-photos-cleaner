@@ -189,6 +189,7 @@ body.popup .launch {
 /* A library never scanned: the one big button, nothing else (2026-12-27). */
 .scan-card.first-run { align-items: flex-start; background: transparent; border: none; padding: var(--space-4) 0; }
 button.first-run-button { font-size: 18px; min-height: 52px; padding: 10px 32px; border-radius: 10px; }
+body.popup button.first-run-button { width: 100%; }
 /* The analysis: a magnifier crosses a row of photos, then the rows scroll up as if by a mouse wheel: the old row leaves at the
    top, the next comes in from below with a gap between them, the magnifier back at the start, again and again, so it is not
    the same photos over and over (2026-12-27). Still when motion is reduced. */

@@ -90,11 +90,11 @@ export function Search({ model, stats, active, account, protection, openScan }: 
     }}>
       <section className="collapsing search-head">
         <label htmlFor="search-query">Describe the photos</label>
-        {/* At the top right, under the Settings tab, on a wide page. */}
-        <ProtectionToggles account={account} view={protection} />
         {/* The title, how to search on request, then how far the looking is: the order of the other tabs. */}
         <ToggleNote label="How does searching work?" text={view.introText} />
         <StillLooking text={view.stillLookingText} />
+        {/* At the top right, under the Settings tab, on a wide page; on a narrow one it stays here, under these notes. */}
+        <ProtectionToggles account={account} view={protection} />
         <form className="row search-form" onSubmit={(e) => { e.preventDefault(); model.searchText(); }}>
           <input
             ref={field}
