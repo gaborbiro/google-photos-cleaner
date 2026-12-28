@@ -146,12 +146,14 @@ It says what runs in the background, from any tab, and slides away when nothing 
    4 seconds, with dots; hovering the bar holds it; narrow the window and the dots go and a long line ends in "…".
 3. During the analysis, at about every 10% (never under 1,000 photos): **Sorting new photos into Clutter**, then **Found N new
    clutter photos** for 4 seconds, then it goes. (The first sorting says **Sorting your photos into Clutter** and **Found N
-   clutter photos**.) Only clutter counts: photos of the categories to keep are not in N. Opening the Clutter tab yourself
-   shows no "Sorting…" line in the bar, though the find is still said.
+   clutter photos**.) Only clutter counts: photos of the categories to keep are not in N. The find is said only once the
+   Clutter tab exists (it comes with a category of 200 or more photos, and its banner says so): before that the bar
+   says only "Sorting…". Opening the Clutter tab yourself shows no "Sorting…" line in the bar, though the find is said.
 4. Pause the scan or analysis: the bar goes, and the Scan tab says Paused. Resume: it comes back.
 5. Queue some photos for the trash (Duplicates, Clutter or Search) with the scan out of date: a second row, always there
    (never rotating), says **Checking for new photos, then moving N photos to the trash**, then **Moving N photos to the
-   trash** (then "120 of 400" as they go), and goes once they are in the trash. While a scan runs it says **Waiting for the
+   trash** (then "120 of 400" as they go), and goes once they are in the trash. A thin bar under that row fills with the
+   share moved, and moves back and forth while it waits on a scan or a check (no bar while trashing is paused). While a scan runs it says **Waiting for the
    scan to finish, then moving N photos to the trash**. With the pause switch on (8a): **Trashing is paused for now**.
 6. A photo viewer or a dialog with a dimmed backdrop covers the bar; closing it shows the bar again. With reduced motion
    on in the system, the bar fades in and out without sliding.

@@ -1158,7 +1158,12 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 .status-bar.is-out { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
 .status-row { display: flex; align-items: center; gap: var(--space-3); height: 32px; padding: 0 var(--space-6); font-size: 13px; color: var(--pc-muted); max-width: 1700px; margin: 0 auto; }
 .status-row + .status-row { border-top: 1px solid var(--pc-border); }
-.status-trash { color: var(--pc-text); }
+.status-trash { position: relative; color: var(--pc-text); }
+/* Under the trash line: how far the trashing is, or a bar moving back and forth while it waits on a scan (no total to count to). */
+.status-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; background: var(--pc-border); }
+.status-progress .fill { display: block; height: 100%; background: var(--pc-accent); transition: width 0.4s ease; }
+.status-progress.working .fill { width: 30%; animation: status-working 1.4s ease-in-out infinite alternate; }
+@keyframes status-working { from { transform: translateX(0); } to { transform: translateX(233%); } }
 .status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: status-in 0.25s ease; }
 @keyframes status-in { from { opacity: 0; } }
 .status-dots { display: flex; gap: 5px; flex: none; }

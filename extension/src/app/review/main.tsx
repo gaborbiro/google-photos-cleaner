@@ -162,7 +162,7 @@ function Review() {
   const queueStatus = useTrashQueueStatus(selected, duplicates, queueProblems, rating);
   // The bar along the bottom: what runs in the background, from any tab (shared/statusBar.ts).
   const clutterWork = useSyncExternalStore(categories?.subscribe ?? NO_SUBSCRIBE, () => categories?.workStatus() ?? NO_CLUTTER_WORK);
-  const statusBar = useStatusBar({ scan: job, analysis, queue: queueStatus, clutter: clutterWork });
+  const statusBar = useStatusBar({ scan: job, analysis, queue: queueStatus, clutter: clutterWork, clutterTabShown: isThere(revealView.state.categories) });
   useEffect(() => {
     if (refreshKey !== null) {
       search?.libraryChanged();

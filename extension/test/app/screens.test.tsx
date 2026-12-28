@@ -1738,6 +1738,8 @@ describe('clicks and keys reach what they should', () => {
     const root = await open('review', '?account=account-a#categories');
     await vi.waitFor(() => expect(root.querySelector('.status-bar .status-trash')!.textContent).toContain('Trashing is paused for now · 1 photo waiting'));
     expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(true);
+    // Paused: nothing moves, so no bar that suggests it does.
+    expect(root.querySelector('.status-bar .status-progress')).toBeNull();
     await click(root, 'Settings');
     expect(root.querySelector('.status-bar .status-trash')!.textContent).toContain('1 photo waiting');
   });

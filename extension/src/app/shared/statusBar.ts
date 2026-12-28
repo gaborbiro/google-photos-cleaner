@@ -5,7 +5,7 @@
 // - The trash queue has a line of its own, there while photos are queued (or being restored), gone once they went through.
 // - The other work rotates in a second line: reading the library, getting the AI ready, analysing (and how far back it has
 //   got), sorting Clutter (only when nobody asked for it by opening the tab, which shows its own progress) and, after a
-//   sorting, what it found. At most [MAX_JOBS], each shown [DWELL_MS]; a hover holds the line; new work joins at the end and
+//   sorting, what it found (once the Clutter tab exists). At most [MAX_JOBS], each shown [DWELL_MS]; a hover holds the line; new work joins at the end and
 //   the order never shuffles. The find is said once, then rotates out.
 // - Not here: a paused scan (the Scan tab says so, with the button), Duplicates being rebuilt, faces and Search (part of the
 //   analysis, or on request only), and problems, which stay banners with their buttons.
@@ -33,6 +33,8 @@ export interface StatusInputs {
   /** The trash queue as saved; null until it is read. */
   queue: TrashQueueStatus | null;
   clutter: ClutterWork;
+  /** The Clutter tab is there (it appears with its first big category). A find is said only then: before, the tab's own banner announces it. */
+  clutterTabShown: boolean;
 }
 
 interface Entry {
@@ -65,6 +67,12 @@ export interface StatusBarView {
   visible: boolean;
   /** The trash queue's line; null when there is none. */
   trash: string | null;
+  /**
+   * The bar under the trash line, to show how long the wait is: `percent` fills it while photos are moved ("120 of 400"), null
+   * moves it back and forth while the queue waits on a scan (which has no total to count to). Null: no bar (no trash line, or
+   * trashing is paused: nothing moves).
+   */
+  trashBar: { percent: number | null } | null;
   /** The rotating line, and which job it is (it fades when this changes); null when there is none. */
   line: string | null;
   lineKey: string | null;
@@ -72,7 +80,7 @@ export interface StatusBarView {
   dots: { count: number; active: number } | null;
 }
 
-const HIDDEN: StatusBarView = { visible: false, trash: null, line: null, lineKey: null, dots: null };
+const HIDDEN: StatusBarView = { visible: false, trash: null, trashBar: null, line: null, lineKey: null, dots: null };
 
 export interface Timers {
   set(fn: () => void, ms: number): unknown;
@@ -109,7 +117,11 @@ export class StatusBar {
   update(inputs: StatusInputs): void {
     this.inputs = inputs;
     const found = inputs.clutter.found;
-    if (found !== this.saidFound && found !== this.pendingFound) this.pendingFound = found;
+    if (found !== this.saidFound && found !== this.pendingFound) {
+      // A find before the Clutter tab exists is not said, now or later: the sum of small categories is not what the tab waits for.
+      if (inputs.clutterTabShown) this.pendingFound = found;
+      else this.saidFound = found;
+    }
     this.refresh();
   }
 
@@ -147,7 +159,8 @@ export class StatusBar {
 
   private publish(): void {
     const inputs = this.inputs;
-    const trash = inputs === null ? null : this.trashLine(inputs);
+    const queued = inputs === null ? null : this.trashLine(inputs);
+    const trash = queued?.text ?? null;
     const showing = this.showing();
     const line = this.currentId === null ? null : this.texts.get(this.currentId) ?? null;
     if (trash === null && line === null) {
@@ -157,6 +170,7 @@ export class StatusBar {
       this.view = {
         visible: true,
         trash,
+        trashBar: queued?.bar ?? null,
         line,
         lineKey: this.currentId,
         dots: showing.length > 1 && this.currentId !== null ? { count: showing.length, active: showing.indexOf(this.currentId) } : null,
@@ -193,22 +207,22 @@ export class StatusBar {
   }
 
   /** The trash queue's line: moving, or why it waits. Null when nothing is queued. */
-  private trashLine({ queue, scan }: StatusInputs): string | null {
+  private trashLine({ queue, scan }: StatusInputs): { text: string; bar: StatusBarView['trashBar'] } | null {
     if (queue === null) return null;
     const c = (state: keyof TrashQueueStatus['counts']) => queue.counts[state] ?? 0;
     const waiting = c('QUEUED') + c('SENDING') + c('UNCERTAIN');
     if (waiting === 0) {
       this.queueTotal = 0;
       const restoring = c('RESTORE_REQUESTED');
-      return restoring > 0 ? `Restoring ${count(restoring, 'photo', 'photos')} from the trash` : null;
+      return restoring > 0 ? { text: `Restoring ${count(restoring, 'photo', 'photos')} from the trash`, bar: { percent: null } } : null;
     }
     if (this.queueTotal === 0) this.queueBaseline = c('COMPLETED');
     const done = Math.max(0, c('COMPLETED') - this.queueBaseline);
     this.queueTotal = Math.max(this.queueTotal, done + waiting);
     const photos = count(this.queueTotal, 'photo', 'photos');
-    if (queue.paused) return `Trashing is paused for now · ${photos} waiting`;
-    if (queue.checkingFirst) return `Checking for new photos, then moving ${photos} to the trash`;
-    if (queue.waitingReason !== null) return scan?.status === 'running' ? `Waiting for the scan to finish, then moving ${photos} to the trash` : `Waiting to move ${photos} to the trash`;
-    return done === 0 ? `Moving ${photos} to the trash` : `Moving ${n(done)} of ${count(this.queueTotal, 'photo', 'photos')} to the trash`;
+    if (queue.paused) return { text: `Trashing is paused for now · ${photos} waiting`, bar: null };
+    if (queue.checkingFirst) return { text: `Checking for new photos, then moving ${photos} to the trash`, bar: { percent: null } };
+    if (queue.waitingReason !== null) return { text: scan?.status === 'running' ? `Waiting for the scan to finish, then moving ${photos} to the trash` : `Waiting to move ${photos} to the trash`, bar: { percent: null } };
+    return { text: done === 0 ? `Moving ${photos} to the trash` : `Moving ${n(done)} of ${count(this.queueTotal, 'photo', 'photos')} to the trash`, bar: { percent: Math.floor((100 * done) / this.queueTotal) } };
   }
 }

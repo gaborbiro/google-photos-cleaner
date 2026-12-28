@@ -9,10 +9,10 @@ import { StatusBar as StatusBarModel, type StatusBarView, type StatusInputs } fr
 export function useStatusBar(inputs: Omit<StatusInputs, 'nowMs'>): { view: StatusBarView; hover: (over: boolean) => void } {
   const model = useMemo(() => new StatusBarModel({ set: (fn, ms) => setTimeout(fn, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }), []);
   useEffect(() => () => model.dispose(), [model]);
-  const { scan, analysis, queue, clutter } = inputs;
+  const { scan, analysis, queue, clutter, clutterTabShown } = inputs;
   useEffect(() => {
-    model.update({ scan, analysis, queue, clutter, nowMs: Date.now() });
-  }, [model, scan, analysis, queue, clutter]);
+    model.update({ scan, analysis, queue, clutter, clutterTabShown, nowMs: Date.now() });
+  }, [model, scan, analysis, queue, clutter, clutterTabShown]);
   const view = useSyncExternalStore(model.subscribe, model.getView);
   return { view, hover: (over) => model.hover(over) };
 }
@@ -41,6 +41,11 @@ export function StatusBar({ view, onHover }: { view: StatusBarView; onHover: (ov
         <div className="status-row status-trash">
           <span className="spinner-inline" aria-hidden="true" />
           <span className="status-text">{view.trash}</span>
+          {view.trashBar !== null && (
+            <span className={view.trashBar.percent === null ? 'status-progress working' : 'status-progress'} role="progressbar" aria-label="Trashing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.trashBar.percent ?? undefined}>
+              <span className="fill" style={view.trashBar.percent === null ? undefined : { width: `${view.trashBar.percent}%` }} />
+            </span>
+          )}
         </div>
       )}
       {view.line !== null && (

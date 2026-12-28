@@ -42,7 +42,7 @@ const reading = (reachedMs: number | null = null) =>
 const analysing = (progress: Partial<typeof NO_ANALYSIS> = {}) =>
   markAlive(reportProgress(startAnalysisJob('acc', 0, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 5_000, analysed: 1_200, ...progress }, NOW - 1_000), NOW);
 const queue = (counts: TrashQueueStatus['counts'], rest: Partial<TrashQueueStatus> = {}): TrashQueueStatus => ({ counts, waitingReason: null, paused: false, checkingFirst: false, ...rest });
-const inputs = (given: Partial<StatusInputs> = {}): StatusInputs => ({ scan: undefined, analysis: undefined, nowMs: NOW, queue: null, clutter: NO_CLUTTER, ...given });
+const inputs = (given: Partial<StatusInputs> = {}): StatusInputs => ({ scan: undefined, analysis: undefined, nowMs: NOW, queue: null, clutter: NO_CLUTTER, clutterTabShown: true, ...given });
 
 function bar() {
   const timers = new FakeTimers();
@@ -222,6 +222,24 @@ describe('what a sorting found', () => {
     expect(view().dots).toBeNull();
   });
 
+  it('is not said while the Clutter tab does not exist, nor later: the tab\'s own banner announces its first big category', () => {
+    const { model, view } = bar();
+    const clutter: ClutterWork = { sorting: null, found: found(200, true) };
+    model.update(inputs({ clutter, clutterTabShown: false }));
+    expect(view().visible).toBe(false);
+    // The tab appears: the find made before it is not said, a later one is.
+    model.update(inputs({ clutter, clutterTabShown: true }));
+    expect(view().visible).toBe(false);
+    model.update(inputs({ clutter: { sorting: null, found: found(60) }, clutterTabShown: true }));
+    expect(view().line).toBe('Found 60 new clutter photos');
+  });
+
+  it('still says a sorting that runs while the Clutter tab does not exist yet', () => {
+    const { model, view } = bar();
+    model.update(inputs({ clutter: { sorting: 'first', found: null }, clutterTabShown: false }));
+    expect(view().line).toBe('Sorting your photos into Clutter');
+  });
+
   it('is held while the pointer is over it', () => {
     const { model, timers, view } = bar();
     model.update(inputs({ clutter: { sorting: null, found: found(60) } }));
@@ -244,6 +262,22 @@ describe('the trash queue line', () => {
     expect(view().trash).toBe('Moving 400 photos to the trash');
     model.update(inputs({ queue: queue({ QUEUED: 280, COMPLETED: 1_020 }) }));
     expect(view().trash).toBe('Moving 120 of 400 photos to the trash');
+  });
+
+  it('fills a bar with the share of the photos moved, and moves it back and forth while it waits on a scan; none while paused', () => {
+    const { model, view } = bar();
+    model.update(inputs({ queue: queue({ QUEUED: 400, COMPLETED: 900 }) }));
+    expect(view().trashBar).toEqual({ percent: 0 });
+    model.update(inputs({ queue: queue({ QUEUED: 280, COMPLETED: 1_020 }) }));
+    expect(view().trashBar).toEqual({ percent: 30 });
+    model.update(inputs({ queue: queue({ QUEUED: 400 }, { waitingReason: 'Waiting: the library scan is unfinished. Finish it to continue.' }) }));
+    expect(view().trashBar).toEqual({ percent: null });
+    model.update(inputs({ queue: queue({ QUEUED: 12 }, { waitingReason: 'Checking', checkingFirst: true }) }));
+    expect(view().trashBar).toEqual({ percent: null });
+    model.update(inputs({ queue: queue({ QUEUED: 12 }, { waitingReason: 'Paused', paused: true }) }));
+    expect(view().trashBar).toBeNull();
+    model.update(inputs({ queue: queue({ COMPLETED: 12 }) }));
+    expect(view().trashBar).toBeNull();
   });
 
   it('counts the photos queued meanwhile too', () => {
