@@ -370,6 +370,10 @@ running.
    - Do it again, but refuse in the browser's dialog: nothing changes, and the button is still offered.
    - With photos queued for the trash, take the access away: the trash queue waits, saying so, and sends nothing;
      allowed again, it carries on. Nothing is trashed twice.
+ 7. Memory across runs, in Firefox (the AI's graphics memory, `embedder.ts` `release`). Note the graphics process's
+    memory (Task Manager → Details, or Firefox's about:processes → GPU). Pause and resume the analysis five times,
+    a minute of photos each: the graphics process grows by about 0.2 GB a time at most (it grew 0.7 GB a time before
+    the page gave its graphics memory back when it closed), and the analysis still starts each time.
 
 ## 7a. Freezes and slow previews
 

@@ -52,10 +52,14 @@ function offscreenChrome(answer: (message: { kind: string; account?: string; op?
 }
 
 let generation = 0;
+/** What the page listens for (an offscreen document is a window; the tests run without one). */
+let pageEvents = new Map<string, () => void>();
 
 beforeEach(() => {
   vi.resetModules();
   vi.stubGlobal('indexedDB', new IDBFactory());
+  pageEvents = new Map();
+  vi.stubGlobal('addEventListener', (type: string, listener: () => void) => pageEvents.set(type, listener));
   // Each test's background page hears only its own test's saved changes (Node's channels span the file).
   const scope = ++generation;
   vi.stubGlobal('BroadcastChannel', class extends BroadcastChannel {
@@ -78,6 +82,23 @@ describe('the background page', () => {
     vi.stubGlobal('chrome', chrome);
     await import('../../src/app/engine/main');
     await vi.waitFor(() => expect(sentKinds(sendMessage)).toEqual(['app-engine-idle']), { timeout: 3_000 });
+  });
+
+  it('gives the AI its graphics memory back when the page goes away (Firefox kept 0.7 GB of every closed page, 2026-12-27)', async () => {
+    const release = vi.fn();
+    vi.doMock('../../src/app/ai/embedder', () => ({
+      TransformersEmbedder: class {
+        release = release;
+      },
+      decodePreview: async () => { throw new Error('not used'); },
+    }));
+    const { chrome, sendMessage } = offscreenChrome(() => undefined);
+    vi.stubGlobal('chrome', chrome);
+    await import('../../src/app/engine/main');
+    await vi.waitFor(() => expect(sentKinds(sendMessage)).toEqual(['app-engine-idle']), { timeout: 3_000 });
+    expect(release).not.toHaveBeenCalled();
+    pageEvents.get('pagehide')!();
+    expect(release).toHaveBeenCalledTimes(1);
   });
 
   it('runs a scan there: one that stops on a changed answer is saved as stopped, with its problem kept, before it asks to be closed', async () => {

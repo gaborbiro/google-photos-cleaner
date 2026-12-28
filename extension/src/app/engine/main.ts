@@ -316,6 +316,11 @@ setInterval(() => {
   lookAtKeepingAwake();
 }, ALIVE_EVERY_MS);
 
+// This page is going away (the service worker closed its tab, or the extension was reloaded): the graphics memory goes
+// back now. Firefox otherwise keeps it until the browser is restarted or short of memory, and every page the analysis
+// opened added about 0.7 GB (embedder.ts, release).
+addEventListener('pagehide', () => embedder.release());
+
 // A job started or resumed anywhere is picked up straight away.
 onJobsChanged(() => void check());
 void check();

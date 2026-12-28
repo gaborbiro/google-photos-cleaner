@@ -35,6 +35,8 @@ type Model = Awaited<ReturnType<typeof AutoModel.from_pretrained>>;
 export class TransformersEmbedder implements Embedder {
   private processor: Processor | null = null;
   private model: Model | null = null;
+  /** The graphics card's device the model runs on, kept to give its memory back ([release]). */
+  private device: { destroy(): void } | null = null;
   /** Set by [load] before it reads or downloads anything: whether the model's files had to be downloaded. */
   downloaded: boolean | undefined;
 
@@ -74,6 +76,7 @@ export class TransformersEmbedder implements Embedder {
     (config as unknown as { audio_config: unknown }).audio_config = null; // images only: skips the audio encoder
     this.processor = await AutoProcessor.from_pretrained(MODEL_ID, options);
     this.model = await AutoModel.from_pretrained(MODEL_ID, { ...options, config, device: 'webgpu', dtype: MODEL_DTYPE });
+    this.device = (await env.backends.onnx.webgpu!.device) as { destroy(): void };
     if (downloading) onProgress(1);
   }
 
@@ -85,6 +88,24 @@ export class TransformersEmbedder implements Embedder {
       await (this.processor as unknown as (text: null, image: RawImage) => Promise<unknown>)(null, raw),
     )).sentence_embedding.data;
     return normalise(output);
+  }
+
+  /**
+   * Gives the graphics memory back before this page goes away. Firefox keeps a closed page's graphics memory (about 0.7 GB
+   * for this model) until the browser is restarted, so every page the analysis opened and closed added that much
+   * (measured 2026-12-27, Firefox 162: eight page loads, 1.2 GB to 4.7 GB in the graphics process). Destroying the
+   * device frees it at once. Safe to call twice, and without a model.
+   */
+  release(): void {
+    const device = this.device;
+    this.device = null;
+    this.model = null;
+    this.processor = null;
+    try {
+      device?.destroy();
+    } catch (error) {
+      console.warn('Photo Cleaner: the graphics card could not be released', error);
+    }
   }
 
   /** An L2-normalised fingerprint of a description, comparable with the photos' fingerprints. */
