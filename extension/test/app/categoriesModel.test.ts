@@ -1240,6 +1240,62 @@ describe('ready before the tab is opened (the user, 2026-12-07)', () => {
     expect(model.bigCategoryText()).toBe('Clutter found its first big category: Receipts, 200 photos so far.');
   });
 
+  // 2026-12-28: the status bar says a sorting nobody asked for, and what it found (shared/statusBar.ts).
+  it('says to the status bar a sorting that starts by itself, and what it found; not one that opening the tab asked for', async () => {
+    const seen: ('first' | 'later' | null)[] = [];
+    const idle = new FakeCategories();
+    const model = new CategoriesModel(idle.deps());
+    model.subscribe(() => seen.push(model.workStatus().sorting));
+    expect(model.workStatus()).toEqual({ sorting: null, found: null });
+    model.backgroundIdle(true);
+    await settle();
+    expect(seen).toContain('first');
+    const first = model.workStatus();
+    expect(first.sorting).toBeNull();
+    expect(first.found).toEqual({ photos: expect.any(Number), first: true });
+    expect(first.found!.photos).toBeGreaterThanOrEqual(model.biggestClutterPhotos());
+    // Opening the tab shows its own progress: the status bar hears nothing of that sorting, though it hears what it found.
+    const opening: ('first' | 'later' | null)[] = [];
+    const { model: opened } = await (async () => {
+      const fake = new FakeCategories();
+      const m = new CategoriesModel(fake.deps());
+      m.subscribe(() => opening.push(m.workStatus().sorting));
+      m.start();
+      await settle();
+      return { model: m };
+    })();
+    expect(opening.filter((s) => s !== null)).toEqual([]);
+    expect(opened.workStatus().found).toMatchObject({ first: true });
+  });
+
+  it('counts only new clutter photos a later sorting found, not photos of the categories to keep, and says nothing when none', async () => {
+    const fake = new FakeCategories();
+    const later = [...fake.photos.entries()].filter(([key]) => /^r-(2\d)$/.test(key));
+    const people = [...fake.photos.entries()].filter(([key]) => key.startsWith('p-'));
+    for (const [key] of [...later, ...people]) fake.photos.delete(key);
+    const model = new CategoriesModel(fake.deps());
+    const seen: ('first' | 'later' | null)[] = [];
+    model.subscribe(() => seen.push(model.workStatus().sorting));
+    model.backgroundIdle(false);
+    model.setAnalysing(true);
+    model.analysisProgress(1_000);
+    await settle();
+    const first = model.workStatus().found!;
+    expect(first.first).toBe(true);
+    // Ten receipts (clutter) and 25 photos of people (a category to keep) arrive: only the receipts are found.
+    for (const [key, photo] of [...later, ...people]) fake.photos.set(key, photo);
+    model.analysisProgress(2_000);
+    await settle();
+    expect(seen).toContain('later');
+    expect(model.workStatus().sorting).toBeNull();
+    expect(model.workStatus().found).toEqual({ photos: later.length, first: false });
+    // A sorting that finds nothing new leaves no find to say.
+    fake.photos.delete(mk('r-3'));
+    model.analysisProgress(3_000);
+    await settle();
+    expect(model.workStatus()).toEqual({ sorting: null, found: null });
+  });
+
   it('does not sort at a milestone when the analysis is not running, and does not try a failing sorting at every batch', async () => {
     const fake = new FakeCategories();
     const model = new CategoriesModel(fake.deps());

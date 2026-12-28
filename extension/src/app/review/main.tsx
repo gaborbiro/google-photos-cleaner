@@ -18,13 +18,14 @@ import { scanButton } from '../shared/actions';
 import { extensionVersion, logFailure, openPhotos, send, store, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
 import { useRevealView, useTabReveal } from '../ui/revealHooks';
+import { StatusBar, useStatusBar } from '../ui/StatusBar';
 import { isThere } from '../shared/tabReveal';
 import { QueueProblemsModel } from '../duplicates/queueProblems';
 import { DuplicatesReview } from '../duplicates/reviewModel';
 import { reviewDeps } from '../duplicates/session';
 import { SearchModel } from '../search/searchModel';
 import { searchDeps } from '../search/session';
-import { CategoriesModel } from '../categories/categoriesModel';
+import { CategoriesModel, type ClutterWork } from '../categories/categoriesModel';
 import { categoriesDeps } from '../categories/session';
 import { onJobsChanged } from '../shared/store';
 import { Categories } from './Categories';
@@ -44,6 +45,8 @@ type Tab = ReviewTab;
 /** After an erase: the page starts again from nothing and says what happened. */
 /** For a model that is not there yet (no account): nothing to listen to. */
 const NO_SUBSCRIBE = () => () => {};
+/** Clutter's work before its model exists. */
+const NO_CLUTTER_WORK: ClutterWork = { sorting: null, found: null };
 
 function afterErase(erased: Erased): void {
   location.replace(`${location.pathname}${erasedSearch(erased)}`);
@@ -156,7 +159,10 @@ function Review() {
   const { lines: queueProblemLines } = useSyncExternalStore(queueProblems.subscribe, queueProblems.getView);
   // Once a clean-up has gone through: a rating on the Chrome Web Store, asked once (ratingCardModel.ts).
   const rating = useRatingCard();
-  useTrashQueueStatus(selected, duplicates, queueProblems, rating);
+  const queueStatus = useTrashQueueStatus(selected, duplicates, queueProblems, rating);
+  // The bar along the bottom: what runs in the background, from any tab (shared/statusBar.ts).
+  const clutterWork = useSyncExternalStore(categories?.subscribe ?? NO_SUBSCRIBE, () => categories?.workStatus() ?? NO_CLUTTER_WORK);
+  const statusBar = useStatusBar({ scan: job, analysis, queue: queueStatus, clutter: clutterWork });
   useEffect(() => {
     if (refreshKey !== null) {
       search?.libraryChanged();
@@ -326,6 +332,7 @@ function Review() {
         </>
       )}
       {stats && <EmbeddingStatsDialog stats={stats} />}
+      <StatusBar view={statusBar.view} onHover={statusBar.hover} />
     </main>
   );
 }

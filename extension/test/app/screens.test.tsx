@@ -22,7 +22,7 @@ import { FACE_MODEL } from '../../src/app/ai/faces';
 import { IndexedDbReviewStore } from '../../src/app/duplicates/reviewStore';
 import { IndexedDbChoicesStore } from '../../src/app/categories/choices';
 import { IndexedDbInventoryStore } from '../../src/app/scan/inventoryStore';
-import { endJob, jobId, NO_PROGRESS, reportProgress, startAnalysisJob, startScanJob } from '../../src/app/shared/job';
+import { endJob, jobId, markAlive, NO_PROGRESS, reportProgress, startAnalysisJob, startScanJob } from '../../src/app/shared/job';
 import type { AccountAnswer } from '../../src/app/shared/messages';
 import { ALL_PROTECTED, IndexedDbPreferences } from '../../src/app/shared/preferences';
 import { IndexedDbProblemLog } from '../../src/app/shared/problemLog';
@@ -1709,6 +1709,37 @@ describe('clicks and keys reach what they should', () => {
     expect((await jobs.get(jobId('library-scan', 'account-a')))!.aliveAtMs).toBeGreaterThanOrEqual(NOW);
     await vi.waitFor(async () => expect(await new IndexedDbProblemLog(indexedDB).recent(NOW)).toMatchObject([{ where: 'scan: background page not responding', kind: 'UNEXPECTED' }]));
     await shows(document.getElementById('root')!, 'Scanning');
+  });
+
+  // 2026-12-28: the status bar along the bottom says what runs in the background, from any tab (shared/statusBar.ts).
+  it('the status bar is away while nothing runs, says how far back the analysis has got on every tab, and then what Clutter found', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    const root = await open('review', '?account=account-a');
+    await vi.waitFor(() => expect(root.querySelector('.scan-step')).not.toBeNull());
+    expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(false);
+    const running = reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 6, analysed: 3, detail: 140, analysedBackToMs: new Date(2024, 2, 9).getTime() }, NOW);
+    await jobs.update(jobId('analysis', 'account-a'), () => markAlive(running, Date.now()));
+    await vi.waitFor(() => expect(root.querySelector('.status-bar')!.textContent).toContain('Analysing your photos · back to March 2024'));
+    expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(true);
+    for (const tab of ['Duplicates', 'Settings', 'Scan']) {
+      await click(root, tab);
+      expect(root.querySelector('.status-bar')!.textContent).toContain('back to March 2024');
+    }
+    await jobs.update(jobId('analysis', 'account-a'), () => endJob(running, 'completed', null, NOW));
+    // The analysis ended, so Clutter sorts by itself and says what it found; the analysis is no longer said.
+    await vi.waitFor(() => expect(root.querySelector('.status-bar')!.textContent).toBe('Found 3 clutter photos'));
+  });
+
+  it('the status bar gives the trash queue a line of its own, from any tab, while photos wait', async () => {
+    await scannedAndAnalysed(indexedDB);
+    website.status = { pauseTrashing: true, message: 'Google changed its trash; an update is on its way.' };
+    await new IndexedDbReviewStore(indexedDB).recordDecision('account-a', 'elsewhere-4', 'APPROVED', [fakeDecisionItem(4)], [mk('lib-4')], NOW);
+    const root = await open('review', '?account=account-a#categories');
+    await vi.waitFor(() => expect(root.querySelector('.status-bar .status-trash')!.textContent).toContain('Trashing is paused for now · 1 photo waiting'));
+    expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(true);
+    await click(root, 'Settings');
+    expect(root.querySelector('.status-bar .status-trash')!.textContent).toContain('1 photo waiting');
   });
 
   it('review tab: while a scan runs its icon turns and its address carries "scanning" (so a bookmark of it keeps still); afterwards both are put back', async () => {

@@ -53,6 +53,11 @@ export interface AnalysisProgress {
   /** Over the last minute, so changes show straight away. */
   photosPerSecond: number | null;
   etaSeconds: number | null;
+  /**
+   * How far back the analysis has got: the taken date of the oldest photo analysed so far (it goes newest first); null before
+   * the first. Absent in jobs saved before this existed. The status bar says it: "Analysing your photos · back to March 2024".
+   */
+  analysedBackToMs?: number | null;
   /** Where each photo's time went over the last minute, in ms. */
   perPhotoMs: PhotoTiming | null;
   detail: Detail | null;
@@ -212,6 +217,8 @@ class AnalysisSession {
   private analysed = new Set<string>();
   private faced = new Set<string>();
   private done = new Set<string>();
+  /** When each photo of the scan was taken, for [AnalysisProgress.analysedBackToMs]. */
+  private takenAt = new Map<string, number>();
   private speed: SpeedMeter | null = null;
   private lastEmitMs = 0;
   private readonly stats: AnalysisStats;
@@ -235,6 +242,7 @@ class AnalysisSession {
     const snapshot = await inventory.snapshot(run.id);
     this.photos = newestFirst(snapshot.items);
     this.photoKeys = new Set(this.photos.keys());
+    this.takenAt = new Map(snapshot.items.filter((i) => i.mediaType === 'PHOTO' && i.takenAtMs > 0).map((i) => [i.mediaKey, i.takenAtMs]));
     this.usageTotal = this.photoKeys.size;
     // A resumed job keeps counting from where it was, also when this run stops before the first photo (the AI model fails to
     // start): its progress is saved as it stands, and starting from nothing here made the next resume begin again at 0%.
@@ -673,6 +681,16 @@ class AnalysisSession {
     if (await this.deps.shouldStop()) throw new UserStop();
   }
 
+  /** The taken date of the oldest photo analysed so far; null before the first. */
+  private oldestAnalysedMs(): number | null {
+    let oldest: number | null = null;
+    for (const key of this.done) {
+      const takenAtMs = this.takenAt.get(key);
+      if (takenAtMs !== undefined && (oldest === null || takenAtMs < oldest)) oldest = takenAtMs;
+    }
+    return oldest;
+  }
+
   /** Progress at most once a second while working, so saving it costs nothing noticeable. */
   private async emit(force: boolean): Promise<void> {
     const now = this.now();
@@ -686,6 +704,7 @@ class AnalysisSession {
       analysed: this.done.size,
       photosPerSecond: rate,
       etaSeconds: rate && remaining > 0 ? Math.round(remaining / rate) : null,
+      analysedBackToMs: this.oldestAnalysedMs(),
       perPhotoMs: recent?.perPhoto ?? null,
     };
     await this.deps.onProgress(this.progress);

@@ -1,0 +1,59 @@
+// The status bar along the bottom of the review tab: draws what shared/statusBar.ts says, nothing more. While it is out
+// it publishes its height as `--status-h` (0 while away, eased by the stylesheet), which what sits at the bottom of the page
+// (the tabs' scrolling frames, the toasts) leaves room for, so the bar covers nothing but the content that scrolls.
+
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { StatusBar as StatusBarModel, type StatusBarView, type StatusInputs } from '../shared/statusBar';
+
+/** The model for this page, fed the jobs, the trash queue and Clutter's work as they change. */
+export function useStatusBar(inputs: Omit<StatusInputs, 'nowMs'>): { view: StatusBarView; hover: (over: boolean) => void } {
+  const model = useMemo(() => new StatusBarModel({ set: (fn, ms) => setTimeout(fn, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }), []);
+  useEffect(() => () => model.dispose(), [model]);
+  const { scan, analysis, queue, clutter } = inputs;
+  useEffect(() => {
+    model.update({ scan, analysis, queue, clutter, nowMs: Date.now() });
+  }, [model, scan, analysis, queue, clutter]);
+  const view = useSyncExternalStore(model.subscribe, model.getView);
+  return { view, hover: (over) => model.hover(over) };
+}
+
+/** Sets `--status-h` to the bar's height while it is out, and to nothing while it is away. */
+function useStatusHeight(element: React.RefObject<HTMLElement | null>, visible: boolean): void {
+  useEffect(() => {
+    const el = element.current;
+    const root = document.documentElement.style;
+    if (!el || !visible) {
+      root.setProperty('--status-h', '0px');
+      return;
+    }
+    const observer = new ResizeObserver(() => root.setProperty('--status-h', `${el.getBoundingClientRect().height}px`));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [element, visible]);
+}
+
+export function StatusBar({ view, onHover }: { view: StatusBarView; onHover: (over: boolean) => void }) {
+  const bar = useRef<HTMLElement>(null);
+  useStatusHeight(bar, view.visible);
+  return (
+    <aside ref={bar} className={`status-bar${view.visible ? ' is-out' : ''}`} role="status" aria-live="polite" onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
+      {view.trash !== null && (
+        <div className="status-row status-trash">
+          <span className="spinner-inline" aria-hidden="true" />
+          <span className="status-text">{view.trash}</span>
+        </div>
+      )}
+      {view.line !== null && (
+        <div className="status-row">
+          <span className="spinner-inline" aria-hidden="true" />
+          <span className="status-text" key={view.lineKey}>{view.line}</span>
+          {view.dots !== null && (
+            <span className="status-dots" aria-hidden="true">
+              {Array.from({ length: view.dots.count }, (_, i) => <span key={i} className={i === view.dots!.active ? 'dot active' : 'dot'} />)}
+            </span>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}

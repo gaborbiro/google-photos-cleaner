@@ -7,6 +7,7 @@ import type { QueueProblemsModel } from '../duplicates/queueProblems';
 import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
+import type { TrashQueueStatus } from '../duplicates/trash';
 import { onJobsChanged } from '../shared/store';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
 import { MarkBox, SizeButtons, StillLooking, ToggleNote, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
@@ -36,7 +37,8 @@ function useTopRowInView(groupId: string | null, bar: RefObject<HTMLElement | nu
  * for the Duplicates counts, and what went wrong in it, for the banner above the tabs; when it can't be read,
  * the banner says so.
  */
-export function useTrashQueueStatus(account: string | null, review: DuplicatesReview | null, problems: QueueProblemsModel, rating: RatingCardModel): void {
+export function useTrashQueueStatus(account: string | null, review: DuplicatesReview | null, problems: QueueProblemsModel, rating: RatingCardModel): TrashQueueStatus | null {
+  const [latest, setLatest] = useState<TrashQueueStatus | null>(null);
   useEffect(() => {
     if (account === null || review === null) return;
     let alive = true;
@@ -44,6 +46,7 @@ export function useTrashQueueStatus(account: string | null, review: DuplicatesRe
       void Promise.all([trashQueueStatus(account), trashQueueProblems(account)]).then(
         ([status, found]) => {
           if (!alive) return;
+          setLatest(status);
           review.setQueueStatus(status, found.stopped);
           problems.set(found, status);
           rating.queueChanged(status.counts);
@@ -61,6 +64,8 @@ export function useTrashQueueStatus(account: string | null, review: DuplicatesRe
       stop();
     };
   }, [account, review, problems, rating]);
+  // The status bar says what the queue is doing (shared/statusBar.ts), from any tab.
+  return latest;
 }
 
 function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse: number; review: DuplicatesReview; stats: EmbeddingStats }) {

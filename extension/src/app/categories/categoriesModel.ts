@@ -28,6 +28,14 @@ import { historyView, recentBatches, restorableFrom, type HistoryView } from './
 import type { DedupKey, MediaKey } from '../../shared/ids';
 
 /** How a category is offered: clutter is suggested for the trash; keep and neutral are not; a tag is like clutter; Hard to say is apart. */
+/** What the status bar says of Clutter's sorting ([CategoriesModel.workStatus]). */
+export interface ClutterWork {
+  /** A sorting runs that nobody asked for by opening the tab; `first`: the first one. */
+  sorting: 'first' | 'later' | null;
+  /** The last sorting found this many clutter photos (`first`: the first sorting, so none were known before); null when none, or no sorting yet. */
+  found: { photos: number; first: boolean } | null;
+}
+
 export type PlaceKind = 'clutter' | 'keep' | 'neutral' | 'tag' | 'hard';
 
 /** A category or tag the tab can show, in the shipped list's order (Hard to say last). */
@@ -507,6 +515,13 @@ export class CategoriesModel {
   private bigFound: { label: string; photos: number } | null = null;
   /** How many photos were analysed when a milestone last started a sorting. */
   private triedAt = 0;
+  /** The next sorting was asked for by opening the tab ([start]): the tab shows its own progress, so the status bar says nothing of it. */
+  private userSort = false;
+  /** What the status bar says of the sorting now: null when none runs, or when opening the tab started it. */
+  private sortingStatus: ClutterWork['sorting'] = null;
+  /** The last sorting's find, for the status bar: a new object each time, so it is said once. */
+  private foundStatus: ClutterWork['found'] = null;
+  private work: ClutterWork = { sorting: null, found: null };
   /** The photos kept now, in any tab: as read with the library, and changed at once by K here. */
   private kept = new Set<MediaKey>();
   private batchList: Batch[] = [];
@@ -633,6 +648,7 @@ export class CategoriesModel {
    */
   start(): void {
     this.openedByUser = true;
+    this.userSort = true;
     this.beginOrCatchUp();
   }
 
@@ -673,6 +689,25 @@ export class CategoriesModel {
   /** Said while the Clutter tab is new: its first big category, as found. Null until there is one. */
   bigCategoryText(): string | null {
     return this.bigFound === null ? null : `Clutter found its first big category: ${this.bigFound.label}, ${count(this.bigFound.photos, 'photo', 'photos')} so far.`;
+  }
+
+  /**
+   * What the status bar says of the sorting: that it runs (not when opening the tab started it) and what the last one found.
+   * The same object until either changes.
+   */
+  workStatus(): ClutterWork {
+    return this.work;
+  }
+
+  private setWork(sorting: ClutterWork['sorting'], found: ClutterWork['found']): void {
+    this.sortingStatus = sorting;
+    this.foundStatus = found;
+    if (this.work.sorting !== sorting || this.work.found !== found) this.work = { sorting, found };
+  }
+
+  /** Photos in the clutter categories, without those kept or in the trash queue: what the status bar counts finds in. */
+  private clutterPhotos(): number {
+    return this.listed('clutter').reduce((sum, g) => sum + g.shown, 0);
   }
 
   backgroundIdle(idle: boolean): void {
@@ -776,6 +811,11 @@ export class CategoriesModel {
         // Sorted again when the photos change, or which of them are in Google's screenshot album (a new scan).
         const keys = [...library.photos.values()].map((p) => `${p.mediaKey}${p.googleScreenshot ? ' google' : ''}`).sort().join('\n');
         if (keys !== this.sortedFor) {
+          const first = this.sortedFor === null;
+          const clutterBefore = this.clutterPhotos();
+          const byUser = this.userSort;
+          this.userSort = false;
+          this.setWork(byUser ? null : first ? 'first' : 'later', this.foundStatus);
           this.loadingText = 'Sorting your photos into categories…';
           this.publish();
           const places = await this.deps.sort([...library.photos.values()], (text) => {
@@ -787,6 +827,9 @@ export class CategoriesModel {
           this.momentOf = new Map(moments.flatMap((keys, i) => keys.map((k) => [k, i] as const)));
           this.sortedFor = keys;
           this.sortedCount = library.photos.size;
+          this.regroup();
+          const found = this.clutterPhotos() - clutterBefore;
+          this.setWork(null, found > 0 ? { photos: found, first } : null);
         }
       }
       this.failure = null;
@@ -798,7 +841,9 @@ export class CategoriesModel {
       console.error('Photo Cleaner: the categories could not be worked out', error);
       reportFailure('clutter', 'clutter: sorting', error);
       this.failure = `The categories could not be worked out: ${error instanceof Error ? error.message : String(error)}`;
+      this.setWork(null, this.foundStatus);
     } finally {
+      this.userSort = false;
       this.loadingText = null;
       this.publish();
     }

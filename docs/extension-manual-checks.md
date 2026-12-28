@@ -134,6 +134,28 @@ and copy the console (right-click the page → Inspect → Console).
    1, add 2 photos to Google Photos and repeat: the scan finishes and step 2 stays as it was; Clutter
    and Duplicates say 2 photos aren't analysed yet, and **Check for new photos** analyses them.
 
+### 2a. The status bar (along the bottom of the review tab)
+
+It says what runs in the background, from any tab, and slides away when nothing does. It is read-only: no buttons, not clickable.
+
+1. Before any scan, and with nothing running: no bar. Start a scan: it slides up and says **Reading your library · back to
+   <month year>**, the date going further back as the library is read. The page's bottom (the last photos of a tab, the toast
+   of a Keep or a trashing) stays above it. Scroll a tab to its end: its last row is fully visible above the bar.
+2. While the AI loads: **Getting the AI ready**; then **Analysing your photos · back to <month year>**, the date going back as
+   photos are analysed (the newest first). With two jobs at once (analysing and a Clutter sorting) the line changes every
+   4 seconds, with dots; hovering the bar holds it; narrow the window and the dots go and a long line ends in "…".
+3. During the analysis, at about every 10% (never under 1,000 photos): **Sorting new photos into Clutter**, then **Found N new
+   clutter photos** for 4 seconds, then it goes. (The first sorting says **Sorting your photos into Clutter** and **Found N
+   clutter photos**.) Only clutter counts: photos of the categories to keep are not in N. Opening the Clutter tab yourself
+   shows no "Sorting…" line in the bar, though the find is still said.
+4. Pause the scan or analysis: the bar goes, and the Scan tab says Paused. Resume: it comes back.
+5. Queue some photos for the trash (Duplicates, Clutter or Search) with the scan out of date: a second row, always there
+   (never rotating), says **Checking for new photos, then moving N photos to the trash**, then **Moving N photos to the
+   trash** (then "120 of 400" as they go), and goes once they are in the trash. While a scan runs it says **Waiting for the
+   scan to finish, then moving N photos to the trash**. With the pause switch on (8a): **Trashing is paused for now**.
+6. A photo viewer or a dialog with a dimmed backdrop covers the bar; closing it shows the bar again. With reduced motion
+   on in the system, the bar fades in and out without sliding.
+
 ## 3. Protection choices
 
 From here on, approving moves photos to Google Photos' trash: use photos you don't mind losing.

@@ -16,7 +16,7 @@ import { IndexedDbInventoryStore } from '../../src/app/scan/inventoryStore';
 import { SourceError } from '../../src/app/scan/source';
 import { INCOMPATIBLE_TEXT, PREVIEWS_STOPPED_TEXT } from '../../src/app/shared/googleProblems';
 import { AnalysisStats } from '../../src/app/shared/runStats';
-import { fakeItem, FakePhotos, scan, mk } from './fakes';
+import { fakeItem, fakeTakenAtMs, FakePhotos, scan, mk } from './fakes';
 
 /** A fake model: each photo's fingerprint points in its own direction; every call takes [msPerPhoto]. */
 class FakeEmbedder implements Embedder {
@@ -165,6 +165,17 @@ describe('AI analysis', () => {
     const info = await env.store.photoInfo('account-a');
     expect(info).toHaveLength(10);
     expect(info.find((i) => i.mediaKey === 'lib-3')).toEqual({ account: 'account-a', mediaKey: 'lib-3', uploadedAtMs: fakeItem(3).uploadedAtMs, width: 100, height: 100 });
+  });
+
+  it('says how far back it has analysed: the taken date of its oldest photo so far, which only goes back', async () => {
+    const env = await setup();
+    const clock = { now: 1_000 };
+    const { progress } = await analyse(env, new FakeEmbedder(clock, 100), clock);
+    const reached = progress.map((p) => p.analysedBackToMs).filter((ms): ms is number => typeof ms === 'number');
+    expect(reached.length).toBeGreaterThan(0);
+    expect(reached).toEqual([...reached].sort((a, b) => b - a));
+    // Newest first, so the last is the oldest photo of the library (fakeItem(9)).
+    expect(progress.at(-1)!.analysedBackToMs).toBe(fakeTakenAtMs(9));
   });
 
   it('with the model’s files on this computer already, getting it ready reports no download percentage', async () => {

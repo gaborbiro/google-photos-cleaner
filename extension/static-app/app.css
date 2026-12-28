@@ -42,6 +42,10 @@
   --tabs-h: 41px;
   --bar-h: 120px;
 }
+/* The status bar's height while it is out, 0 while it is away (ui/StatusBar.tsx). What sits at the bottom of the review tab
+   leaves this room, so the bar covers nothing but the content that scrolls; it eases as the bar slides. */
+@property --status-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+html { transition: --status-h 0.25s ease; }
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -86,9 +90,10 @@ body.review main { max-width: 1700px; margin: 0 auto; padding: 28px var(--space-
    own, the window's height below the main tabs, as wide as the window so its scrollbar is at the window's edge (the
    page's own is hidden: it only hides the header). Its contents stay in the column. */
 html:has(main.review) { scrollbar-width: none; }
-body.review main.review { padding-bottom: 0; }
+/* Room for the status bar under the frames while it is out, so the page can still scroll the header away. */
+body.review main.review { padding-bottom: var(--status-h); }
 .scroll-frame { overflow-y: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); padding-bottom: 40px; }
-main.review > .scroll-frame, .categories { height: calc(100vh - var(--tabs-h)); }
+main.review > .scroll-frame, .categories { height: calc(100vh - var(--tabs-h) - var(--status-h)); }
 body.review main p, .status-lines > * { max-width: var(--text-max); }
 
 h1 { font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -0.3px; margin: 0; }
@@ -1081,7 +1086,7 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 /* --- Toasts: bottom right, a semantic edge on a lightly tinted surface --- */
 
 .toast {
-  position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 110; max-width: min(360px, calc(100vw - 48px));
+  position: fixed; right: var(--space-6); bottom: calc(var(--space-6) + var(--status-h)); z-index: 110; max-width: min(360px, calc(100vw - 48px));
   padding: 14px 18px; border-radius: 8px; border: 1px solid var(--tone); border-left-width: 4px;
   background: color-mix(in srgb, var(--tone) 9%, var(--pc-surface)); color: var(--pc-text);
   box-shadow: 0 8px 24px #00000033; animation: toast-in 0.2s ease-out;
@@ -1141,3 +1146,22 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 .clutter-badge > .wrong { background: #b91c1c; }
 .clutter-badge > .slight { background: #4b5563; }
 .clutter-otherwise { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+
+/* --- The status bar (ui/StatusBar.tsx, shared/statusBar.ts): along the bottom of the review tab, over the scrolling content
+   only. Overlays and their scrims (z-index 100 and up) may cover it. One line per row: the trash queue's, and the rotating one. --- */
+.status-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  background: var(--pc-surface); border-top: 1px solid var(--pc-border); box-shadow: 0 -4px 16px #00000014;
+  transform: translateY(100%); opacity: 0; visibility: hidden;
+  transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear 0.25s;
+}
+.status-bar.is-out { transform: none; opacity: 1; visibility: visible; transition-delay: 0s; }
+.status-row { display: flex; align-items: center; gap: var(--space-3); height: 32px; padding: 0 var(--space-6); font-size: 13px; color: var(--pc-muted); max-width: 1700px; margin: 0 auto; }
+.status-row + .status-row { border-top: 1px solid var(--pc-border); }
+.status-trash { color: var(--pc-text); }
+.status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: status-in 0.25s ease; }
+@keyframes status-in { from { opacity: 0; } }
+.status-dots { display: flex; gap: 5px; flex: none; }
+.status-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pc-border); }
+.status-dots .dot.active { background: var(--pc-accent); }
+@media (max-width: 600px) { .status-dots { display: none; } }
