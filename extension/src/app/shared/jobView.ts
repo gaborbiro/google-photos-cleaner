@@ -129,7 +129,14 @@ const NONE = { tone: null, stage: null, percent: null, indeterminate: false, lin
 
 /** The Scan tab's title with its status: "Scan (done)". */
 export function scanTabTitle(view: ScanView): string {
-  return `Scan (${view.tabStatus})`;
+  return scanTabControl(view) === null ? `Scan (${view.tabStatus})` : 'Scan';
+}
+
+/** A running scan shows a pause button on its tab and one the user paused a play button; every other status is told in words. */
+export function scanTabControl(view: ScanView): ReviewPageView['scanControl'] {
+  if (view.tabStatus === 'scanning' && view.action === 'pause') return { action: 'pause', target: view.target, label: 'Pause scanning' };
+  if (view.tabStatus === 'paused' && view.action === 'resume') return { action: 'resume', target: view.target, label: 'Resume scanning' };
+  return null;
 }
 
 /** The browser tab's title, so the Scan can be followed from any tab: "42% · Scanning · Photo Cleaner". */
@@ -560,6 +567,8 @@ export interface ReviewPageView {
   feedback: FeedbackView;
   /** The tabs' labels. The Scan tab's carries its status: "Scan (done)". */
   tabLabels: Record<ReviewTab, string>;
+  /** The Scan tab's pause or play button, instead of "(scanning)" or "(paused)" in its name; null when the scan is neither running nor paused by the user. */
+  scanControl: { action: 'pause' | 'resume'; target: JobKind; label: string } | null;
   /**
    * The work tabs to draw. A library never scanned shows the Scan tab alone: Duplicates, Clutter and Search have nothing to
    * show yet, and the one thing to do is press Scan library (2026-12-27). Everything while the jobs are still loading.
@@ -705,6 +714,7 @@ export function reviewPageView(input: {
     versionLabel: versionLabel(version, localBuild, worktree),
     feedback: feedbackView(version),
     tabLabels: { scan: shown ? scanTabTitle(shown) : 'Scan', duplicates: 'Duplicates', categories: 'Clutter', search: 'Search', settings: 'Settings' },
+    scanControl: shown ? scanTabControl(shown) : null,
     workTabs: selected !== null && scan === null ? ['scan'] : WORK_TABS,
     revealFacts: selected === null || scan === undefined || analysis === undefined ? null : { firstRun: scan === null, analysed: analysis?.progress.analysed ?? 0, analysisFinished: analysis?.status === 'finished' },
     analysing: analysis?.status === 'running',

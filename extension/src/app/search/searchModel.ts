@@ -148,6 +148,8 @@ export interface ViewerView {
 export interface SearchView {
   /** How Search works and which photos never appear (following the protection choices). */
   introText: string;
+  /** The hint in the empty search field. */
+  placeholderText: string;
   query: string;
   /** There is a search to clear (a description, examples or results). */
   canStartOver: boolean;
@@ -900,6 +902,7 @@ export class SearchModel {
     const example = (mediaKey: MediaKey): ExampleView => ({ mediaKey, imageUrl: this.thumbs.url(mediaKey) });
     return {
       introText: searchIntroText(this.library?.protection ?? null),
+      placeholderText: 'What would you like to search for?',
       query: this.queryText,
       canStartOver: this.query !== null || this.queryText !== '',
       searching: this.searching,

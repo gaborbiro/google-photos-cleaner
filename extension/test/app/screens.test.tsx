@@ -441,6 +441,8 @@ describe('the pages draw', () => {
     expect(root.textContent).not.toContain('Something not working?');
     expect(root.querySelector('.version')).toBeNull();
 
+    // One purple line, which slides between the tabs, not a border on each.
+    expect(root.querySelectorAll('nav.tabs .tab-indicator')).toHaveLength(1);
     await click(root, 'Duplicates');
     await vi.waitFor(() => expect(root.querySelectorAll('.duplicates:not([hidden]) .tiles > *')).toHaveLength(3), { timeout: 3_000 });
     await shows(root, 'D · Trash marked');
@@ -457,6 +459,7 @@ describe('the pages draw', () => {
     await click(root, 'Search more like these');
     await vi.waitFor(() => expect(root.querySelectorAll('.search-results .search-tile').length).toBeGreaterThan(0), { timeout: 3_000 });
     await shows(root, 'More like:');
+    expect(root.querySelector<HTMLInputElement>('.search:not([hidden]) #search-query')!.placeholder).toBe('What would you like to search for?');
     // Search shows what is never trashed as a padlock per kind, shut while the kind is protected, and what that means.
     expect(root.querySelector('.search:not([hidden]) .protect-reveal')?.textContent).toBe('Favourites, archived photos and photos in albums won’t be offered for trashing');
     expect(root.querySelector('.search:not([hidden]) .protect-row')?.textContent).toContain('Photo protection:');
@@ -506,19 +509,26 @@ describe('the pages draw', () => {
   it('review tab before any scan: the Scan button alone, no other tabs, no steps and no protection line; pressing it starts the scan and the tabs come', async () => {
     const root = await open('review', '?account=account-a');
     await shows(root, 'Scan library');
-    const tabs = () => [...root.querySelectorAll('nav.tabs > button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
+    const tabs = () => [...root.querySelectorAll('nav.tabs > button.tab')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
     expect(tabs()).toEqual(['Scan (needed)', 'Settings']);
+    expect(root.querySelector('nav.tabs .tab-control')).toBeNull();
     expect(root.querySelector('.scan-card.first-run .first-run-button')?.textContent).toBe('Scan library');
     expect(root.querySelectorAll('.scan-step')).toHaveLength(0);
     expect(root.textContent).not.toContain('Never trashed');
     await click(root, 'Scan library');
     await shows(root, 'Read your library', 'Find duplicates and clutter');
     // Nothing to look at yet: the work tabs stay away until there is something in them (shared/tabReveal.ts).
-    expect(tabs()).toEqual(['Scan (scanning)', 'Settings']);
+    // A running scan has a pause button on its tab in place of "(scanning)".
+    expect(tabs()).toEqual(['Scan', 'Settings']);
+    expect(root.querySelector('nav.tabs .tab-control')?.getAttribute('aria-label')).toBe('Pause scanning');
+    root.querySelector<HTMLElement>('nav.tabs .tab-control')!.click();
+    await vi.waitFor(() => expect(root.querySelector('nav.tabs .tab-control')?.getAttribute('aria-label')).toBe('Resume scanning'));
+    root.querySelector<HTMLElement>('nav.tabs .tab-control')!.click();
+    await vi.waitFor(() => expect(root.querySelector('nav.tabs .tab-control')?.getAttribute('aria-label')).toBe('Pause scanning'));
     // 1,000 photos analysed: Search bursts in, with sparks, while the Scan tab is looked at; Duplicates waits for a group, Clutter for a big category.
     const jobs = new IndexedDbJobStore(indexedDB);
     await jobs.update(jobId('analysis', 'account-a'), () => reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 5_000, analysed: 1_000, newPhotos: 5_000, newAnalysed: 1_000 }, NOW));
-    await vi.waitFor(() => expect(tabs()).toEqual(['Scan (scanning)', 'Search', 'Settings']), { timeout: 3_000 });
+    await vi.waitFor(() => expect(tabs()).toEqual(['Scan', 'Search', 'Settings']), { timeout: 3_000 });
     expect(root.querySelectorAll('nav.tabs button.reveal-burst')).toHaveLength(1);
     expect(root.querySelectorAll('nav.tabs button.reveal-burst .spark').length).toBeGreaterThan(0);
     // Search never wears a pulsing dot (the other tabs do until opened).
@@ -1039,6 +1049,8 @@ describe('clicks and keys reach what they should', () => {
     await click(root, 'Start over');
     await vi.waitFor(() => expect(searchTiles(root)).toHaveLength(0));
     expect(examples(root, 'More like:')).toBe(0);
+    // The cursor is in the search field, ready for the next description.
+    expect(document.activeElement).toBe(root.querySelector('.search:not([hidden]) #search-query'));
   });
 
   it("Search: D asks first, saying the photos go to Google Photos' trash", async () => {
@@ -1053,6 +1065,27 @@ describe('clicks and keys reach what they should', () => {
     press('d');
     await shows(root, "They go to Google Photos' trash, where they stay for 30 days.");
   }, 15_000);
+
+  it('Search: opening the tab with nothing typed puts the cursor in the search field; coming back after typing leaves it alone', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const root = await open('review', '?account=account-a');
+    await shows(root, 'Eligible5');
+    await click(root, 'Search');
+    const field = await vi.waitFor(() => {
+      const input = root.querySelector<HTMLInputElement>('.search:not([hidden]) #search-query');
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
+    // Typed text: leaving the tab and coming back does not grab the cursor again.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'receipts');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.blur();
+    await click(root, 'Scan');
+    await click(root, 'Search');
+    await vi.waitFor(() => expect(root.querySelector('.search:not([hidden])')).not.toBeNull());
+    expect(document.activeElement).not.toBe(field);
+  });
 
   it('Settings: the protection checkboxes are saved and change the Scan counts and the line on each tab; Change opens them; the Scan button starts a scan', async () => {
     await scannedAndAnalysed(indexedDB);

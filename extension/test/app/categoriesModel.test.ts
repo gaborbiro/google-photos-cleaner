@@ -185,7 +185,7 @@ describe('the list', () => {
     expect(view().stillLookingText).toBeNull();
     // While the analysis runs the note is a quiet "still looking" (drawn with a spinner) instead.
     model.setAnalysing(true);
-    expect(view().stillLookingText).toBe('Still looking through your photos, more may turn up.');
+    expect(view().stillLookingText).toBe('Still scanning your photos, more may turn up.');
     expect(view().coverageText).toBeNull();
     model.setAnalysing(false);
     expect(view().coverageText).toBe('6 photos aren’t sorted yet. Resume the scan from the Scan tab whenever you like, to sort them.');

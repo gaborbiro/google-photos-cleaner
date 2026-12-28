@@ -5,6 +5,7 @@
 // what applies to all of them: the protection choices, usage statistics, diagnostics, the version
 // and erasing.
 
+import { useTabIndicator } from '../ui/tabIndicator';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { startPage } from '../ui/startPage';
 import { addressAccount, erasedNotice, erasedSearch, reviewAccount, reviewPageView } from '../shared/jobView';
@@ -13,7 +14,8 @@ import { isShowEmbeddingStats, type ReviewTab } from '../shared/messages';
 import { browserTabMemory, ReviewTabs } from '../shared/reviewTabs';
 import { tabSurface } from '../shared/usageClient';
 import { LOCAL_BUILD, WORKTREE } from '../shared/version';
-import { extensionVersion, openPhotos, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
+import { scanButton } from '../shared/actions';
+import { extensionVersion, logFailure, openPhotos, send, store, usePageWatch, usePreviewTimingReports, useAccount, useAllJobs, useAnalysisJob, useAutoAnalysisLimit, useProtectionChoices, useReport, useScanJob, useSpinningTabIcon, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
 import { useRevealView, useTabReveal } from '../ui/revealHooks';
 import { isThere } from '../shared/tabReveal';
@@ -62,6 +64,15 @@ function Sparkles() {
 }
 
 /** The Settings tab's gear (Tabler's "settings" icon, MIT). */
+/** The Scan tab's pause or play button: a pause bars while the scan runs, a triangle once it is paused. */
+function ScanControlIcon({ action }: { action: 'pause' | 'resume' }) {
+  return (
+    <svg key={action} className="control-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      {action === 'pause' ? <path d="M8 6.5v11M16 6.5v11" fill="none" strokeWidth="3.4" /> : <path d="M8.5 6.2v11.6L18 12z" />}
+    </svg>
+  );
+}
+
 function GearIcon() {
   return (
     <svg className="tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -204,6 +215,8 @@ function Review() {
   }, [categories]);
   // The pinned action bars sit right under the tabs, however tall they wrap.
   const tabs = useRef<HTMLElement>(null);
+  const tabLine = useRef<HTMLSpanElement>(null);
+  useTabIndicator(tabs, tabLine);
   usePinnedHeight(tabs, '--tabs-h');
   // Where the Categories tab draws the categories open for review: in this row, right after its own tab.
   const [pageTabsSlot, setPageTabsSlot] = useState<HTMLElement | null>(null);
@@ -250,17 +263,23 @@ function Review() {
       <nav className="tabs" ref={tabs}>
         {reveal.shownTabs(page.workTabs).map((t) => (
           <Fragment key={t}>
-            <button tabIndex={-1} className={`${t === tab ? 'tab selected' : 'tab'}${reveal.playing(t) ? ` reveal-burst reveal-${t}` : ''}`} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>
+            <button tabIndex={-1} className={`${t === tab ? 'tab selected' : 'tab'}${t === 'scan' && page.scanControl ? ' has-control' : ''}${reveal.playing(t) ? ` reveal-burst reveal-${t}` : ''}`} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>
               {page.tabLabels[t]}
               {reveal.isNew(t) && <span className="new-dot" role="img" aria-label="New" />}
               {reveal.playing(t) && <Sparkles />}
             </button>
+            {t === 'scan' && page.scanControl && selected !== null && (
+              <button className={`tab-control is-${page.scanControl.action}`} aria-label={page.scanControl.label} title={page.scanControl.label} onClick={() => void scanButton({ action: page.scanControl!.action, target: page.scanControl!.target }, store, send, selected, Date.now()).catch(logFailure(page.scanControl!.label))}>
+                <ScanControlIcon action={page.scanControl.action} />
+              </button>
+            )}
             {t === 'categories' && <span className="page-tabs-slot" ref={setPageTabsSlot} />}
           </Fragment>
         ))}
         <button tabIndex={-1} className={tab === 'settings' ? 'tab settings-tab-button selected' : 'tab settings-tab-button'} aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => open('settings')}>
           <GearIcon />{page.tabLabels.settings}
         </button>
+        <span className="tab-indicator" ref={tabLine} aria-hidden="true" />
       </nav>
       {opened.has('settings') && (
         <Settings

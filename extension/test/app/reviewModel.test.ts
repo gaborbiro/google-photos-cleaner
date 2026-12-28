@@ -730,7 +730,7 @@ describe('the Duplicates review', () => {
     const { review, view } = await opened(fakes);
     expect(view().stillLookingText).toBeNull();
     review.setAnalysing(true);
-    expect(view().stillLookingText).toBe('Still looking through your photos, more may turn up.');
+    expect(view().stillLookingText).toBe('Still scanning your photos, more may turn up.');
     expect(view().notAnalysedText).toBeNull();
     review.setAnalysing(false);
     expect(view().stillLookingText).toBeNull();

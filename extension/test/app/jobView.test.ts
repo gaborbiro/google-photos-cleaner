@@ -7,7 +7,7 @@ import { endJob, markAlive, NO_PROGRESS, NOT_RESPONDING_TEXT, pauseJob, reportPr
 import type { ReportView } from '../../src/app/scan/report';
 import {
   accountLabel, addressAccount, ANALYSIS_FOLLOWS_SCAN_MS, backgroundBusy, checkedText, copyButtonText, copyReportText, diagnosticsCopyText, documentTitle, erasedAddress, erasedNotice, erasedSearch, launchButton,
-  protectionText, protectionToggled, protectionView, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine,
+  protectionText, protectionToggled, protectionView, REFRESH_EVERY_PHOTOS, reviewAccount, reviewPageView, scanCardView, scanTabControl, scanTabTitle, scanView, START_NOW_HINT, DUPLICATES_COMING_HINT, CLUTTER_HINT, surfaceView, versionLabel, versionLine,
 } from '../../src/app/shared/jobView';
 import { accountAnswer, checkPhotosOpened, markScanning, requestedReviewTab, reviewUrl } from '../../src/app/shared/messages';
 import { ALL_PROTECTED } from '../../src/app/shared/preferences';
@@ -371,10 +371,18 @@ describe('one Scan in two stages', () => {
   it('the Scan tab says where the step stands, as on the desktop', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanTabTitle(scanView(null, null, NOW, 'tab'))).toBe('Scan (needed)');
-    expect(scanTabTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan (paused)');
-    expect(scanTabTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scan (scanning)');
-    expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toBe('Scan (paused)');
+    // Running or paused by the user: a pause or play button on the tab says it, not words.
+    expect(scanTabTitle(scanView(reading, null, NOW, 'tab'))).toBe('Scan');
+    expect(scanTabControl(scanView(reading, null, NOW, 'tab'))).toMatchObject({ action: 'pause', label: 'Pause scanning' });
+    expect(scanTabTitle(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toBe('Scan');
+    expect(scanTabControl(scanView(pauseJob(reading, 2_000), null, NOW, 'tab'))).toMatchObject({ action: 'resume', label: 'Resume scanning' });
+    expect(scanTabTitle(scanView(scanned, analysing, NOW, 'tab'))).toBe('Scan');
+    expect(scanTabControl(scanView(scanned, pauseJob(analysing, 2), NOW, 'tab'))).toMatchObject({ action: 'resume', target: 'analysis' });
+    // Paused until Google Photos opens: no play button, the words say it.
+    const waiting = scanView({ ...pauseJob(reading, NOW), resumeWhenPhotosOpen: true }, null, NOW, 'tab');
+    expect(scanTabControl(waiting)).toBeNull();
+    expect(scanTabTitle(waiting)).toBe('Scan (paused)');
+    expect(scanTabControl(scanView(null, null, NOW, 'tab'))).toBeNull();
     expect(scanTabTitle(scanView(scanned, done, NOW, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (done)');
     expect(scanTabTitle(scanView(scanned, pauseJob(analysing, 2), NOW + 2 * 86_400_000, 'tab'))).toBe('Scan (out of date)');

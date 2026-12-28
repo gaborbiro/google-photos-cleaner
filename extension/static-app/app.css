@@ -372,7 +372,23 @@ button.tab {
   padding: 8px 14px; color: var(--pc-muted); min-height: 40px;
 }
 button.tab:hover:not(:disabled) { background: transparent; color: var(--pc-text); border-bottom-color: var(--pc-border); }
-button.tab.selected, button.tab.selected:hover { color: var(--pc-text); border-bottom-color: var(--pc-accent); }
+button.tab.selected, button.tab.selected:hover { color: var(--pc-text); }
+/* The purple line under the selected tab is one element that slides between tabs (ui/tabIndicator.ts). */
+.tab-indicator { position: absolute; left: 0; top: 0; width: var(--ind-w, 0); height: 3px; background: var(--pc-accent); transform: translate(var(--ind-x, 0), var(--ind-y, 0)); pointer-events: none; }
+.tab-indicator[data-ready] { transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.3s cubic-bezier(0.3, 0.7, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .tab-indicator[data-ready] { transition: none; } }
+/* The Scan tab's pause or play button sits inside the right end of the tab (room is made by padding), as its own button. */
+button.tab.has-control { padding-right: 42px; }
+button.tab-control { position: relative; align-self: center; margin: 0 0 0 -38px; z-index: 1; width: 26px; height: 26px; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--pc-accent) 45%, transparent); background: color-mix(in srgb, var(--pc-accent) 14%, transparent); color: var(--pc-accent); transition: background 0.15s, color 0.15s, transform 0.15s; }
+button.tab-control:hover:not(:disabled) { background: var(--pc-accent); color: var(--pc-bg); transform: scale(1.1); }
+button.tab-control:active:not(:disabled) { transform: scale(0.94); }
+/* While the scan runs, a bright arc circles the button. */
+button.tab-control.is-pause::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--pc-accent); animation: control-spin 1.1s linear infinite; pointer-events: none; }
+button.tab-control.is-resume .control-icon { margin-left: 1px; }
+.control-icon { animation: control-pop 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+@keyframes control-spin { to { transform: rotate(360deg); } }
+@keyframes control-pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { button.tab-control.is-pause::after, .control-icon { animation: none; } }
 /* Settings stands apart from the work tabs, at the far end, with its gear. */
 button.settings-tab-button { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
 .tab-icon { flex: none; }

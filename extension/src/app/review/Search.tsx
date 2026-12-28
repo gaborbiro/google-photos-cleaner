@@ -74,9 +74,16 @@ export function Search({ model, stats, active, account, protection, openScan }: 
     },
   });
 
-  // New results: the keys work the grid, not the search field.
+  // Opening the tab with nothing typed puts the cursor in the search field, ready to type.
   useEffect(() => {
-    if (view.resultsVersion > 0) field.current?.blur();
+    if (active && view.query === '') field.current?.focus();
+  }, [active]);
+
+  // New results: the keys work the grid, not the search field. Start over leaves no description: the cursor goes back to the field.
+  useEffect(() => {
+    if (view.resultsVersion === 0) return;
+    if (view.query === '') field.current?.focus();
+    else field.current?.blur();
   }, [view.resultsVersion]);
 
   // Thumbnails of the examples too.
@@ -100,11 +107,12 @@ export function Search({ model, stats, active, account, protection, openScan }: 
             ref={field}
             id="search-query"
             type="search"
+            placeholder={view.placeholderText}
             value={view.query}
             onChange={(e) => model.setQueryText(e.target.value)}
           />
           <button type="submit" className="primary" disabled={view.searching}>Search</button>
-          {view.canStartOver && <button type="button" tabIndex={-1} disabled={view.searching} onClick={() => model.startOver()}>Start over</button>}
+          {view.canStartOver && <button type="button" tabIndex={-1} disabled={view.searching} onClick={() => { model.startOver(); field.current?.focus(); }}>Start over</button>}
         </form>
         {view.progressText && <p className="working" role="status"><span className="spinner-inline" />{view.progressText}</p>}
         <Examples label="More like:" examples={view.more} model={model} stats={stats} />
