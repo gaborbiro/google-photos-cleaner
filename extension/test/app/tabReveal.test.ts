@@ -1,4 +1,4 @@
-// When the work tabs appear: what is due, waiting for the Scan tab to be looked at, the burst, and not playing twice.
+// When the work tabs appear: what is due, waiting for the page to be looked at, the burst, and not playing twice.
 
 import { describe, expect, it } from 'vitest';
 import { BIG_CATEGORY_PHOTOS } from '../../src/app/categories/milestones';
@@ -85,7 +85,7 @@ describe('the reveal', () => {
     expect(away.state().duplicates).toBe('playing');
   });
 
-  it('a tab that becomes due while the Scan tab is watched bursts in, then counts as shown and is remembered', () => {
+  it('a tab that becomes due while the page is watched bursts in, then counts as shown and is remembered', () => {
     const { reveal, memory, timers, state } = make();
     reveal.update(NOTHING, true);
     reveal.update(only('duplicates'), true);
@@ -101,7 +101,7 @@ describe('the reveal', () => {
     expect(reveal.getView().bursts).toBe(1);
   });
 
-  it('a tab due while nobody looks at the Scan tab waits (the icon blinks), and bursts in when they do', () => {
+  it('a tab due while nobody looks at the page waits (the icon blinks), and bursts in when they do', () => {
     const { reveal, state } = make();
     reveal.update(NOTHING, true);
     reveal.update(only('duplicates'), false);

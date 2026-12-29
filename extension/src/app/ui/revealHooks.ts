@@ -1,5 +1,5 @@
 // Feeds the work tabs' appearing (shared/tabReveal.ts) with what the page knows: the jobs, the duplicate groups found and
-// whether the Scan tab is shown and visible. The model decides; this only passes it on.
+// whether the page is in front. The model decides; this only passes it on.
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { CategoriesModel } from '../categories/categoriesModel';
@@ -53,7 +53,7 @@ export function useTabReveal(account: string | null, facts: ReviewPageView['reve
       reveal.reset();
       return;
     }
-    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups, biggestClutter }), openTab === 'scan' && visible, analysisFinished);
+    reveal.update(revealDue({ analysed, analysisFinished, duplicateGroups: groups, biggestClutter }), visible, analysisFinished);
   }, [reveal, firstRun, analysed, analysisFinished, groups, biggestClutter, openTab, visible]);
   // A tab someone is on never vanishes.
   useEffect(() => {

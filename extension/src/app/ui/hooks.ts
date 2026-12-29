@@ -431,7 +431,7 @@ const SPINNER_PX = 32;
  * bookmark of this page flicker; so while the ring turns, the address carries "scanning" (markScanning).
  * It is taken off before the page's own icon is put back, so the bookmark gets that icon and no ring.
  *
- * [alerting]: a tab is due and nobody looks at the Scan tab (tabReveal.ts): a bright dot blinks in the icon, with the ring
+ * [alerting]: a tab is due and nobody looks at the page (tabReveal.ts): a bright dot blinks in the icon, with the ring
  * if it turns, until they do.
  */
 export function useSpinningTabIcon(spinning: boolean, alerting = false): void {

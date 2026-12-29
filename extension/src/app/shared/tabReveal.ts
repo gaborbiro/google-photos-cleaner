@@ -1,8 +1,8 @@
 // When the review tab's work tabs appear (2026-12-27): not before there is something in them, and with a burst the user
 // can see. A library that has never been scanned shows Scan alone; Duplicates comes with its first duplicate group, Search
 // at about 1,000 photos analysed and Clutter once one category has about 200 clutter photos (see [revealDue]). A tab that is due while
-// nobody looks at the Scan tab waits, and the browser tab's icon blinks; it bursts in once the Scan tab is shown and
-// visible. (The tab bar is always in view, so the page does not scroll to it.) A tab that was due when the page opened, or burst in before, is simply there.
+// the page is not looked at (behind another browser tab or program) waits, and the browser tab's icon blinks; it bursts in once the
+// page is in front, whichever tab is open (decided 2026-12-29: it waited for the Scan tab before, which hid it from someone on Duplicates). (The tab bar is always in view, so the page does not scroll to it.) A tab that was due when the page opened, or burst in before, is simply there.
 
 import { BIG_CATEGORY_PHOTOS } from '../categories/milestones';
 import type { ReviewTab } from './messages';
@@ -92,7 +92,7 @@ export class TabReveal {
   getView = (): RevealView => this.current;
 
   /**
-   * The tabs due now, and whether the Scan tab is shown and being looked at. Called whenever either may have changed.
+   * The tabs due now, and whether the page is being looked at (visible and in front). Called whenever either may have changed.
    * [settled]: the analysis is done, so what is due is simply there when the page opens; while it still runs, a tab that is
    * due when the page opens (the extension was reloaded, or the browser reopened the page) bursts in or waits like any other,
    * as the user has not seen it appear.
