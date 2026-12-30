@@ -7,6 +7,7 @@
 // that the buttons and keys are connected to it.
 
 import { ALLOW_ACCESS_LABEL, NO_SITE_ACCESS_TEXT, NO_SITE_ACCESS_WAITING_TEXT } from '../../src/app/shared/siteAccess';
+import { PHONE_TEXT } from '../../src/app/shared/phone';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import type { Root } from 'react-dom/client';
@@ -82,6 +83,8 @@ let runtimeListeners: Set<(message: unknown, sender: chrome.runtime.MessageSende
 /** What the pages asked of Chrome's permissions (access to photos.google.com), and whether the person allows it. */
 let accessRequests: unknown[];
 let accessAllowed: boolean;
+/** The system the browser says it runs on. */
+let system: string;
 /** Google Photos' trash. */
 let google: FakeGoogle;
 /** Photo Cleaner's website, for the pause switch (site/status.json): the tabs read it while photos wait for the trash. */
@@ -115,6 +118,7 @@ function pretendExtension() {
       },
       getURL: (path: string) => `chrome-extension://photo-cleaner/${path}`,
       getManifest: () => ({ version: '1.2.3' }),
+      getPlatformInfo: async () => ({ os: system }),
       connect: ({ name }: { name: string }) => {
         const port = { name, posted: [] as unknown[], disconnected: false };
         ports.push(port);
@@ -234,6 +238,7 @@ beforeEach(() => {
   photosOpen = () => Promise.resolve(true);
   accessRequests = [];
   accessAllowed = true;
+  system = 'win';
   runtimeListeners = new Set();
   google = new FakeGoogle();
   website = new FakeWebsite();
@@ -386,6 +391,18 @@ describe('the pages draw', () => {
     const root = await open('popup');
     await shows(root, 'Photo Cleaner works inside Google Photos', 'Open Google Photos');
   });
+
+  for (const page of ['popup', 'review'] as const) {
+    it(`${page} on a phone says Photo Cleaner needs a computer, offers no buttons and starts nothing`, async () => {
+      system = 'android';
+      account = NO_TAB;
+      const root = await open(page);
+      await shows(root, PHONE_TEXT);
+      expect(root.querySelectorAll('button')).toHaveLength(0);
+      expect(sent).toEqual([]);
+      expect(ports).toEqual([]);
+    });
+  }
 
   it('popup without access to photos.google.com says so, and Allow access asks for it, then shows the account', async () => {
     account = NO_ACCESS;
@@ -1477,7 +1494,8 @@ describe('clicks and keys reach what they should', () => {
     expect(root.querySelector('.scan-step .bar')).toBeNull();
     if (page === 'review') {
       expect(root.querySelector('.finder .finder-lens')).not.toBeNull();
-      expect(root.querySelector('.step-hint')?.textContent).toContain('You don’t have to wait');
+      // Once the page has read that there are duplicates to review; until then the hint says they are coming.
+      await vi.waitFor(() => expect(root.querySelector('.step-hint')?.textContent).toContain('You don’t have to wait'));
     } else {
       expect(root.querySelector('.finder')).toBeNull();
       expect(root.querySelector('.step-hint')).toBeNull();

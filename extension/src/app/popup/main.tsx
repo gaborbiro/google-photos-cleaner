@@ -1,6 +1,6 @@
 // The toolbar popup: the front door. Says what to do next, depending on where things stand.
 
-import { createRoot } from 'react-dom/client';
+import { startPage } from '../ui/startPage';
 import { UsageCard, useUsageSurface } from '../ui/UsageCard';
 import { send, usePageWatch, useSignedInScan, useStartOverWhenErased } from '../ui/hooks';
 import { ScanCard, StorageProblem } from '../ui/JobCard';
@@ -40,4 +40,4 @@ function Popup() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Popup />);
+void startPage(<Popup />, 'popup');

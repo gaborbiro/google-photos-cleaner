@@ -126,4 +126,6 @@ Go through these in order; each one can end the trial.
 - **Firefox in `npm run full` and CI**, `npm run try` for Firefox (`web-ext run`), and a Firefox column in
   `extension-manual-checks.md`.
 - **Usage statistics** (above).
-- Firefox for Android: out of scope (no WebGPU there).
+- Firefox for Android: out of scope (no WebGPU there, and Google Photos' site sends phones to its app). The manifest
+  has no `gecko_android`, but that alone doesn't stop Firefox for Android from installing the add-on, so there the
+  popup and the review tab only say that Photo Cleaner needs a computer (`shared/phone.ts`).

@@ -6,7 +6,7 @@
 // and erasing.
 
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { createRoot } from 'react-dom/client';
+import { startPage } from '../ui/startPage';
 import { addressAccount, erasedNotice, erasedSearch, reviewAccount, reviewPageView } from '../shared/jobView';
 import type { Erased } from '../shared/store';
 import { isShowEmbeddingStats, type ReviewTab } from '../shared/messages';
@@ -311,4 +311,4 @@ function Review() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Review />);
+void startPage(<Review />, 'review');

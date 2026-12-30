@@ -36,7 +36,8 @@ By hand, once, as the listing is written then:
 2. Download the two `photo-cleaner-firefox` ZIPs from the
    [latest release](https://github.com/gaborbiro/google-photos-cleaner/releases/latest).
 3. Developer Hub → **Submit a New Add-on** → **On this site**. Upload the add-on ZIP. Expect no errors and about a
-   dozen warnings; the source ZIP's README explains each kind. Platforms: **Firefox** only, not Firefox for Android.
+   dozen warnings; the source ZIP's README explains each kind. Platforms: **Firefox** only, not Firefox for Android
+   (on a phone the add-on only says that it needs a computer).
 4. "Do you need to submit source code?" → **Yes** → the source ZIP.
 5. Fill in the listing below, with the notes for the reviewers, and submit.
 
