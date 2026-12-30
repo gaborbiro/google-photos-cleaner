@@ -19,14 +19,13 @@ and copy the console (right-click the page → Inspect → Console).
 
 ## 1. Opening it
 
-1. Toolbar icon → popup: the account's email, the Scan card, then one button: **Open in tab ↗** (or
-   **Review N groups ↗** once groups are waiting). Texts are comfortably readable (not tiny). Nothing of Photo
+1. Toolbar icon → popup: the account's email, the Scan card, then one button: **Open in tab ↗**. Texts are comfortably readable (not tiny). Nothing of Photo
    Cleaner's is drawn on Google's page, and Chrome's side panel menu doesn't list it.
 2. **Open in tab**: the review tab opens on **Scan** the first time, with the heading "Photo Cleaner",
    the account's email, and the tabs **Scan**, **Duplicates**, **Clutter**, **Search** and
    **Settings**. Afterwards it opens on the tab last open there; with the review tab already open,
    it only brings that tab forward, as it was.
-3. With groups waiting, the popup's button says **Review N groups** and opens
+3. With groups waiting, the popup's button still says **Open in tab** and opens
    **Duplicates**. With the review tab already open on another tab, and a few photos selected in
    Duplicates: the button brings that tab forward and switches it to Duplicates without reloading
    (the selection and the place in the list are still there).

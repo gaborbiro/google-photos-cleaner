@@ -713,9 +713,9 @@ describe("the popup's button to the review tab", () => {
   const summary = { account: 'acc1', groupsToReview: 1_731, atMs: NOW + 1_000, protection: ALL_PROTECTED };
   const toLast = { text: 'Open in tab', tab: null };
 
-  it('offers the groups waiting, opening Duplicates, while that count can be trusted', () => {
-    expect(launchButton(summary, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Review 1,731 groups', tab: 'duplicates' });
-    expect(launchButton({ ...summary, groupsToReview: 1 }, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Review 1 group', tab: 'duplicates' });
+  it('opens Duplicates while groups wait and that count can be trusted, without saying how many', () => {
+    expect(launchButton(summary, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Open in tab', tab: 'duplicates' });
+    expect(launchButton({ ...summary, groupsToReview: 1 }, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Open in tab', tab: 'duplicates' });
   });
 
   it('opens the tab last open there when there is nothing to review or the count may be wrong', () => {

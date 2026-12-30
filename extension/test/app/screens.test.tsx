@@ -1230,13 +1230,16 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(() => expect(window.close).toHaveBeenCalledTimes(1));
   });
 
-  it('popup: with groups waiting its button offers to review them, opening the review tab on Duplicates', async () => {
+  it('popup: with groups waiting its button opens the review tab on Duplicates, without saying how many', async () => {
     await scannedAndAnalysed(indexedDB);
     await new IndexedDbReviewStore(indexedDB).saveSummary({ account: 'account-a', groupsToReview: 1_731, atMs: NOW + 1, protection: ALL_PROTECTED });
     const root = await open('popup');
-    await click(root, 'Review 1,731 groups');
-    expect(root.textContent).not.toContain('Open in tab');
-    expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: 'duplicates' }]);
+    // The saved count is read after the page draws: until then the button opens the tab last open.
+    await vi.waitFor(async () => {
+      await click(root, 'Open in tab');
+      expect(requests('app-open-review').at(-1)).toEqual({ kind: 'app-open-review', account: 'account-a', tab: 'duplicates' });
+    });
+    expect(root.textContent).not.toContain('1,731');
   });
 
   it('review tab: opens on the tab asked for, and switches when asked again while open', async () => {
