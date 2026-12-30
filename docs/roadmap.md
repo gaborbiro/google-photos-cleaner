@@ -162,7 +162,11 @@ packaged app: out of scope.
       groups). Every photo proposed is still at least the threshold similar to a keeper directly, so a run that
       changes on the way has several keepers
 - [x] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
-- [ ] Better blur and face checks for the keeper choice, measured against the keepers the user picked
+- [~] Better blur and face checks for the keeper choice, measured against the keepers the user picked. First, a face
+      turned to the camera over a sharper photo without one: on trial on the developer page `dev-faces.html`
+      (`dev/faceKeepers.ts`), which compares it with the user's past picks and lets them judge the groups still to
+      review. If it agrees with them better, it goes to the shared Kotlin rules. Smiles and open eyes would need
+      another small model, only for duplicates with faces
 - [x] Kinds of clutter: the Clutter tab ([categories-tab.md](categories-tab.md)), tuned on the developer
       page `dev-clutter.html`. Next steps and later milestones in [cleanup-roadmap.md](cleanup-roadmap.md)
 - [ ] "Add to album…" for search results (a new album or an existing one). A write request, like

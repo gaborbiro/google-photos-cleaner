@@ -81,6 +81,8 @@ const gptkNotice = '/*! Includes code from Google Photos Toolkit (https://github
       'dev-calibration': 'src/app/dev/calibration.tsx',
       // Developer tool, not linked from the app: chrome-extension://<id>/dev-clutter.html
       'dev-clutter': 'src/app/dev/clutter.tsx',
+      // Developer tool, not linked from the app: chrome-extension://<id>/dev-faces.html
+      'dev-faces': 'src/app/dev/faces.tsx',
     },
     outdir,
     format: 'iife',

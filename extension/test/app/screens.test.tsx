@@ -2502,3 +2502,22 @@ describe('the Categories tab', () => {
     await shows(root, 'Mark photos for the trash first: select them and press Space.');
   });
 });
+
+describe('the developer page for faces', () => {
+  it('shows both picks of a group still to review, takes a judgement, and says it in the results', async () => {
+    await scannedAndAnalysed(indexedDB, 0, null, false);
+    const analysis = new IndexedDbAnalysisStore(indexedDB);
+    // The sharpest of the burst looks down; the first photo looks at the camera.
+    const face = (noseY: number) => ({ x: 0.2, y: 0.2, w: 0.2, h: 0.2, score: 0.95, cut: 0, marks: [0.3, 0.3, 0.4, 0.3, 0.35, noseY, 0.31, 0.4, 0.39, 0.4] });
+    for (const [i, noseY] of [0.355, 0.39, 0.39].entries()) await analysis.saveFaces({ account: 'account-a', model: FACE_MODEL, mediaKey: mk(`lib-${i}`), faces: [face(noseY)] });
+    window.history.replaceState(null, '', '/dev-faces.html?account=account-a');
+    document.body.innerHTML = '<div id="root"></div>';
+    await import('../../src/app/dev/faces');
+    const root = document.getElementById('root')!;
+    await shows(root, 'Same pick either way: 0 · different: 1', "Today's pick", 'level 0%', 'Face pick', 'level 100%');
+    await click(root, 'Face pick is better');
+    await shows(root, "Judged here, of 1 group still to review: face pick better 1, today's better 0, no difference 0");
+    expect(root.querySelector('[aria-pressed="true"]')?.textContent).toBe('Face pick is better');
+    await vi.waitFor(() => expect(root.querySelectorAll('img')).toHaveLength(2));
+  });
+});

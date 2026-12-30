@@ -47,6 +47,8 @@ describe('the Chrome Web Store package', () => {
   it('leaves out the developer pages', () => {
     expect(shipped('dev-calibration.html')).toBe(false);
     expect(shipped('dev-calibration.js')).toBe(false);
+    expect(shipped('dev-faces.html')).toBe(false);
+    expect(shipped('dev-faces.js')).toBe(false);
     expect(shipped('review.html')).toBe(true);
     expect(shipped('ort/ort-wasm-simd-threaded.asyncify.wasm')).toBe(true);
   });

@@ -64,13 +64,13 @@ export function wakeTrashQueue(): void {
 type QueueStores = Pick<DuplicatesStores, 'inventory' | 'analysis' | 'review' | 'preferences' | 'choices'>;
 
 /** An account's analysis as the groups are built from it: its settings, and each analysed photo with its fingerprint. */
-interface AnalysedLibrary {
+export interface AnalysedLibrary {
   settings: AnalysisSettings | null;
   photos: AnalysedPhoto[];
   vectors: Float32Array[];
 }
 
-async function readAnalysed({ analysis }: QueueStores, account: string): Promise<AnalysedLibrary> {
+export async function readAnalysed({ analysis }: QueueStores, account: string): Promise<AnalysedLibrary> {
   const settings = await analysis.settings(account);
   const embeddings = settings ? await analysis.embeddings(settings.modelKey, account) : [];
   const info = new Map((await analysis.photoInfo(account)).map((i) => [i.mediaKey, i]));
