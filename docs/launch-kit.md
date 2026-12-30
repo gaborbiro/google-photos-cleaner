@@ -106,8 +106,21 @@ with the best shot kept; a Clutter pile; protections; "0 photos uploaded".
 
 ## 2. Hacker News (Show HN)
 
+**Not yet (checked 2026-12-30).** HN is [temporarily restricting Show HNs](https://news.ycombinator.com/showlim) from
+people new to the site. It asks them to become good contributors first, and gives no age or karma threshold. So take part
+for a while, then post. Don't drop "Show HN" from the title to get round it.
+
 HN likes the engineering and the privacy design, and dislikes marketing language. Post a weekday
-morning US time. Link to the website, not the store.
+morning US time.
+
+- **Link to the GitHub repository**, not the website: the [Show HN rules](https://news.ycombinator.com/showhn.html) say
+  no landing pages. Put the website, store link and video in the first comment.
+- **Write the post yourself.** The [guidelines](https://news.ycombinator.com/newsguidelines.html) ban generated text.
+  The draft below is a list of facts to check against, not text to paste or reword.
+- Say how to try it and what it needs: a Google Photos library and a graphics card WebGPU supports.
+- Say what usage statistics are sent, since "no backend" will be questioned.
+- Never ask for upvotes or comments, and don't delete and repost.
+- Afterwards, look at the post in a private window. If it is dead, write to hn@ycombinator.com.
 
 **Title** (80 characters max):
 > Show HN: Find duplicates in Google Photos with AI that runs in your browser
@@ -120,7 +133,7 @@ morning US time. Link to the website, not the store.
 > - There's no backend. It reads the library through your own signed-in photos.google.com tab, since
 >   Google's official Photos API can no longer read a whole library (since March 2025) and never could
 >   trash anything.
-> - Every photo goes through an image embedding model (4-bit, ~300 MB, Transformers.js on WebGPU) in
+> - Every photo goes through an image embedding model (EmbeddingGemma 2, 4-bit, ~300 MB, Transformers.js on WebGPU) in
 >   an offscreen document. About 5–6 photos/s on a desktop GPU, 1.5/s on Intel integrated graphics.
 >   Only numbers (embeddings, quality scores, dates) are stored, in IndexedDB.
 > - The rules for what is protected and what counts as a duplicate are Kotlin Multiplatform, compiled
@@ -165,6 +178,28 @@ on the same day.
 **Long-term:** search Reddit for "Google Photos duplicates" and "Google Photos storage full". Old
 threads keep getting traffic from Google search; a helpful answer that mentions the tool (and says you
 made it) keeps bringing people for years.
+
+### Finding threads to answer
+
+Two separate jobs, with different sources:
+
+| | Taking part | Finding people who need it |
+|---|---|---|
+| Topic | Anything you know and enjoy | Google Photos duplicates and storage |
+| Source | Reddit's Daily Digest email, Hacker News | F5Bot keyword alerts by email |
+| Mention Photo Cleaner | No | Only where it answers the question, saying you made it |
+
+- **Reddit can't be read automatically.** It blocks Claude's web search and direct requests, and its API needs
+  approval. Reading it through a signed-in browser could cost the account. Emails are the way round: Reddit and F5Bot
+  send them, and a filter can read them in Gmail.
+- **[F5Bot](https://f5bot.com/)** watches Reddit and Hacker News for a phrase, matched literally: "google storage full"
+  misses "google storage is full". The free plan (personal use only) has five keywords, 20 alerts a day and up to two
+  hours' delay. A keyword with more than 10 matches in a day is switched off until you turn it on again, so avoid
+  broad ones such as "google photos".
+- **Hacker News** can be searched freely through its [search API](https://hn.algolia.com/api).
+- **Write every reply yourself.** A filter may pick threads, not draft answers.
+
+What is set up now is in `docs/promotion-log.md`.
 
 ## 4. Directories (one afternoon, lasting trickle)
 
@@ -220,6 +255,6 @@ pitch with the video works better than a press release.
 
 1. Now – early January: reviews, video, screenshots, directories, Edge Add-ons, a how-to page or two.
 2. Second week of January: Product Hunt (Tuesday–Thursday).
-3. A few days later: Show HN. Then Reddit, one subreddit every few days.
+3. January: Reddit, one subreddit every few days, r/googlephotos first. Show HN later, once you are a regular there.
 4. With launch numbers in hand: pitch the tech sites and write the Indie Hackers post.
 5. Ongoing: answer old Reddit threads, add how-to pages, watch installs by `utm_source`.
