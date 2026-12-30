@@ -219,6 +219,8 @@ class AnalysisSession {
   private done = new Set<string>();
   /** When each photo of the scan was taken, for [AnalysisProgress.analysedBackToMs]. */
   private takenAt = new Map<string, number>();
+  /** What was analysed before this run began: not part of how far it has got ([AnalysisProgress.analysedBackToMs]). */
+  private doneBeforeRun = new Set<string>();
   private speed: SpeedMeter | null = null;
   private lastEmitMs = 0;
   private readonly stats: AnalysisStats;
@@ -258,6 +260,7 @@ class AnalysisSession {
       this.faced = intersect(await this.deps.store.facedKeys(FACE_MODEL, account), this.photoKeys);
       if (settings) {
         await this.readAnalysed(settings.modelKey);
+        this.doneBeforeRun = new Set(this.done); // (a new job has none: its speed check's photos count as its own)
         this.usageTotal = Math.max(this.deps.newPhotosThisJob ?? 0, this.photoKeys.size - this.done.size);
         // Nothing new since the last run: no model to start, no library to read again.
         if (this.done.size === this.photoKeys.size) {
@@ -681,10 +684,11 @@ class AnalysisSession {
     if (await this.deps.shouldStop()) throw new UserStop();
   }
 
-  /** The taken date of the oldest photo analysed so far; null before the first. */
+  /** The taken date of the oldest photo analysed in this run so far (the run goes newest first); null before the first. */
   private oldestAnalysedMs(): number | null {
     let oldest: number | null = null;
     for (const key of this.done) {
+      if (this.doneBeforeRun.has(key)) continue;
       const takenAtMs = this.takenAt.get(key);
       if (takenAtMs !== undefined && (oldest === null || takenAtMs < oldest)) oldest = takenAtMs;
     }

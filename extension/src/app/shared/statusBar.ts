@@ -13,6 +13,7 @@
 // This is the model: the wording and the rotation. The bar only draws what it says (ui/StatusBar.tsx).
 
 import type { ClutterWork } from '../categories/categoriesModel';
+import { MILESTONE_MIN_PHOTOS } from '../categories/milestones';
 import type { TrashQueueStatus } from '../duplicates/trash';
 import { count, n } from './format';
 import { notResponding, type AnalysisJob, type ScanJob } from './job';
@@ -50,9 +51,10 @@ export function workEntries({ scan, analysis, nowMs, clutter }: StatusInputs): E
     entries.push({ id: 'reading', text: reached === null ? 'Reading your library' : `Reading your library · back to ${monthYear(reached)}` });
   }
   if (analysis?.status === 'running' && !notResponding(analysis, nowMs)) {
-    const { stage, analysedBackToMs } = analysis.progress;
+    const { stage, analysedBackToMs, newPhotos } = analysis.progress;
     if (stage === 'model' || stage === 'speed-check') entries.push({ id: 'ai', text: 'Getting the AI ready' });
-    else entries.push({ id: 'analysing', text: analysedBackToMs == null ? 'Analysing your photos' : `Analysing your photos · back to ${monthYear(analysedBackToMs)}` });
+    // A short run (a few new photos found by the automatic check) is over before it is worth a line.
+    else if (newPhotos !== null && newPhotos < MILESTONE_MIN_PHOTOS) { /* nothing to say */ } else entries.push({ id: 'analysing', text: analysedBackToMs == null ? 'Analysing your photos' : `Analysing your photos · back to ${monthYear(analysedBackToMs)}` });
   }
   if (clutter.sorting !== null) entries.push({ id: 'sorting', text: clutter.sorting === 'first' ? 'Sorting your photos into Clutter' : 'Sorting new photos into Clutter' });
   return entries;
@@ -76,11 +78,13 @@ export interface StatusBarView {
   /** The rotating line, and which job it is (it fades when this changes); null when there is none. */
   line: string | null;
   lineKey: string | null;
+  /** The line is a result (what Clutter found), not work in progress: no spinner, a soft glow to catch the eye instead. */
+  result: boolean;
   /** Dots under a rotation of more than one job: how many, and which one shows. Null for a single job. */
   dots: { count: number; active: number } | null;
 }
 
-const HIDDEN: StatusBarView = { visible: false, trash: null, trashBar: null, line: null, lineKey: null, dots: null };
+const HIDDEN: StatusBarView = { visible: false, trash: null, trashBar: null, line: null, lineKey: null, result: false, dots: null };
 
 export interface Timers {
   set(fn: () => void, ms: number): unknown;
@@ -173,6 +177,7 @@ export class StatusBar {
         trashBar: queued?.bar ?? null,
         line,
         lineKey: this.currentId,
+        result: this.currentId === 'found',
         dots: showing.length > 1 && this.currentId !== null ? { count: showing.length, active: showing.indexOf(this.currentId) } : null,
       };
     }

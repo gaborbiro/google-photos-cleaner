@@ -178,6 +178,20 @@ describe('AI analysis', () => {
     expect(progress.at(-1)!.analysedBackToMs).toBe(fakeTakenAtMs(9));
   });
 
+  it('a later run over a few new photos says how far back it has got in its own photos, not in the whole library', async () => {
+    const library = Array.from({ length: 10 }, (_, i) => fakeItem(i));
+    const env = await setup(library);
+    const clock = { now: 1_000 };
+    await analyse(env, new FakeEmbedder(clock, 100), clock);
+    // A new photo, newer than all: the next run analyses only it.
+    const next = { ...env, source: new FakePhotos([fakeItem(-1), ...library]) };
+    await scan(next.source, env.inventory);
+    const { progress } = await analyse(next, new FakeEmbedder(clock, 100), clock);
+    const reached = progress.map((p) => p.analysedBackToMs).filter((ms): ms is number => typeof ms === 'number');
+    expect(reached.length).toBeGreaterThan(0);
+    expect(reached.every((ms) => ms === fakeTakenAtMs(-1))).toBe(true); // not the library's oldest (fakeItem(9))
+  });
+
   it('with the model’s files on this computer already, getting it ready reports no download percentage', async () => {
     const env = await setup();
     const clock = { now: 1_000 };

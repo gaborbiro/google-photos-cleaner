@@ -67,6 +67,14 @@ describe('what the status bar says of the work', () => {
     expect(workEntries(inputs({ analysis: analysing() }))[0].text).toBe('Analysing your photos');
   });
 
+  it('says nothing of a short run (a few new photos found by the automatic check), whatever its dates', () => {
+    expect(workEntries(inputs({ analysis: analysing({ newPhotos: 12, analysedBackToMs: new Date(1979, 11, 1).getTime() }) }))).toEqual([]);
+    expect(workEntries(inputs({ analysis: analysing({ newPhotos: 999 }) }))).toEqual([]);
+    expect(workEntries(inputs({ analysis: analysing({ newPhotos: 1_000 }) }))[0]!.id).toBe('analysing');
+    // Not yet known (the model is loading, or a job saved before it was counted): said.
+    expect(workEntries(inputs({ analysis: analysing({ newPhotos: null }) }))[0]!.id).toBe('analysing');
+  });
+
   it('says the AI is getting ready while its model loads or the speed is checked', () => {
     expect(workEntries(inputs({ analysis: analysing({ stage: 'model' }) }))).toEqual([{ id: 'ai', text: 'Getting the AI ready' }]);
     expect(workEntries(inputs({ analysis: analysing({ stage: 'speed-check' }) }))).toEqual([{ id: 'ai', text: 'Getting the AI ready' }]);
@@ -215,8 +223,10 @@ describe('what a sorting found', () => {
     const { model, timers, view } = bar();
     model.update(inputs({ analysis: analysing(), clutter: { sorting: null, found: found(60) } }));
     expect(view().line).toBe('Analysing your photos');
+    expect(view().result).toBe(false);
     timers.advance(DWELL_MS);
     expect(view().line).toBe('Found 60 new clutter photos');
+    expect(view().result).toBe(true);
     timers.advance(DWELL_MS);
     expect(view().line).toBe('Analysing your photos');
     expect(view().dots).toBeNull();
@@ -232,12 +242,14 @@ describe('what a sorting found', () => {
     expect(view().visible).toBe(false);
     model.update(inputs({ clutter: { sorting: null, found: found(60) }, clutterTabShown: true }));
     expect(view().line).toBe('Found 60 new clutter photos');
+    expect(view().result).toBe(true); // a result, not work: no spinner, a glow
   });
 
   it('still says a sorting that runs while the Clutter tab does not exist yet', () => {
     const { model, view } = bar();
     model.update(inputs({ clutter: { sorting: 'first', found: null }, clutterTabShown: false }));
     expect(view().line).toBe('Sorting your photos into Clutter');
+    expect(view().result).toBe(false);
   });
 
   it('is held while the pointer is over it', () => {
@@ -343,7 +355,7 @@ describe('the trash queue line', () => {
   it('keeps the bar out for the trash line alone, with no rotating line', () => {
     const { model, timers, view } = bar();
     model.update(inputs({ queue: queue({ QUEUED: 5 }) }));
-    expect(view()).toMatchObject({ visible: true, line: null, lineKey: null, dots: null });
+    expect(view()).toMatchObject({ visible: true, line: null, lineKey: null, result: false, dots: null });
     expect(timers.pending()).toBe(0);
   });
 });

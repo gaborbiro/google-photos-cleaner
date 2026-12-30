@@ -1170,3 +1170,11 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 .status-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pc-border); }
 .status-dots .dot.active { background: var(--pc-accent); }
 @media (max-width: 600px) { .status-dots { display: none; } }
+
+/* A result (what Clutter found) is not progress: no spinner, and a soft glow that rises and settles to catch the eye. */
+.status-row.is-result { position: relative; }
+.status-row.is-result::before { content: ''; position: absolute; inset: -6px -12px; border-radius: 10px; pointer-events: none; background: radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--pc-accent) 45%, transparent), transparent 70%); opacity: 0.35; }
+@media (prefers-reduced-motion: no-preference) {
+  .status-row.is-result::before { opacity: 0; animation: status-glow 3.2s ease-in-out; }
+}
+@keyframes status-glow { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0.35; } }

@@ -1729,6 +1729,8 @@ describe('clicks and keys reach what they should', () => {
       expect(root.querySelector('.status-bar')!.textContent).toContain('back to March 2024');
     }
     await jobs.update(jobId('analysis', 'account-a'), () => endJob(running, 'completed', null, NOW));
+    // Work shows a spinner; a result (what Clutter found) never does.
+    expect(root.querySelector('.status-bar .status-row.is-result .spinner-inline')).toBeNull();
     // The analysis ended: the bar goes (once Clutter has said what it found, if it sorts then); it keeps its last words while it slides away.
     await vi.waitFor(() => expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(false), { timeout: 12_000 });
   }, 30_000);

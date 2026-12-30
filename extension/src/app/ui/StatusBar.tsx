@@ -49,8 +49,8 @@ export function StatusBar({ view, onHover }: { view: StatusBarView; onHover: (ov
         </div>
       )}
       {view.line !== null && (
-        <div className="status-row">
-          <span className="spinner-inline" aria-hidden="true" />
+        <div className={view.result ? 'status-row is-result' : 'status-row'}>
+          {!view.result && <span className="spinner-inline" aria-hidden="true" />}
           <span className="status-text" key={view.lineKey}>{view.line}</span>
           {view.dots !== null && (
             <span className="status-dots" aria-hidden="true">
