@@ -24,8 +24,16 @@ import kotlin.math.abs
  */
 object DuplicateGrouper {
 
-    /** [classification] is null before any scan; [analyses] are keyed by media key. */
-    fun build(classification: InventoryClassification?, analyses: Map<String, PhotoAnalysis>, settings: GroupingSettings): DuplicateGroupsResult {
+    /**
+     * [classification] is null before any scan; [analyses] are keyed by media key; [screenshots] are the media keys in
+     * Google's own screenshots album, empty when the scan couldn't read it (they are then compared as photos).
+     */
+    fun build(
+        classification: InventoryClassification?,
+        analyses: Map<String, PhotoAnalysis>,
+        settings: GroupingSettings,
+        screenshots: Set<String> = emptySet(),
+    ): DuplicateGroupsResult {
         fun blocked(reason: GroupsBlocked) = DuplicateGroupsResult(reason, emptyList(), 0, 0, null, settings)
         classification ?: return blocked(GroupsBlocked.NOT_SCANNED)
         val coverage = classification.report.coverage
@@ -47,6 +55,7 @@ object DuplicateGrouper {
                     clipped = analysis.clipped,
                     pixels = if (width != null && height != null) width.toLong() * height else null,
                     uploadedAtMs = analysis.uploadedAtMs,
+                    isScreenshot = classified.item.mediaKey in screenshots,
                 ),
                 vector = analysis.vector,
             )
@@ -120,7 +129,10 @@ object DuplicateGrouper {
         /**
          * Keeper preference: a protected photo (kept anyway), then an unknown one (also
          * kept anyway), then the latest edited copy of the same instant, then the best
-         * quality. Ties go to the photo matching the most others.
+         * quality. Ties go to the photo matching the most others, then to the newest.
+         *
+         * Of screenshots, the largest is kept, and of equally large ones the newest: nothing
+         * else measured tells them apart. A photo is kept over a screenshot of it.
          */
         private fun chooseKeeper(nodes: List<Int>): Int {
             fun degree(n: Int) = nodes.count { it != n && score(n, it) != null }
@@ -130,10 +142,14 @@ object DuplicateGrouper {
             if (unknown.isNotEmpty()) return unknown.maxBy(::degree)
             val edits = nodes.filter { n -> nodes.any { o -> o != n && isEditedCopyOf(candidates[n].facts, candidates[o].facts, score(n, o)) } }
             if (edits.isNotEmpty()) return edits.maxBy { candidates[it].facts.uploadedAtMs ?: 0 }
-            val sharpnessRank = rank(nodes) { candidates[it].facts.sharpness }
-            val pixelRank = rank(nodes) { (candidates[it].facts.pixels ?: 0).toDouble() }
-            val exposureRank = rank(nodes) { -candidates[it].facts.clipped }
-            return nodes.maxWith(compareBy<Int> { 0.5 * sharpnessRank.getValue(it) + 0.3 * pixelRank.getValue(it) + 0.2 * exposureRank.getValue(it) }.thenBy(::degree))
+            val photos = nodes.filter { !candidates[it].facts.isScreenshot }
+            if (photos.isEmpty()) {
+                return nodes.maxWith(compareBy<Int> { candidates[it].facts.pixels ?: 0 }.thenBy { candidates[it].facts.item.takenAtMs }.thenBy(::degree))
+            }
+            val sharpnessRank = rank(photos) { candidates[it].facts.sharpness }
+            val pixelRank = rank(photos) { (candidates[it].facts.pixels ?: 0).toDouble() }
+            val exposureRank = rank(photos) { -candidates[it].facts.clipped }
+            return photos.maxWith(compareBy<Int> { 0.5 * sharpnessRank.getValue(it) + 0.3 * pixelRank.getValue(it) + 0.2 * exposureRank.getValue(it) }.thenBy(::degree).thenBy { candidates[it].facts.item.takenAtMs })
         }
 
         private fun isEditedCopyOf(candidate: PhotoFacts, original: PhotoFacts, similarity: Double?): Boolean {
@@ -144,11 +160,15 @@ object DuplicateGrouper {
                 uploaded - originalUploaded >= settings.editedCopyMinUploadGapMs
         }
 
-        /** 0.0 (worst) to 1.0 (best) within the group. */
+        /**
+         * 0.0 (worst) to 1.0 (best) within the group. Equal values share the middle of the places they take, so a
+         * measure that is the same for every photo (the size, in a burst) favours none of them.
+         */
         private fun rank(nodes: List<Int>, value: (Int) -> Double): Map<Int, Double> {
             if (nodes.size == 1) return mapOf(nodes.single() to 1.0)
-            val sorted = nodes.sortedBy(value)
-            return sorted.withIndex().associate { (index, node) -> node to index.toDouble() / (nodes.size - 1) }
+            val values = nodes.associateWith(value)
+            val sorted = values.values.sorted()
+            return values.mapValues { (_, v) -> (sorted.indexOf(v) + sorted.lastIndexOf(v)) / 2.0 / (nodes.size - 1) }
         }
 
         private fun buildGroup(keeper: Candidate, members: List<Pair<Candidate, Double>>): DuplicateGroup? {
@@ -177,22 +197,38 @@ object DuplicateGrouper {
             if (keeper.eligibility == Eligibility.PROTECTED) add(protectionText(keeper.protectionReasons))
             if (keeper.eligibility == Eligibility.UNKNOWN) add("Status unknown, so it is kept")
             if (matches.any { (other, similarity) -> isEditedCopyOf(keeper, other, similarity) }) add("Edited or cropped copy, uploaded later")
-            if (others.all { keeper.sharpness >= it.sharpness }) add("Sharpest")
-            val pixels = keeper.pixels
-            if (pixels != null && others.all { (it.pixels ?: 0) <= pixels }) add("Highest resolution")
-            if (isEmpty()) add("Best balance of sharpness, resolution and exposure")
+            // The best at something only when it isn't the same for all of them.
+            val sharpnessCompared = if (keeper.isScreenshot) emptyList() else others.filter { !it.isScreenshot }
+            if (sharpnessCompared.all { it.sharpness <= keeper.sharpness } && sharpnessCompared.any { it.sharpness < keeper.sharpness }) add("Sharpest")
+            val pixels = keeper.pixels ?: 0
+            if (others.all { (it.pixels ?: 0) <= pixels } && others.any { (it.pixels ?: 0) < pixels }) add("Highest resolution")
+            if (isEmpty()) add(whenBestAtNothing(keeper, others))
+        }
+
+        private fun whenBestAtNothing(keeper: PhotoFacts, others: List<PhotoFacts>): String {
+            val sameQuality = others.all {
+                it.pixels == keeper.pixels && it.isScreenshot == keeper.isScreenshot &&
+                    (it.isScreenshot || (it.sharpness == keeper.sharpness && it.clipped == keeper.clipped))
+            }
+            return when {
+                !keeper.isScreenshot && others.all { it.isScreenshot } -> "A photo, not a screenshot"
+                sameQuality && others.all { it.item.takenAtMs <= keeper.item.takenAtMs } -> "Same quality, newest kept"
+                sameQuality -> "Same quality as the others"
+                else -> "Best balance of sharpness, resolution and exposure"
+            }
         }
 
         /** How similar it is to the keeper is not repeated here: the review shows that once, in words. */
         private fun deletionReasons(photo: PhotoFacts, keeper: PhotoFacts, similarity: Double): List<String> = buildList {
             if (isEditedCopyOf(keeper, photo, similarity)) add("Original of the edited copy being kept")
-            if (keeper.sharpness > 0 && photo.sharpness < keeper.sharpness * 0.7) add("Blurrier than the keeper")
+            val measured = !photo.isScreenshot && !keeper.isScreenshot
+            if (measured && keeper.sharpness > 0 && photo.sharpness < keeper.sharpness * 0.7) add("Blurrier than the keeper")
             val pixels = photo.pixels
             val keeperPixels = keeper.pixels
             if (pixels != null && keeperPixels != null && pixels < keeperPixels * 0.8) {
                 add("Lower resolution (${oneDecimal(pixels / 1e6)} MP vs ${oneDecimal(keeperPixels / 1e6)} MP)")
             }
-            if (photo.clipped > keeper.clipped + 0.05) add("More over- or under-exposed")
+            if (measured && photo.clipped > keeper.clipped + 0.05) add("More over- or under-exposed")
         }
 
         private fun referenceReasons(photo: PhotoFacts): List<String> = when (photo.eligibility) {

@@ -76,6 +76,66 @@ class DuplicateGrouperTest {
     }
 
     @Test
+    fun a_measure_equal_for_all_favours_none_of_them() {
+        // The same size, as in every burst: the newest once won on resolution over the sharpest.
+        val group = groups(listOf(
+            Spec("oldest", 1_000, 0.0, sharpness = 400.0),
+            Spec("middle", 2_000, 1.0, sharpness = 100.0),
+            Spec("newest", 3_000, 2.0, sharpness = 300.0),
+        )).groups.single()
+        assertEquals("oldest", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("Sharpest"), group.keeper.reasons)
+    }
+
+    @Test
+    fun of_photos_measuring_the_same_the_newest_is_kept_and_claims_no_advantage() {
+        val group = groups(listOf(Spec("a", 1_000, 0.0), Spec("b", 2_000, 1.0))).groups.single()
+        assertEquals("b", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("Same quality, newest kept"), group.keeper.reasons)
+        assertEquals(emptyList(), group.members.single { it.role == MemberRole.PROPOSED }.reasons)
+    }
+
+    private val screens = listOf(
+        Spec("busy", 1_000, 0.0, sharpness = 900.0),
+        Spec("plain", 2_000, 1.0, sharpness = 100.0),
+        Spec("newest", 3_000, 2.0, sharpness = 300.0),
+    )
+
+    private fun withScreenshots(specs: List<Spec>, screenshots: Set<String>, kept: Set<String> = emptySet()) =
+        DuplicateGrouper.build(classification(specs, kept = kept), analyses(specs), GroupingSettings(), screenshots).groups.single()
+
+    @Test
+    fun of_equally_large_screenshots_the_newest_is_kept_and_none_is_called_blurry() {
+        val group = withScreenshots(screens, setOf("busy", "plain", "newest"))
+        assertEquals("newest", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("Same quality, newest kept"), group.keeper.reasons)
+        assertTrue(group.members.filter { it.role == MemberRole.PROPOSED }.all { it.reasons.isEmpty() })
+    }
+
+    @Test
+    fun a_larger_screenshot_is_kept_over_a_newer_one() {
+        val group = withScreenshots(screens.map { if (it.key == "plain") it else it.copy(width = 2000, height = 1500) }, setOf("busy", "plain", "newest"))
+        assertEquals("plain", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("Highest resolution"), group.keeper.reasons)
+    }
+
+    @Test
+    fun a_photo_is_kept_over_a_screenshot_of_it_whatever_they_measure() {
+        val group = withScreenshots(screens.take(2), setOf("busy"))
+        assertEquals("plain", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("A photo, not a screenshot"), group.keeper.reasons)
+        assertEquals(emptyList(), group.members.single { it.role == MemberRole.PROPOSED }.reasons)
+    }
+
+    @Test
+    fun a_protected_screenshot_stays_the_keeper_and_is_never_proposed() {
+        val group = withScreenshots(screens, setOf("busy", "plain", "newest"), kept = setOf("busy"))
+        assertEquals("busy", group.keeper.photo.item.mediaKey)
+        assertEquals(listOf("Protected: kept by you"), group.keeper.reasons)
+        assertEquals(setOf("plain", "newest"), group.members.filter { it.role == MemberRole.PROPOSED }.map { it.photo.item.mediaKey }.toSet())
+    }
+
+    @Test
     fun the_reasons_give_numbers_as_the_desktop_printed_them() {
         val group = groups(listOf(Spec("big", 1_000, 0.0, sharpness = 300.0), Spec("small", 2_000, 10.0, width = 2000, height = 1500))).groups.single()
         val reasons = group.members.single { it.role == MemberRole.PROPOSED }.reasons

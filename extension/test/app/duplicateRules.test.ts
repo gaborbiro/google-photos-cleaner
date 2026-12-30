@@ -39,6 +39,19 @@ describe('duplicate rules from Kotlin', () => {
     expect(group.members.find((m) => m.mediaKey === 'lib-0')!.reasons).toContain('Blurrier than the keeper');
   });
 
+  it('hands over which photos are Google’s screenshots: the newest is kept and none is called blurry', async () => {
+    const snapshot = await library();
+    const photos = [photo(0, 900), photo(1, 100), photo(2, 300)];
+    const vectors = [at(0), at(1), at(2)];
+    const keeperOf = (screenshots: string[]) => {
+      const group = reviewQueue({ ...snapshot, googleScreenshotMediaKeys: screenshots.map(mk) }, NOW, photos, vectors, [], groupingSettings(140), ALL_PROTECTED, new Map()).pending[0]!;
+      return { newest: group.members.every((m) => m.takenAtMs <= group.members[0]!.takenAtMs), reasons: group.members.map((m) => m.reasons) };
+    };
+    expect(keeperOf(['lib-0', 'lib-1', 'lib-2'])).toEqual({ newest: true, reasons: [['Same quality, newest kept'], [], []] });
+    // As photos, the sharpest is kept.
+    expect(keeperOf([]).reasons[0]).toEqual(['Sharpest']);
+  });
+
   it('what a decision records comes from the shared rules: the selection, sorted, and never a protected photo', async () => {
     const snapshot = await library();
     const photos = [photo(0), photo(1), photo(2), photo(3), photo(4)];

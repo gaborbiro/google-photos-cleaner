@@ -71,9 +71,12 @@ fun reviewQueueJson(
 ): String {
     val chosen = JsJson.protectionChoices(JSON.parse(choicesJson))
     val kept = JsJson.keptMediaKeys(JSON.parse(keptJson))
+    val snapshot: dynamic = snapshotJson?.let { JSON.parse(it) }
     val classification = snapshotJson?.let {
-        InventoryClassifier.classify(JsJson.inventorySnapshot(JSON.parse(it)), JsJson.millis(nowMs, "nowMs"), JsJson.millis(maxAgeMs, "maxAgeMs"), chosen, kept)
+        InventoryClassifier.classify(JsJson.inventorySnapshot(snapshot), JsJson.millis(nowMs, "nowMs"), JsJson.millis(maxAgeMs, "maxAgeMs"), chosen, kept)
     }
+    // Google's own screenshots album: not part of the protection rules' snapshot, as it protects nothing.
+    val screenshots = if (snapshotJson == null) emptySet() else JsJson.strings(snapshot, "googleScreenshotMediaKeys")
     val photos = JsJson.list(JSON.parse(photosJson), "photos")
     require(photos.size == vectors.size) { "photos and vectors differ in length (${photos.size} vs ${vectors.size})" }
     val analyses = photos.withIndex().associate { (index, p) ->
@@ -105,7 +108,7 @@ fun reviewQueueJson(
         maxGroupSize = JsJson.int(s, "maxGroupSize"),
         tokenBudget = JsJson.int(s, "tokenBudget"),
     )
-    val queue = ReviewQueues.build(DuplicateGrouper.build(classification, analyses, settings), decisions)
+    val queue = ReviewQueues.build(DuplicateGrouper.build(classification, analyses, settings, screenshots), decisions)
     return JSON.stringify(
         JsJson.obj(
             "blocked" to queue.blocked?.name,

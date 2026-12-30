@@ -153,6 +153,13 @@ packaged app: out of scope.
       same photo; the lowest band was nearly all other shots of the moment, just above where different
       photos begin. Rests on 161 labelled pairs (34 above the threshold at 140): more labels in
       0.90–0.97 would firm it up
+- [x] Keeper choice people can trust, first part (2026-12-30): photos measuring the same (the size, in every burst)
+      no longer count as better or worse, which had favoured the newest; "Sharpest" and "Highest resolution" only when
+      the others differ; Google's screenshots are never compared by sharpness or exposure: the largest is kept, else
+      the newest ("Same quality, newest kept")
+- [ ] One group per burst: at most 12 photos, all within 2 minutes of the keeper, splits one moment into several groups
+- [ ] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
+- [ ] Better blur and face checks for the keeper choice, measured against the keepers the user picked
 - [x] Kinds of clutter: the Clutter tab ([categories-tab.md](categories-tab.md)), tuned on the developer
       page `dev-clutter.html`. Next steps and later milestones in [cleanup-roadmap.md](cleanup-roadmap.md)
 - [ ] "Add to album…" for search results (a new album or an existing one). A write request, like

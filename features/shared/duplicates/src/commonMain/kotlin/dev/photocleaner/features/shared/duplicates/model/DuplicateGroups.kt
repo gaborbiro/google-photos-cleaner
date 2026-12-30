@@ -39,6 +39,11 @@ data class PhotoFacts(
     val clipped: Double,
     val pixels: Long?,
     val uploadedAtMs: Long?,
+    /**
+     * In Google's own screenshots album. The sharpness and exposure measured say nothing of a screenshot's quality
+     * (a screen with more buttons on it measures sharper), so they are never compared with one.
+     */
+    val isScreenshot: Boolean = false,
 )
 
 enum class MemberRole {

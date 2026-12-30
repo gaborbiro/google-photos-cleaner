@@ -95,7 +95,7 @@ stop and show the shared message in `extension/src/app/shared/googleProblems.ts`
 the library was changed; log the details with `logGoogleProblem`. Never count such an answer as one
 failed photo, never retry it as if the connection dropped, and never carry on guessing.
 - The one exception: the scan's read of Google's own screenshots album, which only adds photos to the Screenshots tag
-  and protects nothing. A problem there is logged (`stops: false`, no `feature_failed`), what was read of the album is
+  and tells the duplicate rules which photos are screenshots (they are then not compared by sharpness), and protects nothing. A problem there is logged (`stops: false`, no `feature_failed`), what was read of the album is
   dropped, and the scan goes on without it (`screenshotsPhase` in `scan/session.ts`). Don't extend this to a read
   that protection or the trash depends on.
 - `logGoogleProblem` also keeps the problem in the problem log (`shared/problemLog.ts`, shown by
