@@ -128,8 +128,8 @@ Go through these in order; each one can end the trial.
 - **Releasing.** The package, the sources for Mozilla's reviewers and the listing are ready
   ([firefox-add-ons.md](firefox-add-ons.md)), and the release workflow sends each version to Mozilla once the
   first is submitted by hand. Still missing: "Add to Firefox" on the website once the listing is live.
-- **Firefox in `npm run full` and CI**, and a Firefox column in
-  `extension-manual-checks.md`.
+- **A Firefox column in `extension-manual-checks.md`**. (CI starts the add-on in Firefox since 2026-12-30:
+  [browser-startup-test.md](browser-startup-test.md). Nothing automatic scans or trashes in it.)
 - **Usage statistics** (above).
 - Firefox for Android: out of scope (no WebGPU there, and Google Photos' site sends phones to its app). The manifest
   has no `gecko_android`, but that alone doesn't stop Firefox for Android from installing the add-on, so there the
