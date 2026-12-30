@@ -164,16 +164,15 @@ function MilestoneCard({ milestone, review }: { milestone: MilestoneView; review
 function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
-      {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
+      {/* Why nothing can be reviewed yet, or why nothing can be trashed yet. */}
       {view.blockedText && (
         <div className="banner tone-caution">
           <strong>⚠ {view.blockedText}</strong>
           <button onClick={openScan}>Open Scan</button>
         </div>
       )}
-      {view.groupsText && <strong>{view.groupsText}</strong>}
       {/* What counts as a duplicate, on request. */}
-      {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
+      <ToggleNote label="How are duplicates found?" text={view.ruleText} />
       <StillLooking text={view.stillLookingText} />
       <StillLooking text={view.notAnalysedText} paused />
       {/* At the top right on a wide page; on a narrow one it stays here, under the progress notes. */}

@@ -141,8 +141,6 @@ export interface DuplicatesView {
   markState: MarkState | null;
   /** Shown with a spinner while something takes a moment ("Undoing…"); null otherwise. */
   workingText: string | null;
-  /** The groups and how far the review is, on one line: "1,952 groups (12 decided · 1,938 to go)". */
-  groupsText: string | null;
   ruleText: string | null;
   /** Photos the AI has not analysed yet are in no group, so a moment already decided can come back with one. */
   notAnalysedText: string | null;
@@ -256,7 +254,6 @@ export class DuplicatesReview {
   private pending: DuplicateGroup[] = [];
   private deferredIds = new Set<string>();
   private totalGroups = 0;
-  private decidedGroups = 0;
   /** Which months are reviewed, and in what order the groups come (monthProgress.ts). */
   private readonly months: MonthProgress;
   private milestone: Milestone | null = null;
@@ -455,7 +452,6 @@ export class DuplicatesReview {
     for (const index of this.outlined) if (index > last) this.outlined.delete(index);
     if (this.outlined.size === 0) this.outlineOnly(this.focusedIndex);
     this.totalGroups = queue.totalGroups;
-    this.decidedGroups = queue.decidedGroups;
     this.blocked = queue.blocked;
     this.settings = queue.settings;
     this.similarityBreaks = queue.similarityBreaks;
@@ -826,7 +822,6 @@ export class DuplicatesReview {
         this.pending.push(group);
         this.deferredIds.add(group.id);
       } else {
-        this.decidedGroups++;
         this.months.decided(group);
         this.milestone = this.months.finishedBy(group, this.pending);
       }
@@ -862,7 +857,6 @@ export class DuplicatesReview {
           if (at >= 0) this.pending.splice(at, 1);
           if (!local.wasDeferred) this.deferredIds.delete(local.group.id);
         } else {
-          this.decidedGroups--;
           this.months.undone(local.group);
         }
         this.pending.unshift(local.group);
@@ -991,13 +985,8 @@ export class DuplicatesReview {
       // From the moment the tab opens (also while the saved jobs are still being read) until the first groups are ready.
       loadingText: !loaded && this.problem === null ? 'Finding duplicate groups…' : null,
       workingText: this.working,
-      // Only once there are groups to count: while blocked (no scan yet, an unfinished one) the reason takes their place.
-      groupsText: loaded && this.blocked === null
-        ? `${count(this.totalGroups, 'group of duplicates', 'groups of duplicates')} (${n(this.decidedGroups)} decided · ${n(this.pending.length)} to go` +
-          (this.deferredIds.size > 0 ? ` · ${n(this.deferredIds.size)} skipped)` : ')')
-        : null,
       // What counts as a duplicate, and what each photo's words mean, in the same terms as its "% similar".
-      ruleText: this.settings && this.similarityBreaks
+      ruleText: loaded && this.blocked === null && this.settings && this.similarityBreaks
         ? `Photos count as duplicates when they are at least ${percent(this.settings.threshold)} similar and taken within ${this.settings.windowMs / 60_000} minutes of each other. ` +
           'A run of such photos is one group, however long, and may have more than one to keep. ' +
           `Each says how close it is to the keeper: ${PRACTICALLY_IDENTICAL.toLowerCase()} from ${percent(this.similarityBreaks.practicallyIdentical)}, ` +

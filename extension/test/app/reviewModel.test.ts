@@ -164,7 +164,7 @@ describe('the Duplicates review', () => {
   it('shows the first group with the proposals selected for the trash', async () => {
     const { view } = await opened();
     expect(view()).toMatchObject({
-      groupsText: '2 groups of duplicates (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null, stillLookingText: null,
+      progress: { goal: { countText: '0 of 2 groups · 2 to go' } }, emptyText: null, blockedText: null, notAnalysedText: null, stillLookingText: null,
       ruleText: 'Photos count as duplicates when they are at least 91.5% similar and taken within 2 minutes of each other. ' +
         'A run of such photos is one group, however long, and may have more than one to keep. ' +
         'Each says how close it is to the keeper: practically identical from 97.0%, very close from 95.0%, otherwise similar, check it. ' +
@@ -221,7 +221,7 @@ describe('the Duplicates review', () => {
     review.keep();
     await settle();
     expect(fakes.decisions[0]).toMatchObject({ groupId: 'g1', kind: 'KEPT', items: [] });
-    expect(view()).toMatchObject({ notice: null, groupsText: '2 groups of duplicates (1 decided · 1 to go)' });
+    expect(view()).toMatchObject({ notice: null, progress: { goal: { countText: '1 of 2 groups · 1 to go' } } });
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
   });
 
@@ -577,7 +577,7 @@ describe('the Duplicates review', () => {
     const { review, view } = await opened();
     review.defer();
     await settle();
-    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go · 1 skipped)');
+    expect(view().progress!.goal!.countText).toBe('0 of 2 groups · 2 to go (1 skipped)');
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
     review.keep();
     await settle();
@@ -717,14 +717,14 @@ describe('the Duplicates review', () => {
     await settle();
     review.defer(); // g2 goes to the end
     await settle();
-    expect(view().groupsText).toBe('2 groups of duplicates (1 decided · 1 to go · 1 skipped)');
+    expect(view().progress!.goal!.countText).toBe('1 of 2 groups · 1 to go (1 skipped)');
     review.undo(); // the skip
     await settle();
-    expect(view().groupsText).toBe('2 groups of duplicates (1 decided · 1 to go)');
+    expect(view().progress!.goal!.countText).toBe('1 of 2 groups · 1 to go');
     expect(view().group!.tiles[0]!.mediaKey).toBe('d');
     review.undo(); // the keep
     await settle();
-    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go)');
+    expect(view().progress!.goal!.countText).toBe('0 of 2 groups · 2 to go');
     expect(view().group!.tiles[0]!.mediaKey).toBe('a');
     expect(fakes.loads).toBe(loads);
   });
@@ -744,7 +744,7 @@ describe('the Duplicates review', () => {
     expect(view().workingText).toBeNull();
     expect(fakes.loads).toBe(loads + 1);
     expect(view().group!.tiles[0]!.mediaKey).toBe('a');
-    expect(view().groupsText).toBe('2 groups of duplicates (0 decided · 2 to go)');
+    expect(view().progress!.goal!.countText).toBe('0 of 2 groups · 2 to go');
   });
 
   it('the viewer steps through the group, toggles, and leaves the focus on the last photo shown', async () => {
@@ -797,7 +797,7 @@ describe('the Duplicates review', () => {
     const { review, view } = await opened(fakes);
     expect(view()).toMatchObject({ blockedText: 'The library scan is unfinished, so no photo can be proposed. Finish it on the Scan tab.', group: null, emptyText: null });
     // The reason takes the place of the counts, which mean nothing without a usable scan.
-    expect(view()).toMatchObject({ groupsText: null });
+    expect(view()).toMatchObject({ progress: null, ruleText: null });
     review.approve();
     expect(view().notice!.text).toBe(view().blockedText);
   });
@@ -808,7 +808,7 @@ describe('the Duplicates review', () => {
     const fakes = new Fakes();
     fakes.scanOutOfDate = true;
     const { review, view } = await opened(fakes);
-    expect(view()).toMatchObject({ blockedText: null, groupsText: '2 groups of duplicates (0 decided · 2 to go)' });
+    expect(view()).toMatchObject({ blockedText: null, progress: { goal: { countText: '0 of 2 groups · 2 to go' } } });
     expect(view().group!.selectionText).toBe('1 of 3 photos selected for the trash');
     review.approve();
     await settle();
