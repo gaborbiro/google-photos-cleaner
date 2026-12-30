@@ -82,6 +82,29 @@ jobs:
           TRIAL: ${{ steps.version.outputs.version == '' && '--trial' || '' }}
         run: npm run package:firefox -- $env:TRIAL
 
+      # Only a release has the Analytics settings; every other run tries the same package without them.
+      - name: Build Chrome ZIP to try
+        if: steps.version.outputs.version == ''
+        working-directory: extension
+        run: |
+          node build.mjs --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/package.mjs
+
+      # The ZIPs themselves, updated from the last release, in the runner's real browsers (docs/browser-startup-test.md).
+      # Before anything is published, so a release that doesn't start in one of them reaches no store.
+      - name: Start-up test in Chrome, Edge and Firefox
+        timeout-minutes: 10
+        working-directory: extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $previous = Join-Path $env:RUNNER_TEMP 'previous-release'
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'photo-cleaner-*.zip' --dir $previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the last release.' }
+          $version = (Get-Content static-app/manifest.json -Raw | ConvertFrom-Json).version
+          npm run startup -- --chrome "release/photo-cleaner-$version.zip" --firefox "release/photo-cleaner-firefox-$version.zip" --previous $previous
+
       - name: Save checked release ZIPs
         if: steps.version.outputs.version != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

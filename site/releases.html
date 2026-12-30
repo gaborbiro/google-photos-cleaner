@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The developer's release dashboard (docs/release-dashboard.md). Not linked from the site. It only draws; what it
+     says is worked out in releases.mjs. -->
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Photo Cleaner releases</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:Outfit;src:url(fonts/outfit.woff2) format("woff2");font-weight:500 800;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#10131f,#eef1ff);--soft:light-dark(#4a5068,#a9b1cf);--zone:light-dark(#eef2ff,#151b31);--line:light-dark(#cfd8fb,#2b3558);--blue:light-dark(#1240e0,#8ea6ff);--bad:light-dark(#b3261e,#ff9a90)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header,main{padding-inline:max(5vw,16px)}
+header{background:#1240e0;color:#fff;padding-block:clamp(28px,4vw,52px)}
+header.bad{background:#a3221b}
+header>*,main>*{max-width:1160px;margin-inline:auto}
+h1,h2,.v{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,48px);text-wrap:balance}
+header p{margin-block:12px 0}
+header a{color:#fff}
+main{padding-block:28px 56px}
+.store{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px 32px;padding-block:24px;border-bottom:1px solid var(--line)}
+h2{font-size:24px}.v{font-size:40px;margin-top:8px}
+.store p{margin:8px 0 0}.soft{color:var(--soft);font-size:14px}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ol li{background:var(--zone);padding:12px;color:var(--soft);font-size:14px}
+ol li b{display:block;font-size:16px}
+ol li.done{background:#1240e0;color:#fff}
+ol li.now{outline:2px solid var(--blue);outline-offset:-2px;color:var(--ink)}
+ol li.bad{outline:2px solid var(--bad);outline-offset:-2px;color:var(--bad)}
+#next{padding-top:32px}#next p{margin:8px 0 0}
+a{color:var(--blue)}
+.store a{display:inline-block;padding-block:10px;margin-right:20px}
+a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+p:empty{display:none}
+@media(max-width:600px){.store{grid-template-columns:minmax(0,1fr)}ol li{padding:10px 8px}}
+</style>
+</head>
+<body>
+<header id="top"><h1 id="title" role="status">Reading the releases…</h1><p id="detail"></p><p id="checked"></p></header>
+<main><div id="stores"></div><section id="next" hidden><h2>Next release</h2></section></main>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="releasesPage.mjs"></script>
+</body>
+</html>
