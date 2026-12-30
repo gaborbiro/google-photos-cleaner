@@ -786,19 +786,22 @@ export interface LaunchButton {
   tab: ReviewTab | null;
 }
 
-const OPEN_IN_TAB = 'Open in tab';
-
 /**
- * Always says "Open in tab": how many groups wait only discouraged (the user, 2026-12-31). It opens Duplicates while
- * groups are known to wait, otherwise the tab last open there: nothing to review yet, or the last count may be
- * wrong (a scan or analysis finished since, the scan is out of date so nothing can be offered, or the
+ * "Open in tab" until there is something to clean: groups wait, or an analysis has finished (so Clutter and Search have
+ * their photos). Then "Review my photos": it says a look, not that pressing it cleans anything, and not how many
+ * groups wait, which only discouraged (the user, 2026-12-31).
+ *
+ * It opens Duplicates while groups are known to wait, otherwise the tab last open there: nothing to review yet, or the
+ * last count may be wrong (a scan or analysis finished since, the scan is out of date so nothing can be offered, or the
  * protection choices changed). The Scan tab's title says when the scan needs doing.
  */
 export function launchButton(summary: ReviewSummary | null, scan: ScanJob | null | undefined, analysis: AnalysisJob | null | undefined, choices: ProtectionChoices | undefined, nowMs: number): LaunchButton {
-  const toLast: LaunchButton = { text: OPEN_IN_TAB, tab: null };
+  const somethingToClean = (summary?.groupsToReview ?? 0) > 0 || analysis?.status === 'finished';
+  const text = somethingToClean ? 'Review my photos' : 'Open in tab';
+  const toLast: LaunchButton = { text, tab: null };
   if (!summary || summary.groupsToReview === 0 || !scan || scan.finishedAtMs === null || choices === undefined) return toLast;
   if (scan.finishedAtMs > summary.atMs || (analysis?.finishedAtMs ?? 0) > summary.atMs) return toLast;
   if (albumsTooOld(scan, nowMs)) return toLast;
   if (JSON.stringify(choices) !== JSON.stringify(summary.protection)) return toLast;
-  return { text: OPEN_IN_TAB, tab: 'duplicates' };
+  return { text, tab: 'duplicates' };
 }

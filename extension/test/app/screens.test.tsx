@@ -373,7 +373,7 @@ describe('the pages draw', () => {
   it('popup: the account, its Scan and the buttons', async () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('popup');
-    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Open in tab', 'Scan complete');
+    await shows(root, 'Photo Cleaner', 'someone@example.com', 'Review my photos', 'Scan complete');
     // The ways on come last (pinned to the popup's bottom by app.css), the usage question just above them, below the Scan.
     const main = root.querySelector('main.popup')!;
     expect(main.lastElementChild!.className).toBe('launch');
@@ -1222,9 +1222,9 @@ describe('clicks and keys reach what they should', () => {
   it('popup: its one button asks for the review tab on the tab last open there', async () => {
     await scannedAndAnalysed(indexedDB);
     const root = await open('popup');
-    await shows(root, 'Open in tab');
-    expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Open in tab ↗']);
-    await click(root, 'Open in tab');
+    await shows(root, 'Review my photos');
+    expect([...root.querySelectorAll('.launch button')].map((b) => b.textContent)).toEqual(['Review my photos ↗']);
+    await click(root, 'Review my photos');
     expect(requests('app-open-review')).toEqual([{ kind: 'app-open-review', account: 'account-a', tab: null }]);
     // Firefox leaves the popup open after the tab opens; Chrome closes it itself: so it closes itself, once the request is sent.
     await vi.waitFor(() => expect(window.close).toHaveBeenCalledTimes(1));
@@ -1236,7 +1236,7 @@ describe('clicks and keys reach what they should', () => {
     const root = await open('popup');
     // The saved count is read after the page draws: until then the button opens the tab last open.
     await vi.waitFor(async () => {
-      await click(root, 'Open in tab');
+      await click(root, 'Review my photos');
       expect(requests('app-open-review').at(-1)).toEqual({ kind: 'app-open-review', account: 'account-a', tab: 'duplicates' });
     });
     expect(root.textContent).not.toContain('1,731');

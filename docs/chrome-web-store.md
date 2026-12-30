@@ -251,7 +251,7 @@ in the roadmap).
 > Photo Cleaner needs a Google account with some photos in Google Photos. Open photos.google.com, then
 > click the extension's icon and press "Scan library". Stage 1 lists the library;
 > stage 2 downloads the AI model (about 320 MB from Hugging Face) and analyses the photos on the
-> graphics card (WebGPU). "Open in tab" opens the review tab: Duplicates, Clutter (photos sorted into
+> graphics card (WebGPU). "Open in tab" ("Review my photos" once the scan has something to show) opens the review tab: Duplicates, Clutter (photos sorted into
 > categories) and Search.
 >
 > Approved photos go to Google Photos' trash, where they stay for 30 days. In Clutter and Search, select

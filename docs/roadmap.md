@@ -26,7 +26,7 @@ Beyond duplicates (kinds of clutter, failed shots, thinning events…): see
 
 | Surface | Role | What's on it |
 |---|---|---|
-| Toolbar popup (click the extension icon) | The front door: says what to do next | No Photos tab → "Open Google Photos"; scanning → progress; groups ready → "Open in tab" (opens the review tab) |
+| Toolbar popup (click the extension icon) | The front door: says what to do next | No Photos tab → "Open Google Photos"; scanning → progress; something to clean → "Review my photos" (opens the review tab) |
 | Review tab (own browser tab) | The workbench | Scan, Duplicates, Clutter, Search, Settings (protection choices, usage statistics, diagnostics, erase) |
 
 The work runs in a hidden background page (offscreen document), so closing the popup or a tab never

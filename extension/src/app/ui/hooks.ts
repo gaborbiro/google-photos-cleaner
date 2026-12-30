@@ -242,7 +242,7 @@ export function extensionVersion(): string {
 
 /**
  * The popup's data: which account is signed in, its Scan (undefined while loading), and the one button to the
- * review tab ("Open in tab").
+ * review tab ("Open in tab" or "Review my photos").
  */
 export function useSignedInScan(): {
   view: SurfaceView; scan: ScanJob | null | undefined; analysis: AnalysisJob | null | undefined; report: ReportView | null | undefined; launch: LaunchButton;

@@ -344,7 +344,7 @@ describe('one Scan in two stages', () => {
     expect(view.steps[0]).toMatchObject({ state: 'stale', notice: expect.stringContaining('Out of date, so nothing can be trashed yet') });
     expect(scanView(refreshed, pauseJob(analysing, 2), NOW + 13 * hour, 'tab').tabStatus).toBe('paused');
     expect(launchButton({ account: 'acc1', groupsToReview: 3, atMs: NOW + 1, protection: ALL_PROTECTED }, refreshed, done, ALL_PROTECTED, NOW + 13 * hour + 1))
-      .toEqual({ text: 'Open in tab', tab: null });
+      .toEqual({ text: 'Review my photos', tab: null });
   });
 
   it('a scan saved before it recorded when its albums were read is dated from its start', () => {
@@ -711,22 +711,32 @@ describe("the background's answer to Open Google Photos", () => {
 describe("the popup's button to the review tab", () => {
   const scanned = endJob(startScanJob('acc1', NOW - 60_000), 'completed', null, NOW);
   const summary = { account: 'acc1', groupsToReview: 1_731, atMs: NOW + 1_000, protection: ALL_PROTECTED };
-  const toLast = { text: 'Open in tab', tab: null };
+  const toLast = { text: 'Review my photos', tab: null };
 
   it('opens Duplicates while groups wait and that count can be trusted, without saying how many', () => {
-    expect(launchButton(summary, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Open in tab', tab: 'duplicates' });
-    expect(launchButton({ ...summary, groupsToReview: 1 }, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Open in tab', tab: 'duplicates' });
+    expect(launchButton(summary, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Review my photos', tab: 'duplicates' });
+    expect(launchButton({ ...summary, groupsToReview: 1 }, scanned, null, ALL_PROTECTED, NOW + 2_000)).toEqual({ text: 'Review my photos', tab: 'duplicates' });
   });
 
   it('opens the tab last open there when there is nothing to review or the count may be wrong', () => {
     const at = NOW + 2_000;
-    expect(launchButton(null, scanned, null, ALL_PROTECTED, at)).toEqual(toLast);
-    expect(launchButton({ ...summary, groupsToReview: 0 }, scanned, null, ALL_PROTECTED, at)).toEqual(toLast);
+    expect(launchButton(null, scanned, null, ALL_PROTECTED, at)).toEqual({ text: 'Open in tab', tab: null });
+    expect(launchButton({ ...summary, groupsToReview: 0 }, scanned, null, ALL_PROTECTED, at)).toEqual({ text: 'Open in tab', tab: null });
     expect(launchButton(summary, endJob(startScanJob('acc1', 0), 'completed', null, NOW + 5_000), null, ALL_PROTECTED, at)).toEqual(toLast); // scanned since
     expect(launchButton(summary, startScanJob('acc1', NOW + 1_500), null, ALL_PROTECTED, at)).toEqual(toLast); // scanning now
     expect(launchButton(summary, scanned, null, { ...ALL_PROTECTED, albums: false }, at)).toEqual(toLast); // other choices
     expect(launchButton(summary, scanned, null, ALL_PROTECTED, NOW + 25 * 3_600_000)).toEqual(toLast); // the scan is out of date
     expect(launchButton(summary, undefined, undefined, undefined, at)).toEqual(toLast); // still loading
+  });
+
+  it('says Open in tab until there is something to clean, then Review my photos', () => {
+    const text = (summaryNow: typeof summary | null, analysis: Parameters<typeof launchButton>[2]) => launchButton(summaryNow, scanned, analysis, ALL_PROTECTED, NOW + 2_000).text;
+    const running = startAnalysisJob('acc1', NOW, null, NO_ANALYSIS);
+    expect(launchButton(null, null, null, ALL_PROTECTED, NOW).text).toBe('Open in tab'); // never scanned
+    expect(text(null, running)).toBe('Open in tab');
+    expect(text(summary, running)).toBe('Review my photos'); // groups found while the analysis goes on
+    // No duplicates, but the photos are sorted into Clutter and can be searched.
+    expect(text({ ...summary, groupsToReview: 0 }, endJob(running, 'completed', null, NOW))).toBe('Review my photos');
   });
 });
 

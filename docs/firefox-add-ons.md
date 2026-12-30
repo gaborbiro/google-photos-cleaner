@@ -158,7 +158,7 @@ Fill in the test account in the form itself.
 
 > TEST ACCOUNT (Google Photos): [email] / [password]
 >
-> HOW TO TEST. Photo Cleaner needs Firefox on Windows or an Apple Silicon Mac, with WebGPU. Sign in at photos.google.com, click the add-on's button and press "Scan library". Step 1 lists the library. Step 2 downloads the AI model (about 320 MB from Hugging Face) and analyses the photos on the graphics card. A pinned tab opens while it works, because Firefox stops a background page after about 30 seconds; it closes by itself. "Open in tab" opens the review: Duplicates, Clutter and Search. Without WebGPU, step 1 still works and step 2 says why it can't start.
+> HOW TO TEST. Photo Cleaner needs Firefox on Windows or an Apple Silicon Mac, with WebGPU. Sign in at photos.google.com, click the add-on's button and press "Scan library". Step 1 lists the library. Step 2 downloads the AI model (about 320 MB from Hugging Face) and analyses the photos on the graphics card. A pinned tab opens while it works, because Firefox stops a background page after about 30 seconds; it closes by itself. "Open in tab" ("Review my photos" once there are results) opens the review: Duplicates, Clutter and Search. Without WebGPU, step 1 still works and step 2 says why it can't start.
 >
 > Approved photos go to Google Photos' trash and can be restored from there for 30 days. In Clutter and Search, select photos, press Space to mark them, then D. Looking through the results changes nothing in the library.
 >
