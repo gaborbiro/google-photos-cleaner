@@ -61,7 +61,8 @@ object ReviewQueues {
             pending = undecided + deferredGroups,
             deferredIds = deferred,
             totalGroups = result.groups.size,
-            decidedGroups = result.groups.count { it.id in decisions && it.id !in deferred },
+            // Every group not waiting: also one whose photos were all decided on in groups put together otherwise since.
+            decidedGroups = result.groups.size - undecided.size - deferredGroups.size,
             analysedAtMs = result.analysedAtMs,
             photosAnalysed = result.photosCompared,
             photosNotAnalysed = result.photosWithoutEmbedding,
@@ -74,13 +75,12 @@ object ReviewQueues {
         copy(members = members.map { it.copy(previouslyReviewed = it.photo.item.mediaKey in reviewed) })
 
     /**
-     * The group without photos already approved for the trash. If the keeper itself
-     * is already approved, the group is dropped: its proposals were relative to a
-     * photo that is going away.
+     * The group without photos already approved for the trash. If a keeper itself is
+     * already approved, its proposals are left out too: they were relative to a photo
+     * that is going away. With nothing left to propose, the group is dropped.
      */
     private fun DuplicateGroup.withoutApproved(approved: Set<String>): DuplicateGroup? {
-        if (keeper.photo.item.mediaKey in approved) return null
-        val remaining = members.filter { it.photo.item.mediaKey !in approved }
+        val remaining = members.filter { it.photo.item.mediaKey !in approved && !(it.role == MemberRole.PROPOSED && it.keeperKey in approved) }
         if (remaining.none { it.role == MemberRole.PROPOSED }) return null
         return copy(members = remaining)
     }

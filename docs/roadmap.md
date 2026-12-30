@@ -157,7 +157,10 @@ packaged app: out of scope.
       no longer count as better or worse, which had favoured the newest; "Sharpest" and "Highest resolution" only when
       the others differ; Google's screenshots are never compared by sharpness or exposure: the largest is kept, else
       the newest ("Same quality, newest kept")
-- [ ] One group per burst: at most 12 photos, all within 2 minutes of the keeper, splits one moment into several groups
+- [x] One group per burst (2026-12-30): shots that keep coming, each similar to one within 2 minutes of it, are one
+      group of any size (it was at most 12, all within 2 minutes of the keeper, which split one moment into several
+      groups). Every photo proposed is still at least the threshold similar to a keeper directly, so a run that
+      changes on the way has several keepers
 - [ ] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
 - [ ] Better blur and face checks for the keeper choice, measured against the keepers the user picked
 - [x] Kinds of clutter: the Clutter tab ([categories-tab.md](categories-tab.md)), tuned on the developer

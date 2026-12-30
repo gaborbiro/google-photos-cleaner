@@ -159,6 +159,7 @@ describe('the Duplicates review', () => {
     expect(view()).toMatchObject({
       groupsText: '2 groups of duplicates (0 decided · 2 to go)', emptyText: null, blockedText: null, notAnalysedText: null, stillLookingText: null,
       ruleText: 'Photos count as duplicates when they are at least 91.5% similar and taken within 2 minutes of each other. ' +
+        'A run of such photos is one group, however long, and may have more than one to keep. ' +
         'Each says how close it is to the keeper: practically identical from 97.0%, very close from 95.0%, otherwise similar, check it. ' +
         'Nothing is trashed without your approval.',
     });
@@ -903,5 +904,38 @@ describe('kept photos in Duplicates', () => {
     expect(view().group!.tiles[1]).toMatchObject({ selectable: true });
     review.tileClicked(mk('k'));
     expect(view().group!.selectionText).toMatch(/^2 of 3 photos selected/);
+  });
+});
+
+describe('a long run of shots in one group', () => {
+  it('gets every preview, only so many at once, and none is dropped for another while the group shows', async () => {
+    let [now, most] = [0, 0];
+    class Slow extends Fakes {
+      override async preview(thumbUrl: string, sizePx: number) {
+        most = Math.max(most, ++now);
+        await settle();
+        now--;
+        return super.preview(thumbUrl, sizePx);
+      }
+    }
+    const fakes = new Slow();
+    const keys = Array.from({ length: 150 }, (_, i) => `s${i}`);
+    const next = Array.from({ length: 40 }, (_, i) => `n${i}`);
+    fakes.pending = [
+      group('long', ...keys.map((k, i) => member(k, i === 0 || i === 100 ? 'KEEPER' : 'PROPOSED'))),
+      group('next', ...next.map((k, i) => member(k, i === 0 ? 'KEEPER' : 'PROPOSED'))),
+    ];
+    const { review, view } = await opened(fakes);
+    await vi.waitFor(() => expect(fakes.previewSizes.length).toBe(150 + 12)); // and the next group's first ones
+    await settle();
+    expect(most).toBeLessThanOrEqual(24);
+    expect(view().group!.tiles.filter((t) => t.imageUrl === null)).toEqual([]);
+    expect(view().group!.selectionText).toBe('148 of 150 photos selected for the trash');
+    // Both keepers stay, wherever they are in the group.
+    expect(view().group!.tiles.filter((t) => t.label === 'KEEP (recommended)').map((t) => t.mediaKey)).toEqual(['s0', 's100']);
+    // The rest of the next group comes once it is on.
+    review.approve();
+    await vi.waitFor(() => expect(view().group!.id).toBe('next'));
+    await vi.waitFor(() => expect(view().group!.tiles.filter((t) => t.imageUrl === null)).toEqual([]));
   });
 });

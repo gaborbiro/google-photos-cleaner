@@ -51,7 +51,7 @@ fun decisionItemsJson(membersJson: String, kind: String, selectedJson: String): 
  *   uploadedAtMs, width, height}`, in the same order as [vectors] (their fingerprints).
  * - [decisionsJson]: the decisions not undone, newest first, `{id, groupId, kind, items: [{mediaKey,
  *   dedupKey}], members: [mediaKey], createdAtMs}`.
- * - [settingsJson]: `{threshold, windowMs, maxGroupSize, tokenBudget}`.
+ * - [settingsJson]: `{threshold, windowMs, tokenBudget}`.
  * - [choicesJson]: the user's protection choices, `{favourites, albums, archived}`.
  * - [keptJson]: the media keys of the photos the user kept, protected always.
  *
@@ -105,7 +105,6 @@ fun reviewQueueJson(
     val settings = GroupingSettings(
         threshold = JsJson.double(s, "threshold"),
         windowMs = JsJson.long(s, "windowMs"),
-        maxGroupSize = JsJson.int(s, "maxGroupSize"),
         tokenBudget = JsJson.int(s, "tokenBudget"),
     )
     val queue = ReviewQueues.build(DuplicateGrouper.build(classification, analyses, settings, screenshots), decisions)

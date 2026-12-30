@@ -21,7 +21,7 @@ export interface GroupMember {
   takenAtMs: number;
   thumbUrl: string | null;
   role: Role;
-  /** To the keeper; 1 for the keeper itself. */
+  /** To its keeper; 1 for a keeper itself. */
   similarity: number;
   /** Why it is the keeper, or why it is proposed or kept ("Blurrier than the keeper", …). */
   reasons: string[];
@@ -42,7 +42,7 @@ export interface DuplicateGroup {
   takenAtMs: number;
   /** Pre-selected for the trash when the group first shows. */
   defaultSelection: MediaKey[];
-  /** The keeper first, then the others by similarity to it. */
+  /** Each keeper (a long run of shots may have several), then the photos similar to it, most similar first. */
   members: GroupMember[];
 }
 
@@ -62,13 +62,12 @@ export interface ReviewQueue {
 export interface GroupingSettings {
   threshold: number;
   windowMs: number;
-  maxGroupSize: number;
   tokenBudget: number;
 }
 
 /** The grouping rules, with the threshold for the detail this library was analysed at. */
 export function groupingSettings(detail: Detail): GroupingSettings {
-  return { threshold: DUPLICATE_THRESHOLD[detail], windowMs: 120_000, maxGroupSize: 12, tokenBudget: detail };
+  return { threshold: DUPLICATE_THRESHOLD[detail], windowMs: 120_000, tokenBudget: detail };
 }
 
 /** What the analysis found for one photo; its fingerprint goes alongside, in the same order. */

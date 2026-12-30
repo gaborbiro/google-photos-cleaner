@@ -9,7 +9,6 @@ data class GroupingSettings(
     val threshold: Double = 0.925,
     /** Only photos taken this close together are compared; calibration covered gaps up to 2 minutes. */
     val windowMs: Long = 120_000,
-    val maxGroupSize: Int = 12,
     val tokenBudget: Int = 280,
     /** An "edited copy": same instant, very similar, uploaded at least this much later than its original. */
     val editedCopyMinUploadGapMs: Long = 60_000,
@@ -47,7 +46,7 @@ data class PhotoFacts(
 )
 
 enum class MemberRole {
-    /** The recommended photo to keep. */
+    /** A recommended photo to keep; a long run of shots may have several. */
     KEEPER,
 
     /** Eligible and proposed for the trash. */
@@ -60,7 +59,7 @@ enum class MemberRole {
 data class GroupMember(
     val photo: PhotoFacts,
     val role: MemberRole,
-    /** Similarity to the keeper (1.0 for the keeper itself). */
+    /** Similarity to its keeper (1.0 for a keeper itself). */
     val similarity: Double,
     val reasons: List<String>,
     /**
@@ -68,14 +67,20 @@ data class GroupMember(
      * queue; grouping itself knows nothing of decisions.
      */
     val previouslyReviewed: Boolean = false,
+    /** The media key of the keeper it was compared with (a keeper's own). */
+    val keeperKey: String? = null,
 )
 
 data class DuplicateGroup(
     /** Stable for the same set of photos. */
     val id: String,
+    /** Each keeper, followed by the photos similar to it. */
     val members: List<GroupMember>,
     val takenAtMs: Long,
 ) {
+    val keepers: List<GroupMember> get() = members.filter { it.role == MemberRole.KEEPER }
+
+    /** The first keeper chosen: the only one, but for a long run of shots. */
     val keeper: GroupMember get() = members.first { it.role == MemberRole.KEEPER }
 }
 

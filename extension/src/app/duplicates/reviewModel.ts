@@ -71,7 +71,12 @@ export const TILE_SIZES: readonly SizeStep[] = [
 const DEFAULT_SIZE = 1;
 /** The space between photos in a row, as `.tiles` in app.css lays them out (var(--space-6)). */
 export const TILE_GAP_PX = 24;
+/** Previews kept beyond those of the groups on screen and next. */
 const PREVIEW_CACHE = 60;
+/** Previews asked for at once: a long run of shots can be hundreds of photos. */
+const PREVIEWS_AT_ONCE = 24;
+/** Of each of the next two groups, how many photos are fetched ahead. */
+const FETCHED_AHEAD = 12;
 const VIEWER_PX = 1024;
 const VIEWER_CACHE = 12;
 
@@ -178,10 +183,13 @@ export const KEPT_NOTE = 'You kept this photo, so it is never trashed.';
 /** Added to [KEPT_NOTE] for the copy kept when the others of its moment were trashed. */
 export const LAST_COPY_NOTE = 'It’s the last copy left of this moment.';
 
+/** Made once: making one for every photo at every redraw took most of the time of showing a long run of shots. */
+const PHOTO_TIME = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 /** Factory-default camera dates (1 Jan 1970 and 1 Jan 1980) are not when a photo was taken. */
 function photoTime(ms: number): string {
   if ([0, 315_532_800_000].some((d) => Math.abs(ms - d) <= 14 * 3_600_000)) return 'Date unknown';
-  return new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return PHOTO_TIME.format(ms);
 }
 
 const percent = (fraction: number) => `${(fraction * 100).toFixed(1)}%`;
@@ -464,9 +472,17 @@ export class DuplicatesReview {
     this.preload();
   }
 
-  /** Previews for the current group and the next two, so deciding never waits on the network. */
+  /** The photos to have previews of: the current group's, and the first of the next two, so deciding never waits on the network. */
+  private wantedPreviews(): GroupMember[] {
+    return this.pending.slice(0, 3).flatMap((group, i) => (i === 0 ? group.members : group.members.slice(0, FETCHED_AHEAD)));
+  }
+
+  /** Fetches the wanted previews not here yet, in order and only so many at once; each that comes makes room for the next. */
   private preload(): void {
-    for (const group of this.pending.slice(0, 3)) for (const m of group.members) void this.loadPreview(m);
+    for (const m of this.wantedPreviews()) {
+      if (this.loading.size >= PREVIEWS_AT_ONCE) return;
+      void this.loadPreview(m);
+    }
   }
 
   /** Fetches [m]'s preview, or a sharper one when the photos were made larger; the one shown stays until it comes. */
@@ -482,15 +498,19 @@ export class DuplicatesReview {
       const url = await this.deps.preview(m.thumbUrl, px);
       this.previews.delete(m.mediaKey);
       this.previews.set(m.mediaKey, { url, px });
-      while (this.previews.size > PREVIEW_CACHE) this.previews.delete(this.previews.keys().next().value!);
+      if (this.previews.size > PREVIEW_CACHE) {
+        const wanted = new Set(this.wantedPreviews().map((w) => w.mediaKey));
+        // The oldest go first, never one still wanted.
+        for (const key of [...this.previews.keys()]) if (this.previews.size > PREVIEW_CACHE && !wanted.has(key as MediaKey)) this.previews.delete(key);
+      }
     } catch (e) {
       this.previewErrors.set(m.mediaKey, previewProblem('Duplicates', e));
     } finally {
       this.loading.delete(m.mediaKey);
       this.publish();
     }
-    // The photos were made larger while this one was on its way: a sharper one follows.
-    if (px < this.size.current.previewPx && this.pending.slice(0, 3).some((g) => g.members.includes(m))) void this.loadPreview(m);
+    // The next one; or this one again, sharper, when the photos were made larger while it was on its way.
+    this.preload();
   }
 
   // --- focus and selection ---
@@ -900,6 +920,7 @@ export class DuplicatesReview {
       // What counts as a duplicate, and what each photo's words mean, in the same terms as its "% similar".
       ruleText: this.settings && this.similarityBreaks
         ? `Photos count as duplicates when they are at least ${percent(this.settings.threshold)} similar and taken within ${this.settings.windowMs / 60_000} minutes of each other. ` +
+          'A run of such photos is one group, however long, and may have more than one to keep. ' +
           `Each says how close it is to the keeper: ${PRACTICALLY_IDENTICAL.toLowerCase()} from ${percent(this.similarityBreaks.practicallyIdentical)}, ` +
           `${VERY_CLOSE.toLowerCase()} from ${percent(this.similarityBreaks.veryClose)}, otherwise ${SIMILAR_CHECK_IT.toLowerCase()}. ` +
           'Nothing is trashed without your approval.'

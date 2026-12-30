@@ -98,6 +98,31 @@ class ReviewQueuesTest {
     }
 
     @Test
+    fun of_several_keepers_one_going_away_takes_only_its_own_proposals_along() {
+        // Two looks in one run, 15° apart each (cos 18° = 0.95): a keeps b, d keeps c, and only b and c tie them together.
+        val specs = listOf(Spec("a", 1_000, 0.0, sharpness = 900.0), Spec("b", 2_000, 15.0), Spec("c", 3_000, 30.0), Spec("d", 4_000, 45.0, sharpness = 800.0))
+        val result = DuplicateGrouper.build(classification(specs), analyses(specs), GroupingSettings(threshold = 0.95))
+        assertEquals(listOf("a", "d"), result.groups.single().keepers.map { it.photo.item.mediaKey })
+        assertEquals(setOf("b", "c"), result.groups.single().defaultSelection())
+        // Search queued a: nothing would be left of its look if b went too.
+        val sweep = Decision(1, "sweep", DecisionKind.APPROVED, listOf(DecisionItem("a", dedupKey("a"))), setOf("a"), 0, null)
+        val left = ReviewQueues.build(result, listOf(sweep)).pending.single()
+        assertEquals(setOf("c", "d"), left.members.map { it.photo.item.mediaKey }.toSet())
+        assertEquals(setOf("c"), left.defaultSelection())
+    }
+
+    @Test
+    fun moments_decided_in_parts_before_and_one_group_now_count_as_decided() {
+        val group = queue("a", "b", "c", "d").pending.single()
+        decisions += Decision(1, "old-1", DecisionKind.KEPT, emptyList(), setOf("a", "b"), 0, null)
+        decisions += Decision(2, "old-2", DecisionKind.KEPT, emptyList(), setOf("c", "d"), 0, null)
+        val after = queue("a", "b", "c", "d")
+        assertEquals(4, group.members.size)
+        assertTrue(after.pending.isEmpty())
+        assertEquals(1, after.decidedGroups)
+    }
+
+    @Test
     fun a_skipped_moment_also_leaves_out_photos_approved_elsewhere() {
         val group = queue("a", "b", "c").pending.single()
         decide(group, DecisionKind.DEFERRED)

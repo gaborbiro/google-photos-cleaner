@@ -17,8 +17,9 @@ import kotlin.math.abs
 /**
  * Builds duplicate groups from a classified library scan and the photos' analyses.
  *
- * - Only photos taken within [GroupingSettings.windowMs] of each other are compared.
- * - Every member of a group matches the group's keeper directly (no chaining).
+ * - A group is one run of similar shots, however long: each similar to another of the run taken within
+ *   [GroupingSettings.windowMs] of it. It may hold photos that differ (its first and its last), so it has as many
+ *   keepers as it takes: every photo proposed for the trash is similar to a keeper directly, never only through others.
  * - Protected and unknown photos can be keepers or references, never trash proposals.
  * - Groups without an eligible photo to propose are dropped.
  */
@@ -108,23 +109,27 @@ object DuplicateGrouper {
             val groups = mutableListOf<DuplicateGroup>()
             similar.keys.sorted().groupBy(::root).values.forEach { component ->
                 val remaining = component.toMutableSet()
-                while (remaining.size >= 2) {
+                val kept = mutableListOf<Kept>()
+                while (remaining.isNotEmpty()) {
+                    // The photos left with a match among them first; then those that only matched photos already placed.
                     val connected = remaining.filter { node -> remaining.any { other -> other != node && score(node, other) != null } }
-                    if (connected.isEmpty()) break
-                    val keeper = chooseKeeper(connected)
-                    val members = remaining.asSequence()
-                        .filter { it != keeper }
-                        .mapNotNull { node -> score(keeper, node)?.let { node to it } }
-                        .sortedByDescending { it.second }
-                        .take(settings.maxGroupSize - 1)
-                        .toList()
+                    val keeper = chooseKeeper(connected.ifEmpty { remaining.toList() })
                     remaining -= keeper
-                    remaining -= members.map { it.first }.toSet()
-                    buildGroup(candidates[keeper], members.map { candidates[it.first] to it.second })?.let(groups::add)
+                    // Within a run the time between them no longer matters: the shots in between tie them together.
+                    val matches = remaining
+                        .map { node -> node to (score(keeper, node) ?: Vectors.cosine(candidates[keeper].vector, candidates[node].vector)) }
+                        .filter { it.second >= settings.threshold }
+                        .sortedByDescending { it.second }
+                    remaining -= matches.map { it.first }.toSet()
+                    kept += Kept(candidates[keeper], matches.map { candidates[it.first] to it.second })
                 }
+                buildGroup(kept)?.let(groups::add)
             }
             return groups
         }
+
+        /** A photo to keep, and the photos of its run similar to it, most similar first. */
+        private inner class Kept(val keeper: Candidate, val matches: List<Pair<Candidate, Double>>)
 
         /**
          * Keeper preference: a protected photo (kept anyway), then an unknown one (also
@@ -171,19 +176,10 @@ object DuplicateGrouper {
             return values.mapValues { (_, v) -> (sorted.indexOf(v) + sorted.lastIndexOf(v)) / 2.0 / (nodes.size - 1) }
         }
 
-        private fun buildGroup(keeper: Candidate, members: List<Pair<Candidate, Double>>): DuplicateGroup? {
-            val proposals = members.count { it.first.facts.eligibility == Eligibility.ELIGIBLE }
-            if (proposals == 0) return null
-            val keeperFacts = keeper.facts
-            val all = listOf(GroupMember(keeperFacts, MemberRole.KEEPER, 1.0, keeperReasons(keeperFacts, members.map { it.first.facts to it.second }))) +
-                members.map { (candidate, similarity) ->
-                    val f = candidate.facts
-                    if (f.eligibility == Eligibility.ELIGIBLE) {
-                        GroupMember(f, MemberRole.PROPOSED, similarity, deletionReasons(f, keeperFacts, similarity))
-                    } else {
-                        GroupMember(f, MemberRole.REFERENCE, similarity, referenceReasons(f))
-                    }
-                }
+        /** The run as one group, each keeper followed by the photos similar to it; null when nothing in it can go. */
+        private fun buildGroup(kept: List<Kept>): DuplicateGroup? {
+            val all = kept.flatMap(::membersOf)
+            if (all.none { it.role == MemberRole.PROPOSED }) return null
             val digest = Sha256.digest(all.map { it.photo.item.mediaKey }.sorted().joinToString("|").encodeToByteArray())
             return DuplicateGroup(
                 id = digest.copyOf(12).hex(),
@@ -192,10 +188,28 @@ object DuplicateGrouper {
             )
         }
 
+        private fun membersOf(kept: Kept): List<GroupMember> {
+            val keeper = kept.keeper.facts
+            val key = keeper.item.mediaKey
+            return listOf(GroupMember(keeper, MemberRole.KEEPER, 1.0, keeperReasons(keeper, kept.matches.map { it.first.facts to it.second }), keeperKey = key)) +
+                kept.matches.map { (candidate, similarity) ->
+                    val f = candidate.facts
+                    if (f.eligibility == Eligibility.ELIGIBLE) {
+                        GroupMember(f, MemberRole.PROPOSED, similarity, deletionReasons(f, keeper, similarity), keeperKey = key)
+                    } else {
+                        GroupMember(f, MemberRole.REFERENCE, similarity, referenceReasons(f), keeperKey = key)
+                    }
+                }
+        }
+
         private fun keeperReasons(keeper: PhotoFacts, matches: List<Pair<PhotoFacts, Double>>): List<String> = buildList {
             val others = matches.map { it.first }
             if (keeper.eligibility == Eligibility.PROTECTED) add(protectionText(keeper.protectionReasons))
             if (keeper.eligibility == Eligibility.UNKNOWN) add("Status unknown, so it is kept")
+            if (matches.isEmpty()) {
+                if (isEmpty()) add("Different enough from the others")
+                return@buildList
+            }
             if (matches.any { (other, similarity) -> isEditedCopyOf(keeper, other, similarity) }) add("Edited or cropped copy, uploaded later")
             // The best at something only when it isn't the same for all of them.
             val sharpnessCompared = if (keeper.isScreenshot) emptyList() else others.filter { !it.isScreenshot }

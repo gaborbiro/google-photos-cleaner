@@ -1,12 +1,12 @@
 package dev.photocleaner.features.shared.duplicates
 
+import dev.photocleaner.features.shared.duplicates.model.DuplicateGroup
 import dev.photocleaner.features.shared.duplicates.model.DuplicateGroupsResult
 import dev.photocleaner.features.shared.duplicates.model.GroupingSettings
 import dev.photocleaner.features.shared.duplicates.model.GroupsBlocked
 import dev.photocleaner.features.shared.duplicates.model.MemberRole
 import dev.photocleaner.features.shared.protection.model.Eligibility
 import dev.photocleaner.repositories.inventory.domain.StoredMediaType
-import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,17 +33,58 @@ class DuplicateGrouperTest {
     }
 
     @Test
-    fun members_always_match_the_keeper_directly_so_groups_never_chain() {
+    fun a_run_of_shots_is_one_group_where_every_photo_to_trash_matches_a_keeper_directly() {
         // a-b-c-d each 20° apart: neighbours match (cos 20° = 0.94), a and d do not.
         val result = groups(listOf(Spec("a", 1_000, 0.0), Spec("b", 2_000, 20.0), Spec("c", 3_000, 40.0), Spec("d", 4_000, 60.0)))
-        assertTrue(result.groups.isNotEmpty(), "the chain scenario must actually produce a group")
-        result.groups.forEach { group ->
-            group.members.filter { it.role != MemberRole.KEEPER }.forEach { assertTrue(it.similarity >= 0.925) }
-            val keys = group.members.map { it.photo.item.mediaKey }
-            assertTrue(!(keys.contains("a") && keys.contains("d")), "a and d are not similar")
+        val group = result.groups.single()
+        assertEquals(listOf("a", "b", "c", "d"), group.members.map { it.photo.item.mediaKey }.sorted())
+        assertTrue(group.keepers.size >= 2, "a and d are not similar, so one keeper can't stand for both")
+        assertMatchTheirKeepers(group, mapOf("a" to unit(0.0), "b" to unit(20.0), "c" to unit(40.0), "d" to unit(60.0)))
+    }
+
+    /** What makes a proposal safe: the keeper it names is kept in the same group, and similar to it directly. */
+    private fun assertMatchTheirKeepers(group: DuplicateGroup, vectors: Map<String, FloatArray>, what: String = "") {
+        val keepers = group.keepers.map { it.photo.item.mediaKey }.toSet()
+        group.members.filter { it.role != MemberRole.KEEPER }.forEach { m ->
+            assertTrue(m.keeperKey in keepers, "$what: its keeper is not among the group's")
+            val score = Vectors.cosine(vectors.getValue(m.keeperKey!!), vectors.getValue(m.photo.item.mediaKey))
+            assertTrue(score >= 0.925, "$what: below the threshold to its keeper")
+            assertEquals(score, m.similarity, 1e-6, "$what: the similarity shown is to its keeper")
         }
-        val all = result.groups.flatMap { g -> g.members.map { it.photo.item.mediaKey } }
-        assertEquals(all.size, all.toSet().size, "a photo appears in at most one group")
+    }
+
+    @Test
+    fun a_burst_of_any_size_is_one_group_with_one_keeper() {
+        // 40 shots in 80 seconds: split into several groups while a group held at most 12.
+        val group = groups((0 until 40).map { Spec("p$it", it * 2_000L, 0.0) }).groups.single()
+        assertEquals(40, group.members.size)
+        assertEquals(1, group.keepers.size)
+    }
+
+    @Test
+    fun similar_shots_that_keep_coming_are_one_group_though_the_first_and_last_are_minutes_apart() {
+        // One screenshot of a game every 90 seconds for 15 minutes.
+        val specs = (0..10).map { Spec("p$it", it * 90_000L, 0.0) }
+        val group = withScreenshots(specs, specs.map { it.key }.toSet())
+        assertEquals(11, group.members.size)
+        assertEquals("p10", group.keepers.single().photo.item.mediaKey)
+    }
+
+    @Test
+    fun a_pause_in_the_shots_starts_another_group() {
+        val specs = listOf(0L, 60_000L, 300_000L, 360_000L).mapIndexed { i, at -> Spec("p$i", at, 0.0) }
+        assertEquals(listOf(setOf("p2", "p3"), setOf("p0", "p1")), groups(specs).groups.map { g -> g.members.map { it.photo.item.mediaKey }.toSet() })
+    }
+
+    @Test
+    fun a_photo_that_only_matched_one_going_to_the_trash_is_kept_and_says_so() {
+        // b is the sharpest: a and c go; d matches only c.
+        val group = groups(listOf(
+            Spec("a", 1_000, 0.0), Spec("b", 2_000, 20.0, sharpness = 900.0), Spec("c", 3_000, 40.0), Spec("d", 4_000, 60.0),
+        )).groups.single()
+        assertEquals(listOf("b", "d"), group.keepers.map { it.photo.item.mediaKey })
+        assertEquals(listOf("Different enough from the others"), group.keepers.last().reasons)
+        assertEquals(setOf("a", "c"), group.defaultSelection())
     }
 
     @Test
@@ -203,16 +244,13 @@ class DuplicateGrouperTest {
             val seen = mutableSetOf<String>()
             result.groups.forEach { group ->
                 groupsChecked++
-                val keeper = group.keeper
+                assertMatchTheirKeepers(group, vectors, "seed $seed")
                 group.members.forEach { member ->
                     assertTrue(seen.add(member.photo.item.mediaKey), "seed $seed: photo in two groups")
                     if (member.role == MemberRole.PROPOSED) assertEquals(Eligibility.ELIGIBLE, member.photo.eligibility, "seed $seed")
-                    if (member.role != MemberRole.KEEPER) {
-                        val score = Vectors.cosine(vectors.getValue(keeper.photo.item.mediaKey), vectors.getValue(member.photo.item.mediaKey))
-                        assertTrue(score >= 0.925, "seed $seed: member below threshold to keeper")
-                        assertTrue(abs(member.photo.item.takenAtMs - keeper.photo.item.takenAtMs) <= 120_000, "seed $seed: outside window")
-                    }
                 }
+                val times = group.members.map { it.photo.item.takenAtMs }.sorted()
+                assertTrue(times.zipWithNext().all { (a, b) -> b - a <= 120_000 }, "seed $seed: a pause within a run")
                 assertTrue(group.members.any { it.role == MemberRole.PROPOSED }, "seed $seed: group without proposals")
             }
         }
