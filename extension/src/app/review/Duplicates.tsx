@@ -7,7 +7,7 @@ import type { QueueProblemsModel } from '../duplicates/queueProblems';
 import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
-import type { MilestoneView, ProgressView } from '../duplicates/monthProgress';
+import { MONTH_HEADS, type MilestoneView, type MonthView, type ProgressView } from '../duplicates/monthProgress';
 import type { TrashQueueStatus } from '../duplicates/trash';
 import { onJobsChanged } from '../shared/store';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
@@ -91,26 +91,51 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
   );
 }
 
-/** The years and the months of one of them: what is clean, what is left, and where to go next. */
-function Months({ progress, review }: { progress: ProgressView; review: DuplicatesReview }) {
+function MapMonth({ month, review }: { month: MonthView; review: DuplicatesReview }) {
+  const look = `map-month ${month.state} weight-${month.weight}${month.current ? ' current' : ''}`;
+  // Only a month with groups to go leads anywhere.
+  return month.state === 'to-go'
+    ? <button className={look} title={month.title} aria-label={month.title} aria-current={month.current || undefined} onClick={() => review.openMonth(month.key)}>{month.badge}</button>
+    : <span className={look} title={month.title} aria-label={month.title} role="img">{month.badge}</span>;
+}
+
+/** The button that opens the map of the whole library, a row per year: what is left in each month, and where to go next. */
+function MonthPicker({ progress, open, review }: { progress: ProgressView; open: boolean; review: DuplicatesReview }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') review.showMonths(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, review]);
   return (
-    <div className="months">
-      <div className="months-years">
-        {progress.years.map((y) => (
-          <button key={y.key} tabIndex={-1} className={`month-chip${y.clean ? ' clean' : ''}${y.shown ? ' shown' : ''}`} title={y.title} aria-label={y.title} aria-pressed={y.shown} onClick={() => review.showYear(y.key)}>
-            {y.label} <span className="month-badge">{y.badge}</span>
-          </button>
-        ))}
-      </div>
-      {progress.yearText && <span className="muted status-note">{progress.yearText}</span>}
-      <div className="months-row">
-        {progress.months.map((m) => (
-          <button key={m.key} tabIndex={-1} className={`month-chip ${m.state}${m.current ? ' current' : ''}`} title={m.title} aria-label={m.title} aria-current={m.current || undefined} disabled={m.state !== 'to-go'} onClick={() => review.openMonth(m.key)}>
-            {m.label} <span className="month-badge">{m.badge}</span>
-          </button>
-        ))}
-      </div>
-      {progress.sinceText && <span className="status-note months-since">{progress.sinceText}</span>}
+    <div className="month-picker">
+      <button className="small month-picker-button" tabIndex={-1} aria-expanded={open} aria-haspopup="dialog" onClick={() => review.showMonths(!open)}>Choose a month <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
+      {open && (
+        <>
+          <div className="month-map-away" onClick={(e) => { e.stopPropagation(); review.showMonths(false); }} />
+          <div className="month-map" role="dialog" aria-label="Choose a month">
+            <p className="muted map-legend">Number: groups to go · <span className="map-tick">✓</span> reviewed, nothing left · dot: no duplicates found</p>
+            <div className="map-row map-heads" aria-hidden="true">
+              <span />
+              {MONTH_HEADS.map((m) => <span key={m}>{m}</span>)}
+            </div>
+            {progress.years.map((y) => (
+              <div key={y.key} className={y.reviewed ? 'map-row reviewed' : 'map-row'}>
+                <span className="map-year">{y.key}</span>
+                {y.months.map((m, i) => (m ? <MapMonth key={m.key} month={m} review={review} /> : <span key={i} />))}
+              </div>
+            ))}
+            {progress.noDate && (
+              <div className="map-row">
+                <span className="map-year">No date</span>
+                <MapMonth month={progress.noDate} review={review} />
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -136,7 +161,7 @@ function MilestoneCard({ milestone, review }: { milestone: MilestoneView; review
   );
 }
 
-function Status({ view, review, account, protection, openScan }: { view: DuplicatesView; review: DuplicatesReview; account: string; protection: ProtectionView | null; openScan: () => void }) {
+function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
@@ -146,8 +171,7 @@ function Status({ view, review, account, protection, openScan }: { view: Duplica
           <button onClick={openScan}>Open Scan</button>
         </div>
       )}
-      {view.progress && <Months progress={view.progress} review={review} />}
-      {view.groupsText && <span className="muted status-note">{view.groupsText}</span>}
+      {view.groupsText && <strong>{view.groupsText}</strong>}
       {/* What counts as a duplicate, on request. */}
       {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
       <StillLooking text={view.stillLookingText} />
@@ -200,8 +224,11 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
 }) {
   const view = useSyncExternalStore(review.subscribe, review.getView);
   useEffect(() => { review.setUsageActive(active); return () => review.setUsageActive(false); }, [review, active]);
+  // Leaving the tab closes the map of months.
+  useEffect(() => { if (!active) review.showMonths(false); }, [review, active]);
   useWorkbenchKeys({
-    active,
+    // Behind the open map no key decides on a group.
+    active: active && !view.monthsOpen,
     viewerOpen: view.viewer !== null,
     gridKey,
     onGrid: {
@@ -235,10 +262,11 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
       const target = e.target as HTMLElement;
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
-      <Status view={view} review={review} account={account} protection={protection} openScan={openScan} />
+      <Status view={view} account={account} protection={protection} openScan={openScan} />
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}
+          {view.progress?.canChoose && <MonthPicker progress={view.progress} open={view.monthsOpen} review={review} />}
           {/* The month being reviewed, in sight while a long group is scrolled. */}
           {view.progress?.goal && (
             <div className="month-goal">

@@ -8,7 +8,7 @@ import { PhotoSize, type SizeMemory, type SizeStep } from '../shared/photoSize';
 import { ViewRotations } from '../shared/viewRotation';
 import { markStateOf, type MarkState } from '../shared/gridSelection';
 import type { StoredDecision } from './reviewStore';
-import { goalText, isFactoryDate, monthOf, MonthProgress, type DoneMemory, type Milestone, type MilestoneView, type MonthKey, type ProgressView, type YearKey } from './monthProgress';
+import { goalText, isFactoryDate, monthOf, MonthProgress, type DoneMemory, type Milestone, type MilestoneView, type MonthKey, type ProgressView } from './monthProgress';
 import { decisionItems, type Blocked, type DecisionKind, type DuplicateGroup, type GroupMember, type ReviewQueue } from './rules';
 import type { TrashQueueStatus } from './trash';
 import type { SimilarityBreaks } from '../ai/model';
@@ -158,8 +158,10 @@ export interface DuplicatesView {
   tilePx: number;
   canShrink: boolean;
   canGrow: boolean;
-  /** The month being reviewed, and every year and month with how clean it is; null while there is nothing to say yet. */
+  /** The month being reviewed, and the map of every month with what is left in it; null while there is nothing to say yet. */
   progress: ProgressView | null;
+  /** The map of months is open over the photos; the keys then only close it (Esc). */
+  monthsOpen: boolean;
   /** A month or a year was just finished: shown in place of the next group until the user carries on. */
   milestone: MilestoneView | null;
   group: GroupView | null;
@@ -258,8 +260,8 @@ export class DuplicatesReview {
   /** Which months are reviewed, and in what order the groups come (monthProgress.ts). */
   private readonly months: MonthProgress;
   private milestone: Milestone | null = null;
-  /** The year whose months are listed; null: the one being reviewed. */
-  private yearShown: YearKey | null = null;
+  /** The map of months is open, to choose another one. */
+  private mapOpen = false;
   private blocked: LoadedQueue['blocked'] = null;
   private problem: string | null = null;
   private loaded = false;
@@ -598,19 +600,23 @@ export class DuplicatesReview {
   /** A month was clicked: its groups come next, its skipped ones when nothing else is left in it. */
   openMonth(month: MonthKey): void {
     if (this.busy || !this.pending.some((g) => monthOf(g.takenAtMs) === month)) return;
+    this.mapOpen = false;
+    // The month being reviewed: the group on screen stays.
+    const group = this.shown();
+    if (group && monthOf(group.takenAtMs) === month) return this.publish();
     this.pending = this.months.inOrder(this.pending, this.deferredIds, month);
     this.milestone = null;
     this.keptNote = null;
     this.notice = null;
-    this.yearShown = null;
     this.resetFocus();
     this.publish();
     this.preload();
   }
 
-  /** A year was clicked: its months are listed. */
-  showYear(year: YearKey): void {
-    this.yearShown = year;
+  /** The month button, a click beside the map, or Esc: opens or closes the map. */
+  showMonths(open: boolean): void {
+    if (this.mapOpen === open) return;
+    this.mapOpen = open;
     this.publish();
   }
 
@@ -824,8 +830,6 @@ export class DuplicatesReview {
         this.months.decided(group);
         this.milestone = this.months.finishedBy(group, this.pending);
       }
-      // The months listed follow the review.
-      this.yearShown = null;
       // The next group appearing is the feedback; a message about the old one would mislead.
       this.notice = null;
       this.reportGroupsLeft();
@@ -870,7 +874,6 @@ export class DuplicatesReview {
         if (index >= 0 && undone.kind !== 'DEFERRED') this.months.undone(this.pending[0]!);
       }
       this.milestone = null;
-      this.yearShown = null;
       if (undone.kind === 'APPROVED') this.selections.set(undone.groupId, new Set(undone.items.map((i) => i.mediaKey)));
       this.resetFocus();
       const texts: Record<DecisionKind, string> = {
@@ -1016,7 +1019,8 @@ export class DuplicatesReview {
       tilePx: this.size.current.tilePx,
       canShrink: this.size.canShrink,
       canGrow: this.size.canGrow,
-      progress: loaded && this.blocked === null ? this.months.view(this.pending, this.deferredIds, this.milestone ? null : group, this.yearShown) : null,
+      progress: loaded && this.blocked === null ? this.months.view(this.pending, this.deferredIds, this.milestone ? null : group) : null,
+      monthsOpen: this.mapOpen,
       milestone: this.milestone ? this.months.milestoneView(this.milestone, this.pending) : null,
       group: group ? this.groupView(group) : null,
       markState: group ? markStateOf(group.members.filter((m, index) => this.outlined.has(index) && m.selectable).map((m) => m.mediaKey), this.selectionOf(group)) : null,

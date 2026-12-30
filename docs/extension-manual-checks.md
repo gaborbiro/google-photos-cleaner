@@ -197,9 +197,11 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    **Protected: kept by you**; click it: "You kept this photo, so it is never trashed." with **Stop keeping**, which
    makes it selectable again (not selected) in this tab and offered again in Clutter and Search.
 4b. **Months.** Above the group: the month being reviewed, **December 2026 · 14 of 23 groups · 9 to go**, with a bar; it
-   stays in sight in a long group. Above that, the years, and the months of one of them: a green ✓ is clean, a number is
-   groups to go, … is not all analysed yet. Click a year to list its months, a month with a number to go to it. Within a month
-   the largest groups come first.
+   stays in sight in a long group. **Choose a month**, just above it, opens a map of the library over the photos: a row per year,
+   newest first. A number is groups to go (the more, the stronger the colour): click it to go there. A green ✓ is a month reviewed,
+   a dot has no duplicates, … is not all analysed yet, empty has no photos: these can't be clicked. The month being reviewed is
+   outlined. Esc or a click beside the map closes it, and no other key acts behind it. A long library scrolls inside the map.
+   Within a month the largest groups come first.
 4c. Decide the last group of a month: **December 2026 is clean!**, a tick with sparks, how many groups were reviewed, and
    **Enter · Carry on with November 2026 · 31 groups**. D, K and S do nothing there but say to press Enter. **Z** brings the last group
    back. Finishing a year's last month is the same but bigger (**2026 is clean!**). With reduced motion on in the system

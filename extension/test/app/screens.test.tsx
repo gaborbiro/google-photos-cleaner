@@ -164,8 +164,8 @@ function pretendLayout() {
 }
 
 /** Account A: six photos scanned and analysed, and [notAnalysed] more only scanned. Photos 0–2 are a burst; photo 0 is a favourite. */
-async function scannedAndAnalysed(factory: IDBFactory, notAnalysed = 0) {
-  const source = new FakePhotos(Array.from({ length: 6 + notAnalysed }, (_, i) => fakeItem(i, { isFavourite: i === 0 })));
+async function scannedAndAnalysed(factory: IDBFactory, notAnalysed = 0, firstTakenAtMs: number | null = null) {
+  const source = new FakePhotos(Array.from({ length: 6 + notAnalysed }, (_, i) => ({ ...fakeItem(i, { isFavourite: i === 0 }), ...(firstTakenAtMs === null ? {} : { takenAtMs: firstTakenAtMs - i * 1_000 }) })));
   await scan(source, new IndexedDbInventoryStore(factory));
   const analysis = new IndexedDbAnalysisStore(factory);
   await analysis.saveSettings({ account: 'account-a', detail: 140, modelKey: modelKey(140), measuredPhotosPerSecond: 5, chosenAtMs: NOW });
@@ -568,8 +568,8 @@ const examples = (root: HTMLElement, label: string) =>
 const decisions = () => new IndexedDbReviewStore(indexedDB).activeDecisions('account-a');
 
 /** The review tab on Duplicates, showing the burst: the favourite keeper, then photos 1 and 2 proposed. */
-async function duplicatesShown() {
-  await scannedAndAnalysed(indexedDB);
+async function duplicatesShown(firstTakenAtMs: number | null = null) {
+  await scannedAndAnalysed(indexedDB, 0, firstTakenAtMs);
   const root = await open('review', '?account=account-a');
   await click(root, 'Duplicates');
   await vi.waitFor(() => expect(labels(root)).toEqual(['KEEP · protected (favourite)', 'TRASH', 'TRASH']), { timeout: 3_000 });
@@ -678,22 +678,48 @@ describe('clicks and keys reach what they should', () => {
   });
 
   it('Duplicates: finishing a month shows it is clean, with the months and the year; Enter goes on to the next', async () => {
-    const root = await duplicatesShown();
+    const root = await duplicatesShown(new Date(2026, 11, 10, 12).getTime());
     const shown = (selector: string) => root.querySelector<HTMLElement>(`.duplicates:not([hidden]) ${selector}`);
     expect(shown('.month-goal')!.textContent).toContain('0 of 1 group · 1 to go');
-    expect(shown('.month-chip.current')!.getAttribute('aria-label')).toContain('1 group to go');
-    shown('.months-row .month-chip.current')!.click(); // the month shown already: its group stays
-    shown('.months-years .month-chip')!.click();
+    // The map of months: behind it no key decides; Esc, a click beside it and a month close it.
+    await click(root, 'Choose a month');
+    await vi.waitFor(() => expect(shown('.month-map .map-month.current')?.getAttribute('aria-label')).toContain('1 group to go'));
+    press('k');
+    press('d');
+    expect(await decisions()).toEqual([]);
+    press('Escape');
+    await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
+    await click(root, 'Choose a month');
+    shown('.month-map-away')!.click();
+    await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
+    await click(root, 'Choose a month');
+    shown('.month-map .map-month.current')!.click();
+    await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
     expect(dupTiles(root)).toHaveLength(3);
     press('k');
     await vi.waitFor(() => expect(shown('.milestone')?.textContent).toContain('All your duplicates are reviewed!'));
-    expect(shown('.months-row .month-badge')!.textContent).toBe('✓');
+    await click(root, 'Choose a month');
+    await vi.waitFor(() => expect(shown('.month-map .map-month.reviewed')?.textContent).toBe('✓'));
+    expect(shown('.month-map button')).toBeNull(); // nothing to go to
+    press('Escape');
+    await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
     expect(shown('.month-goal')).toBeNull();
     press('Enter'); // nothing is left to go on to
     expect(shown('.milestone')).not.toBeNull();
     press('z');
     await vi.waitFor(() => expect(dupTiles(root)).toHaveLength(3));
     expect(shown('.milestone')).toBeNull();
+  });
+
+  it('Duplicates: with nothing to choose among, there is no month button', async () => {
+    const root = await duplicatesShown(); // photos without a date
+    await click(root, 'Choose a month');
+    await shows(root, 'No date');
+    press('Escape');
+    await vi.waitFor(() => expect(root.querySelector('.month-map')).toBeNull());
+    press('k');
+    await vi.waitFor(() => expect(root.querySelector('.milestone')).not.toBeNull());
+    expect(root.querySelector('.month-picker')).toBeNull();
   });
 
   it('Duplicates: K and the K · Keep these button keep the group, the S · Skip button skips, the Z · Undo button undoes; F does nothing', async () => {

@@ -638,19 +638,37 @@ describe('the Duplicates review', () => {
       review.defer();
       await settle();
       expect(view()).toMatchObject({ milestone: null, progress: { goal: { title: 'November 2026' } } });
-      expect(view().progress!.months.map((m) => m.badge)).toEqual(['1', '1']);
+      expect(view().progress!.years[0]!.months.slice(10).map((m) => m!.badge)).toEqual(['1', '1']);
     });
 
-    it('a click on a month goes to it; one on a year lists its months', async () => {
+    it('the map of months opens, goes to the month clicked and closes; a month with nothing to go leads nowhere', async () => {
       const fakes = twoMonths();
       fakes.analysedAt.push(new Date(2025, 5, 1, 12).getTime());
       const { review, view } = await opened(fakes);
+      expect(view().monthsOpen).toBe(false);
+      review.showMonths(true);
+      expect(view().monthsOpen).toBe(true);
       review.openMonth('2026-11');
+      expect(view().monthsOpen).toBe(false);
       expect(view().group!.tiles[0]!.mediaKey).toBe('d');
-      review.openMonth('2025-06'); // clean: nowhere to go
+      review.showMonths(true);
+      review.openMonth('2025-06'); // no duplicates
+      expect(view().monthsOpen).toBe(true);
       expect(view().group!.tiles[0]!.mediaKey).toBe('d');
-      review.showYear('2025');
-      expect(view().progress!.months).toMatchObject([{ title: 'June 2025: clean', current: false }]);
+      review.showMonths(false);
+      expect(view().monthsOpen).toBe(false);
+    });
+
+    it('choosing the month being reviewed leaves the group on screen, though a larger one waits', async () => {
+      const fakes = twoMonths();
+      const { review, view } = await opened(fakes);
+      fakes.pending.push(dated(group('g3', member('x', 'KEEPER'), member('y', 'PROPOSED'), member('z', 'PROPOSED'), member('w', 'PROPOSED')), 2026, 12));
+      review.analysisGrew();
+      await settle();
+      review.showMonths(true);
+      review.openMonth('2026-12');
+      expect(view().monthsOpen).toBe(false);
+      expect(view().group!.id).toBe('g1');
     });
 
     it('built again meanwhile, the group on screen stays, also when a larger one of its month turned up or it gained a photo', async () => {

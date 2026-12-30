@@ -39,13 +39,29 @@ describe('duplicates by month', () => {
   it('says how far the month and the year are, a skipped group still to go', () => {
     const dec = [group('a', at(2026, 12)), group('b', at(2026, 12))];
     const progress = months({ analysed: [at(2026, 12), at(2026, 11), at(2026, 10), at(2025, 7)], decided: [at(2026, 12), at(2026, 12), at(2026, 12)] });
-    const view = progress.view([...dec, group('c', at(2026, 10))], new Set(['b']), dec[0]!, null)!;
+    const view = progress.view([...dec, group('c', at(2026, 10))], new Set(['b']), dec[0]!)!;
     expect(view.goal).toEqual({ title: 'December 2026', countText: '3 of 5 groups · 2 to go (1 skipped)', percent: 60 });
-    expect(view.yearText).toBe('2026: 1 of 3 months clean');
-    expect(view.years.map((y) => [y.label, y.badge, y.shown])).toEqual([['2026', '1/3', true], ['2025', '✓', false]]);
-    expect(view.months.map((m) => [m.label, m.badge, m.state, m.current])).toEqual([['Oct', '1', 'to-go', false], ['Nov', '✓', 'clean', false], ['Dec', '2', 'to-go', true]]);
-    expect(view.sinceText).toBeNull();
-    expect(progress.view([], none, null, '2025')).toMatchObject({ goal: null, yearText: '2025: 1 of 1 month clean', sinceText: 'Everything since July 2025 is clean.' });
+    expect(view.years.map((y) => y.key)).toEqual(['2026', '2025']);
+    const [y2026, y2025] = view.years;
+    expect(y2026!.months.slice(0, 9)).toEqual(Array(9).fill(null)); // no photos in them
+    expect(y2026!.months.slice(9)).toEqual([
+      { key: '2026-10', state: 'to-go', badge: '1', weight: 1, title: 'October 2026: 1 group to go', current: false },
+      { key: '2026-11', state: 'none', badge: '·', weight: 0, title: 'November 2026: no duplicates', current: false },
+      { key: '2026-12', state: 'to-go', badge: '2', weight: 1, title: 'December 2026: 2 groups to go', current: true },
+    ]);
+    expect(y2025!.reviewed).toBe(false); // never had any
+    const after = progress.view([], none, null)!;
+    expect(after.goal).toBeNull();
+    expect(after.years.map((y) => y.reviewed)).toEqual([true, false]);
+    expect(after.years[0]!.months[11]).toMatchObject({ state: 'reviewed', badge: '✓', title: 'December 2026: reviewed' });
+  });
+
+  it('a month with more groups to go weighs more; photos without a date have a place only while they have groups', () => {
+    const progress = months({ analysed: [0, at(2026, 12)] });
+    const weight = (groups: number) => progress.view(Array.from({ length: groups }, () => group('g', at(2026, 12))), none, null)!.years[0]!.months[11]!.weight;
+    expect([1, 4, 5, 14, 15, 39, 40, 500].map(weight)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    expect(progress.view([], none, null)!.noDate).toBeNull();
+    expect(progress.view([group('g', 0)], none, null)!.noDate).toMatchObject({ badge: '1', title: 'Photos without a date: 1 group to go' });
   });
 
   it('finishing the last group of a month, of a year, and of everything', () => {
@@ -78,7 +94,7 @@ describe('duplicates by month', () => {
     // The analysis has not come to the rest of December yet.
     const halfway = months({ analysed: many(50, at(2026, 12)), not: many(50, at(2026, 12)) });
     expect(halfway.finishedBy(dec, [])).toBeNull();
-    expect(halfway.view([], none, null, null)!.months).toMatchObject([{ state: 'not-ready', badge: '…', title: 'December 2026: not all analysed yet' }]);
+    expect(halfway.view([], none, null)!.years[0]!.months[11]).toMatchObject({ state: 'not-ready', badge: '…', title: 'December 2026: not all analysed yet' });
     // November is still to be analysed: December is finished, not the year.
     expect(months({ analysed: many(50, at(2026, 12)), not: [at(2026, 11)] }).finishedBy(dec, [])).toEqual({ kind: 'month', month: '2026-12' });
     // Two of December's failed, and November's only photo, while older ones are done.
@@ -92,9 +108,9 @@ describe('duplicates by month', () => {
     for (let i = 0; i < 14; i++) first.decided(dec);
     // Read again after the trash: none of those groups exist any more.
     const later = months({ analysed: [at(2026, 12)] }, memory);
-    expect(later.view([dec], none, dec, null)!.goal!.countText).toBe('14 of 15 groups · 1 to go');
+    expect(later.view([dec], none, dec)!.goal!.countText).toBe('14 of 15 groups · 1 to go');
     later.undone(dec);
-    expect(later.view([dec, dec], none, dec, null)!.goal!.countText).toBe('13 of 15 groups · 2 to go');
+    expect(later.view([dec, dec], none, dec)!.goal!.countText).toBe('13 of 15 groups · 2 to go');
   });
 });
 

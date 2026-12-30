@@ -12,7 +12,6 @@ export type MonthKey = string;
 export type YearKey = string;
 
 export const NO_DATE: MonthKey = '0000-00';
-const NO_DATE_YEAR: YearKey = '0000';
 
 /** Factory-default camera dates (1 Jan 1970 and 1 Jan 1980) are not when a photo was taken. */
 export function isFactoryDate(ms: number): boolean {
@@ -87,13 +86,18 @@ export interface MilestoneView {
   buttonText: string | null;
 }
 
+/** One month on the map of the library. */
 export interface MonthView {
   key: MonthKey;
-  label: string;
-  /** `clean`: nothing left; `to-go`: groups wait; `not-ready`: none wait, but its photos are not all analysed yet. */
-  state: 'clean' | 'to-go' | 'not-ready';
-  /** "9" groups to go, "✓" or "…". */
+  /**
+   * `to-go`: groups wait (the only one that can be opened); `reviewed`: it had duplicates, and all were decided on;
+   * `none`: photos but no duplicates; `not-ready`: none wait, but its photos are not all analysed yet.
+   */
+  state: 'to-go' | 'reviewed' | 'none' | 'not-ready';
+  /** "9" groups to go, "✓", "·" or "…". */
   badge: string;
+  /** How much waits, 1 to 4, drawn as a stronger colour; 0 when nothing does. */
+  weight: 0 | 1 | 2 | 3 | 4;
   /** "December 2026: 9 groups to go". */
   title: string;
   /** The month being reviewed. */
@@ -102,28 +106,28 @@ export interface MonthView {
 
 export interface YearView {
   key: YearKey;
-  /** "2026", "No date". */
-  label: string;
-  /** "8/12" months clean, or "✓". */
-  badge: string;
-  title: string;
-  clean: boolean;
-  /** Its months are the ones listed. */
-  shown: boolean;
+  /** Had duplicates, and nothing is left in any of its months. */
+  reviewed: boolean;
+  /** January to December; null for a month without photos. */
+  months: (MonthView | null)[];
 }
 
 export interface ProgressView {
   /** The month being reviewed; null when none is (a milestone is shown, or nothing is left). */
   goal: { title: string; countText: string; percent: number } | null;
-  /** "2026: 8 of 12 months clean", for the year whose months are listed. */
-  yearText: string | null;
-  /** "Everything since January 2025 is clean."; null before two months in a row are. */
-  sinceText: string | null;
-  /** Newest first. */
+  /** The map of the library: every year with photos, newest first. */
   years: YearView[];
-  /** The months of the year shown, January first. */
-  months: MonthView[];
+  /** Photos without a date, only while they have groups to go. */
+  noDate: MonthView | null;
+  /** There is something on the map (not for a library of photos without a date, all reviewed). */
+  canChoose: boolean;
 }
+
+/** The map's column heads. */
+export const MONTH_HEADS: readonly string[] = MONTHS.map((m) => m.slice(0, 3));
+
+/** From how many groups to go a month is drawn stronger. */
+const WEIGHTS_FROM = [1, 5, 15, 40] as const;
 
 /** A few photos whose preview never came don't keep a month from being finished: up to 2, or this share of its photos. */
 const NOT_ANALYSED_ALLOWED = 0.05;
@@ -251,27 +255,23 @@ export class MonthProgress {
     return run.length < 2 ? null : `Everything since ${goalText(run.at(-1)!)} is clean.`;
   }
 
-  /** [group]: the one on screen, whose month is being reviewed. [yearShown]: the year whose months the user asked for. */
-  view(pending: readonly DuplicateGroup[], skipped: ReadonlySet<string>, group: DuplicateGroup | null, yearShown: YearKey | null): ProgressView | null {
+  /** [group]: the one on screen, whose month is being reviewed. */
+  view(pending: readonly DuplicateGroup[], skipped: ReadonlySet<string>, group: DuplicateGroup | null): ProgressView | null {
     const left = countByMonth(pending.map((g) => g.takenAtMs));
     const months = this.allMonths(left);
     if (months.length === 0) return null;
     const goal = group ? monthOf(group.takenAtMs) : null;
-    const next = pending[0] ? monthOf(pending[0].takenAtMs) : null;
-    const byYear = new Map<YearKey, MonthKey[]>();
-    for (const m of months) byYear.set(yearOf(m), [...(byYear.get(yearOf(m)) ?? []), m]);
-    const year = yearShown !== null && byYear.has(yearShown) ? yearShown : yearOf(goal ?? next ?? months.at(-1)!);
-    const cleanIn = (y: YearKey) => byYear.get(y)!.filter((m) => this.clean(m, left)).length;
-    const yearText = (y: YearKey) => (y === NO_DATE_YEAR ? 'Photos without a date' : `${y}: ${n(cleanIn(y))} of ${count(byYear.get(y)!.length, 'month', 'months')} clean`);
+    const views = new Map(months.map((m) => [m, this.monthView(m, left, m === goal)]));
+    const years = [...new Set(months.filter((m) => m !== NO_DATE).map(yearOf))].reverse();
     return {
       goal: goal === null ? null : this.goalView(goal, left.get(goal)!, pending.filter((g) => skipped.has(g.id) && monthOf(g.takenAtMs) === goal).length),
-      yearText: yearText(year),
-      sinceText: this.sinceText(left),
-      years: [...byYear.keys()].reverse().map((y) => {
-        const clean = cleanIn(y) === byYear.get(y)!.length;
-        return { key: y, label: y === NO_DATE_YEAR ? 'No date' : y, badge: clean ? '✓' : `${cleanIn(y)}/${byYear.get(y)!.length}`, title: yearText(y), clean, shown: y === year };
+      years: years.map((year) => {
+        const row = MONTHS.map((_, i) => views.get(`${year}-${String(i + 1).padStart(2, '0')}`) ?? null);
+        const states = row.flatMap((m) => (m ? [m.state] : []));
+        return { key: year, reviewed: states.includes('reviewed') && states.every((s) => s === 'reviewed' || s === 'none'), months: row };
       }),
-      months: byYear.get(year)!.map((m) => this.monthView(m, left, m === goal)),
+      noDate: left.has(NO_DATE) ? views.get(NO_DATE)! : null,
+      canChoose: years.length > 0 || left.has(NO_DATE),
     };
   }
 
@@ -286,8 +286,10 @@ export class MonthProgress {
 
   private monthView(month: MonthKey, left: ReadonlyMap<MonthKey, number>, current: boolean): MonthView {
     const toGo = left.get(month) ?? 0;
-    const state = toGo > 0 ? 'to-go' : this.lookedAt(month) ? 'clean' : 'not-ready';
-    const [badge, says] = { 'to-go': [n(toGo), `${count(toGo, 'group', 'groups')} to go`], clean: ['✓', 'clean'], 'not-ready': ['…', 'not all analysed yet'] }[state] as [string, string];
-    return { key: month, label: month === NO_DATE ? 'No date' : monthName(month).slice(0, 3), state, badge, title: `${capital(goalText(month))}: ${says}`, current };
+    const state = toGo > 0 ? 'to-go' : !this.lookedAt(month) ? 'not-ready' : (this.done.get(month) ?? 0) > 0 ? 'reviewed' : 'none';
+    const [badge, says] = {
+      'to-go': [n(toGo), `${count(toGo, 'group', 'groups')} to go`], reviewed: ['✓', 'reviewed'], none: ['·', 'no duplicates'], 'not-ready': ['…', 'not all analysed yet'],
+    }[state] as [string, string];
+    return { key: month, state, badge, weight: WEIGHTS_FROM.filter((from) => toGo >= from).length as MonthView['weight'], title: `${capital(goalText(month))}: ${says}`, current };
   }
 }
