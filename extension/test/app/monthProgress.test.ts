@@ -40,7 +40,7 @@ describe('duplicates by month', () => {
     const dec = [group('a', at(2026, 12)), group('b', at(2026, 12))];
     const progress = months({ analysed: [at(2026, 12), at(2026, 11), at(2026, 10), at(2025, 7)], decided: [at(2026, 12), at(2026, 12), at(2026, 12)] });
     const view = progress.view([...dec, group('c', at(2026, 10))], new Set(['b']), dec[0]!)!;
-    expect(view.goal).toEqual({ title: 'December 2026', countText: '3 of 5 groups · 2 to go (1 skipped)', percent: 60 });
+    expect(view.goal).toEqual({ title: 'December 2026', countText: '2 to go (1 skipped)', percent: 60 });
     expect(view.years.map((y) => y.key)).toEqual(['2026', '2025']);
     const [y2026, y2025] = view.years;
     expect(y2026!.months.slice(0, 9)).toEqual(Array(9).fill(null)); // no photos in them
@@ -51,7 +51,8 @@ describe('duplicates by month', () => {
     ]);
     expect(y2025!.reviewed).toBe(false); // never had any
     const after = progress.view([], none, null)!;
-    expect(after.goal).toBeNull();
+    expect(view.pickerText).toBe('December 2026');
+    expect(after).toMatchObject({ goal: null, pickerText: 'All months' });
     expect(after.years.map((y) => y.reviewed)).toEqual([true, false]);
     expect(after.years[0]!.months[11]).toMatchObject({ state: 'reviewed', badge: '✓', title: 'December 2026: reviewed' });
   });
@@ -108,9 +109,9 @@ describe('duplicates by month', () => {
     for (let i = 0; i < 14; i++) first.decided(dec);
     // Read again after the trash: none of those groups exist any more.
     const later = months({ analysed: [at(2026, 12)] }, memory);
-    expect(later.view([dec], none, dec)!.goal!.countText).toBe('14 of 15 groups · 1 to go');
+    expect(later.view([dec], none, dec)!.goal).toMatchObject({ countText: '1 to go', percent: 93 });
     later.undone(dec);
-    expect(later.view([dec, dec], none, dec)!.goal!.countText).toBe('13 of 15 groups · 2 to go');
+    expect(later.view([dec, dec], none, dec)!.goal).toMatchObject({ countText: '2 to go', percent: 87 });
   });
 });
 

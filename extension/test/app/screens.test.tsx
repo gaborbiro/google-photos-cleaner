@@ -680,30 +680,30 @@ describe('clicks and keys reach what they should', () => {
   it('Duplicates: finishing a month shows it is clean, with the months and the year; Enter goes on to the next', async () => {
     const root = await duplicatesShown(new Date(2026, 11, 10, 12).getTime());
     const shown = (selector: string) => root.querySelector<HTMLElement>(`.duplicates:not([hidden]) ${selector}`);
-    expect(shown('.month-goal')!.textContent).toContain('0 of 1 group · 1 to go');
+    expect(shown('.month-goal')!.textContent).toContain('1 to go');
     // The map of months: behind it no key decides; Esc, a click beside it and a month close it.
-    await click(root, 'Choose a month');
+    await click(root, 'December 2026');
     await vi.waitFor(() => expect(shown('.month-map .map-month.current')?.getAttribute('aria-label')).toContain('1 group to go'));
     press('k');
     press('d');
     expect(await decisions()).toEqual([]);
     press('Escape');
     await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
-    await click(root, 'Choose a month');
+    await click(root, 'December 2026');
     shown('.month-map-away')!.click();
     await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
-    await click(root, 'Choose a month');
+    await click(root, 'December 2026');
     shown('.month-map .map-month.current')!.click();
     await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
     expect(dupTiles(root)).toHaveLength(3);
     press('k');
     await vi.waitFor(() => expect(shown('.milestone')?.textContent).toContain('All your duplicates are reviewed!'));
-    await click(root, 'Choose a month');
+    await click(root, 'All months');
     await vi.waitFor(() => expect(shown('.month-map .map-month.reviewed')?.textContent).toBe('✓'));
     expect(shown('.month-map button')).toBeNull(); // nothing to go to
     press('Escape');
     await vi.waitFor(() => expect(shown('.month-map')).toBeNull());
-    expect(shown('.month-goal')).toBeNull();
+    expect(shown('.month-track')).toBeNull();
     press('Enter'); // nothing is left to go on to
     expect(shown('.milestone')).not.toBeNull();
     press('z');
@@ -713,7 +713,7 @@ describe('clicks and keys reach what they should', () => {
 
   it('Duplicates: with nothing to choose among, there is no month button', async () => {
     const root = await duplicatesShown(); // photos without a date
-    await click(root, 'Choose a month');
+    await click(root, 'Photos without a date');
     await shows(root, 'No date');
     press('Escape');
     await vi.waitFor(() => expect(root.querySelector('.month-map')).toBeNull());

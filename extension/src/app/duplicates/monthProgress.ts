@@ -115,6 +115,8 @@ export interface YearView {
 export interface ProgressView {
   /** The month being reviewed; null when none is (a milestone is shown, or nothing is left). */
   goal: { title: string; countText: string; percent: number } | null;
+  /** On the button that opens the map: the month being reviewed, or "All months" between two. */
+  pickerText: string;
   /** The map of the library: every year with photos, newest first. */
   years: YearView[];
   /** Photos without a date, only while they have groups to go. */
@@ -265,6 +267,7 @@ export class MonthProgress {
     const years = [...new Set(months.filter((m) => m !== NO_DATE).map(yearOf))].reverse();
     return {
       goal: goal === null ? null : this.goalView(goal, left.get(goal)!, pending.filter((g) => skipped.has(g.id) && monthOf(g.takenAtMs) === goal).length),
+      pickerText: goal === null ? 'All months' : capital(goalText(goal)),
       years: years.map((year) => {
         const row = MONTHS.map((_, i) => views.get(`${year}-${String(i + 1).padStart(2, '0')}`) ?? null);
         const states = row.flatMap((m) => (m ? [m.state] : []));
@@ -279,7 +282,7 @@ export class MonthProgress {
     const done = this.done.get(month) ?? 0;
     return {
       title: capital(goalText(month)),
-      countText: `${n(done)} of ${count(done + left, 'group', 'groups')} · ${n(left)} to go${skipped > 0 ? ` (${n(skipped)} skipped)` : ''}`,
+      countText: `${n(left)} to go${skipped > 0 ? ` (${n(skipped)} skipped)` : ''}`,
       percent: Math.round((done / (done + left)) * 100),
     };
   }

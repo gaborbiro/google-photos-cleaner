@@ -111,11 +111,11 @@ function MonthPicker({ progress, open, review }: { progress: ProgressView; open:
   }, [open, review]);
   return (
     <div className="month-picker">
-      <button className="small month-picker-button" tabIndex={-1} aria-expanded={open} aria-haspopup="dialog" onClick={() => review.showMonths(!open)}>Choose a month <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
+      <button className="small month-picker-button" title="Go to another month" tabIndex={-1} aria-expanded={open} aria-haspopup="dialog" onClick={() => review.showMonths(!open)}>{progress.pickerText} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
       {open && (
         <>
           <div className="month-map-away" onClick={(e) => { e.stopPropagation(); review.showMonths(false); }} />
-          <div className="month-map" role="dialog" aria-label="Choose a month">
+          <div className="month-map" role="dialog" aria-label="Months">
             <p className="muted map-legend">Number: groups to go · <span className="map-tick">✓</span> reviewed, nothing left · dot: no duplicates found</p>
             <div className="map-row map-heads" aria-hidden="true">
               <span />
@@ -265,15 +265,18 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}
-          {view.progress?.canChoose && <MonthPicker progress={view.progress} open={view.monthsOpen} review={review} />}
-          {/* The month being reviewed, in sight while a long group is scrolled. */}
-          {view.progress?.goal && (
+          {/* The month being reviewed, in sight while a long group is scrolled: its name opens the map of months. */}
+          {view.progress?.canChoose && (
             <div className="month-goal">
-              <strong>{view.progress.goal.title}</strong>
-              <span className="muted">{view.progress.goal.countText}</span>
-              <span className="month-track" role="progressbar" aria-label={view.progress.goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress.goal.percent}>
-                <span className="fill" style={{ width: `${view.progress.goal.percent}%` }} />
-              </span>
+              <MonthPicker progress={view.progress} open={view.monthsOpen} review={review} />
+              {view.progress.goal && (
+                <>
+                  <span className="muted">{view.progress.goal.countText}</span>
+                  <span className="month-track" role="progressbar" aria-label={view.progress.goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress.goal.percent}>
+                    <span className="fill" style={{ width: `${view.progress.goal.percent}%` }} />
+                  </span>
+                </>
+              )}
             </div>
           )}
           {/* One row: the group's selection (and what is being done), the buttons, and the photo size at the far end. */}

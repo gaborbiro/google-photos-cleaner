@@ -447,6 +447,7 @@ button.tab.reveal-categories .spark { animation-delay: 0.5s; }
 .status-lines { display: flex; flex-direction: column; gap: var(--space-2); padding: 18px 0 6px; }
 /* Duplicates by month: a button, and under it a map of the library with a row per year (duplicates/monthProgress.ts). */
 .month-picker { position: relative; width: fit-content; }
+button.month-picker-button { font-size: 16px; font-weight: 700; }
 .month-map-away { position: fixed; inset: 0; z-index: 1; }
 .month-map {
   position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; width: max-content; max-width: calc(100vw - 48px); max-height: min(620px, 65vh); overflow: auto;
