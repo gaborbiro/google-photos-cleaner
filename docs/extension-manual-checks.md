@@ -191,7 +191,7 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    checkbox, empty, half ticked or ticked as none, some or all of the outlined photos that can go are for the trash.
    Clicking blank, non-interactive space in the tab removes every outline without changing TRASH or KEEP.
 4. **D** trashes the selection, **K** keeps the photos (**K · Keep these**: every photo of the group, kept by you
-   in every tab), **S** skips. **F** does nothing. **Z** undoes, with a spinner while it works.
+   in every tab), **S** skips (**S · Skip for now**: the group comes back at the end). **F** does nothing. **Z** undoes, with a spinner while it works.
 4a. **Kept by you.** Approve a group with **D**: the copy left behind is kept (open it in Clutter or Search: it is
    not offered). Keep a photo in Clutter that is also in a Duplicates group: there it is **KEEP · kept by you** with
    **Protected: kept by you**; click it: "You kept this photo, so it is never trashed." with **Stop keeping**, which
@@ -519,7 +519,7 @@ are the only proof.
    library, a Check for new photos with nothing new, Pause and Resume, closing and reopening Google
    Photos, Restart after "Scan not responding", Full speed on and off. After a resume, earlier
    steps aren't sent again. Keeping a page in front for 15 seconds counts as time spent.
-5. **Review and Search.** Keep (**K**), Skip (**S**) and Trash (**D**) in Duplicates; in Search, a description, More and
+5. **Review and Search.** Keep (**K**), Skip for now (**S**) and Trash (**D**) in Duplicates; in Search, a description, More and
    Less examples, selecting, confirming and cancelling. What is sent never contains the words
    searched for, which photos were picked, photo keys, the account or the text of error messages.
 6. **Trashing.** Approve a few photos: approving and the photos actually reaching the trash are sent

@@ -879,7 +879,7 @@ export class DuplicatesReview {
       const texts: Record<DecisionKind, string> = {
         APPROVED: 'Undid the trashing: photos not yet sent are cancelled and any already trashed are restored',
         KEPT: 'Undid “keep”',
-        DEFERRED: 'Undid “skip”',
+        DEFERRED: 'Undid “skip for now”',
       };
       this.say(texts[undone.kind], 'positive');
       this.preload();

@@ -722,7 +722,7 @@ describe('clicks and keys reach what they should', () => {
     expect(root.querySelector('.month-picker')).toBeNull();
   });
 
-  it('Duplicates: K and the K · Keep these button keep the group, the S · Skip button skips, the Z · Undo button undoes; F does nothing', async () => {
+  it('Duplicates: K and the K · Keep these button keep the group, the S · Skip for now button skips, the Z · Undo button undoes; F does nothing', async () => {
     const root = await duplicatesShown();
     press('f'); // was Keep all, until Keep became K in every tab (the user, 2026-12-08)
     press('k');
@@ -735,7 +735,7 @@ describe('clicks and keys reach what they should', () => {
     await click(root, 'Z · Undo');
     await vi.waitFor(async () => expect(await decisions()).toEqual([]));
     await vi.waitFor(() => expect(dupTiles(root)).toHaveLength(3));
-    await click(root, 'S · Skip');
+    await click(root, 'S · Skip for now');
     await vi.waitFor(async () => expect(await decisions()).toMatchObject([{ kind: 'DEFERRED' }]));
   });
 

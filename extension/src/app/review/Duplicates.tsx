@@ -187,7 +187,7 @@ function Status({ view, account, protection, openScan }: { view: DuplicatesView;
 const BUTTONS: { key: string; label: string; act: (r: DuplicatesReview) => void; trash?: boolean }[] = [
   { key: 'D', label: 'Trash marked', act: (r) => r.approve(), trash: true },
   { key: 'K', label: 'Keep these', act: (r) => r.keep() },
-  { key: 'S', label: 'Skip', act: (r) => r.defer() },
+  { key: 'S', label: 'Skip for now', act: (r) => r.defer() },
   { key: 'A', label: 'Select all photos', act: (r) => r.focusAll() },
   { key: 'Z', label: 'Undo', act: (r) => r.undo() },
 ];
