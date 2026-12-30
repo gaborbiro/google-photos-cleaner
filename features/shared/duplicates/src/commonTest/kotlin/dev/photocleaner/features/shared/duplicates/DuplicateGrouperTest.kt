@@ -202,6 +202,8 @@ class DuplicateGrouperTest {
         val result = DuplicateGrouper.build(classification(specs + Spec("new", 4_000, 0.5)), analyses(specs), GroupingSettings())
         assertEquals(2, result.photosCompared)
         assertEquals(1, result.photosWithoutEmbedding)
+        assertEquals(2, result.comparedTakenAtMs.size)
+        assertEquals(1, result.withoutEmbeddingTakenAtMs.size)
         assertEquals(setOf("a", "b"), result.groups.single().members.map { it.photo.item.mediaKey }.toSet())
     }
 

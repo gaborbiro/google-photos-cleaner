@@ -53,9 +53,14 @@ export interface ReviewQueue {
   deferredIds: string[];
   totalGroups: number;
   decidedGroups: number;
+  /** When each decided group was taken (its newest photo). */
+  decidedTakenAtMs: number[];
   analysedAtMs: number | null;
   photosAnalysed: number;
   photosNotAnalysed: number;
+  /** When each analysed photo was taken, and each one not analysed yet. */
+  analysedTakenAtMs: number[];
+  notAnalysedTakenAtMs: number[];
   settings: { threshold: number; windowMs: number };
 }
 

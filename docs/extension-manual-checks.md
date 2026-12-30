@@ -196,6 +196,15 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    not offered). Keep a photo in Clutter that is also in a Duplicates group: there it is **KEEP · kept by you** with
    **Protected: kept by you**; click it: "You kept this photo, so it is never trashed." with **Stop keeping**, which
    makes it selectable again (not selected) in this tab and offered again in Clutter and Search.
+4b. **Months.** Above the group: the month being reviewed, **December 2026 · 14 of 23 groups · 9 to go**, with a bar; it
+   stays in sight in a long group. Above that, the years, and the months of one of them: a green ✓ is clean, a number is
+   groups to go, … is not all analysed yet. Click a year to list its months, a month with a number to go to it. Within a month
+   the largest groups come first.
+4c. Decide the last group of a month: **December 2026 is clean!**, a tick with sparks, how many groups were reviewed, and
+   **Enter · Carry on with November 2026 · 31 groups**. D, K and S do nothing there but say to press Enter. **Z** brings the last group
+   back. Finishing a year's last month is the same but bigger (**2026 is clean!**). With reduced motion on in the system
+   nothing moves. A month with a skipped group is not clean. Once the photos are in the trash and new photos were checked for, the
+   "14 of 23" has not gone back.
 5. In a long group scrolled down, the next long group brings its top row into view without opening
    the folded toolbars.
 6. Switch to Scan and back: the groups are still there, not rebuilt.

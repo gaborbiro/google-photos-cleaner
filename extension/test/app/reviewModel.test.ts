@@ -8,6 +8,7 @@ import { ACTION_FAILED, DuplicatesReview, KEPT_NOTE, LAST_COPY_NOTE, type Loaded
 import { INCOMPATIBLE_TEXT } from '../../src/app/shared/googleProblems';
 import type { StoredDecision } from '../../src/app/duplicates/reviewStore';
 import type { DecisionKind, DuplicateGroup, GroupMember } from '../../src/app/duplicates/rules';
+import { memoryDoneMemory } from '../../src/app/duplicates/monthProgress';
 import { memorySizeMemory } from '../../src/app/shared/photoSize';
 import { ROTATED_TEXT } from '../../src/app/shared/viewRotation';
 import { SourceError } from '../../src/app/scan/source';
@@ -47,6 +48,11 @@ class Fakes implements ReviewDeps {
   /** Every "groups left" the review reported, oldest first. */
   groupsLeftReported: number[] = [];
   sizeMemory = memorySizeMemory();
+  doneMemory = memoryDoneMemory();
+  /** When the analysed photos and those not analysed yet were taken; by default none, so no month is listed but those of the groups. */
+  analysedAt: number[] = [];
+  notAnalysedAt: number[] = [];
+  deferred: string[] = [];
   /** The size of every preview asked for, in order. */
   previewSizes: number[] = [];
   /** No Google Photos tab: every preview fails as it does then. */
@@ -72,7 +78,8 @@ class Fakes implements ReviewDeps {
     const decided = new Set(this.decisions.filter((d) => d.kind !== 'DEFERRED').map((d) => d.groupId));
     const pending = this.blocked ? [] : this.pending.filter((g) => !decided.has(g.id));
     return {
-      blocked: this.blocked, scanOutOfDate: this.scanOutOfDate, pending, deferredIds: [], totalGroups: this.pending.length, decidedGroups: decided.size,
+      blocked: this.blocked, scanOutOfDate: this.scanOutOfDate, pending, deferredIds: this.deferred, totalGroups: this.pending.length, decidedGroups: decided.size,
+      decidedTakenAtMs: this.pending.filter((g) => decided.has(g.id)).map((g) => g.takenAtMs), analysedTakenAtMs: this.analysedAt, notAnalysedTakenAtMs: this.notAnalysedAt,
       analysedAtMs: null, photosAnalysed: 100, photosNotAnalysed: this.notAnalysed, settings: { threshold: 0.915, windowMs: 120_000 },
       similarityBreaks: { practicallyIdentical: 0.97, veryClose: 0.95 }, kept: new Map(this.kept),
     };
@@ -575,6 +582,98 @@ describe('the Duplicates review', () => {
     review.keep();
     await settle();
     expect(view().group!.selectionText).toContain(' · skipped earlier');
+  });
+
+  describe('by month', () => {
+    const dated = (g: DuplicateGroup, year: number, month: number): DuplicateGroup => ({ ...g, takenAtMs: new Date(year, month - 1, 10, 12).getTime() });
+    function twoMonths() {
+      const fakes = new Fakes();
+      fakes.pending = [dated(g1(), 2026, 12), dated(g2(), 2026, 11)];
+      fakes.analysedAt = fakes.pending.map((g) => g.takenAtMs);
+      return fakes;
+    }
+
+    it('finishing a month celebrates it before the next group; D does nothing there, Enter carries on', async () => {
+      const { review, fakes, view } = await opened(twoMonths());
+      expect(view()).toMatchObject({ milestone: null, progress: { goal: { title: 'December 2026', countText: '0 of 1 group · 1 to go' } } });
+      review.approve();
+      await settle();
+      expect(view()).toMatchObject({ group: null, emptyText: null, milestone: { kind: 'month', title: 'December 2026 is clean!', buttonText: 'Carry on with November 2026 · 1 group' } });
+      review.approve(); // pressed once too often: the next group was not seen yet
+      review.keep();
+      await settle();
+      expect(fakes.decisions).toHaveLength(1);
+      expect(view().notice!.text).toBe('Press Enter to carry on with November 2026.');
+      review.openFocused();
+      expect(view()).toMatchObject({ milestone: null, viewer: null, notice: null, progress: { goal: { title: 'November 2026' } } });
+      expect(view().group!.tiles[0]!.mediaKey).toBe('d');
+      review.keep();
+      await settle();
+      expect(view().milestone).toMatchObject({ kind: 'all', buttonText: null });
+      review.approve();
+      expect(view().notice!.text).toBe('No groups left to review.');
+    });
+
+    it('undoing the last decision of a month takes the celebration back', async () => {
+      const { review, view } = await opened(twoMonths());
+      review.keep();
+      await settle();
+      review.undo();
+      await settle();
+      expect(view()).toMatchObject({ milestone: null, progress: { goal: { title: 'December 2026', countText: '0 of 1 group · 1 to go' } } });
+      expect(view().group!.tiles[0]!.mediaKey).toBe('a');
+    });
+
+    it('an older decision undone through the saved data is taken off the month’s count', async () => {
+      const fakes = twoMonths();
+      fakes.decisions = [{ id: 1, account: 'acc', groupId: 'g1', kind: 'KEPT', items: [], members: [mk('a'), mk('b'), mk('c')], createdAtMs: 0, undoneAtMs: null }];
+      const { review, view } = await opened(fakes);
+      review.undo();
+      await settle();
+      expect(view().progress!.goal).toMatchObject({ title: 'December 2026', countText: '0 of 1 group · 1 to go' });
+    });
+
+    it('skipping the last group of a month finishes nothing', async () => {
+      const { review, view } = await opened(twoMonths());
+      review.defer();
+      await settle();
+      expect(view()).toMatchObject({ milestone: null, progress: { goal: { title: 'November 2026' } } });
+      expect(view().progress!.months.map((m) => m.badge)).toEqual(['1', '1']);
+    });
+
+    it('a click on a month goes to it; one on a year lists its months', async () => {
+      const fakes = twoMonths();
+      fakes.analysedAt.push(new Date(2025, 5, 1, 12).getTime());
+      const { review, view } = await opened(fakes);
+      review.openMonth('2026-11');
+      expect(view().group!.tiles[0]!.mediaKey).toBe('d');
+      review.openMonth('2025-06'); // clean: nowhere to go
+      expect(view().group!.tiles[0]!.mediaKey).toBe('d');
+      review.showYear('2025');
+      expect(view().progress!.months).toMatchObject([{ title: 'June 2025: clean', current: false }]);
+    });
+
+    it('built again meanwhile, the group on screen stays, also when a larger one of its month turned up or it gained a photo', async () => {
+      const { review, fakes, view } = await opened(twoMonths());
+      const larger = dated(group('g3', member('x', 'KEEPER'), member('y', 'PROPOSED'), member('z', 'PROPOSED'), member('w', 'PROPOSED')), 2026, 12);
+      fakes.pending = [larger, { ...dated(group('g1b', ...g1().members, member('new', 'PROPOSED')), 2026, 12) }, fakes.pending[1]!];
+      review.analysisGrew();
+      await settle();
+      expect(view().group!.id).toBe('g1b');
+      expect(view().progress!.goal!.countText).toBe('0 of 2 groups · 2 to go');
+    });
+
+    it('a celebration goes when more duplicates of that month turn up', async () => {
+      const { review, fakes, view } = await opened(twoMonths());
+      review.keep();
+      await settle();
+      expect(view().milestone).not.toBeNull();
+      fakes.pending.push(dated(group('g4', member('x', 'KEEPER'), member('y', 'PROPOSED')), 2026, 12));
+      review.analysisGrew();
+      await settle();
+      expect(view()).toMatchObject({ milestone: null });
+      expect(view().group).not.toBeNull();
+    });
   });
 
   it('Z brings the group back first with its previous selection', async () => {

@@ -161,7 +161,7 @@ packaged app: out of scope.
       group of any size (it was at most 12, all within 2 minutes of the keeper, which split one moment into several
       groups). Every photo proposed is still at least the threshold similar to a keeper directly, so a run that
       changes on the way has several keepers
-- [ ] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
+- [x] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
 - [ ] Better blur and face checks for the keeper choice, measured against the keepers the user picked
 - [x] Kinds of clutter: the Clutter tab ([categories-tab.md](categories-tab.md)), tuned on the developer
       page `dev-clutter.html`. Next steps and later milestones in [cleanup-roadmap.md](cleanup-roadmap.md)

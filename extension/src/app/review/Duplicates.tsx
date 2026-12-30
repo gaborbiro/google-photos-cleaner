@@ -1,12 +1,13 @@
 // The Duplicates review in the review tab: status lines that scroll away, a pinned action bar,
 // one group at a time, the viewer and toasts. All state and texts come from DuplicatesReview.
 
-import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { gridKey } from '../duplicates/keys';
 import type { QueueProblemsModel } from '../duplicates/queueProblems';
 import type { RatingCardModel } from '../shared/ratingCardModel';
 import { DuplicatesReview, type DuplicatesView, type TileView } from '../duplicates/reviewModel';
 import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
+import type { MilestoneView, ProgressView } from '../duplicates/monthProgress';
 import type { TrashQueueStatus } from '../duplicates/trash';
 import { onJobsChanged } from '../shared/store';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
@@ -90,7 +91,52 @@ function Tile({ tile, focusPulse, review, stats }: { tile: TileView; focusPulse:
   );
 }
 
-function Status({ view, account, protection, openScan }: { view: DuplicatesView; account: string; protection: ProtectionView | null; openScan: () => void }) {
+/** The years and the months of one of them: what is clean, what is left, and where to go next. */
+function Months({ progress, review }: { progress: ProgressView; review: DuplicatesReview }) {
+  return (
+    <div className="months">
+      <div className="months-years">
+        {progress.years.map((y) => (
+          <button key={y.key} tabIndex={-1} className={`month-chip${y.clean ? ' clean' : ''}${y.shown ? ' shown' : ''}`} title={y.title} aria-label={y.title} aria-pressed={y.shown} onClick={() => review.showYear(y.key)}>
+            {y.label} <span className="month-badge">{y.badge}</span>
+          </button>
+        ))}
+      </div>
+      {progress.yearText && <span className="muted status-note">{progress.yearText}</span>}
+      <div className="months-row">
+        {progress.months.map((m) => (
+          <button key={m.key} tabIndex={-1} className={`month-chip ${m.state}${m.current ? ' current' : ''}`} title={m.title} aria-label={m.title} aria-current={m.current || undefined} disabled={m.state !== 'to-go'} onClick={() => review.openMonth(m.key)}>
+            {m.label} <span className="month-badge">{m.badge}</span>
+          </button>
+        ))}
+      </div>
+      {progress.sinceText && <span className="status-note months-since">{progress.sinceText}</span>}
+    </div>
+  );
+}
+
+/** How many sparks fly for each: a year is a bigger thing than a month. */
+const SPARKS = { month: 16, year: 36, all: 36 } as const;
+
+/** A month or a year was finished: in place of the next group, until Enter. */
+function MilestoneCard({ milestone, review }: { milestone: MilestoneView; review: DuplicatesReview }) {
+  const sparks = SPARKS[milestone.kind];
+  return (
+    <section className={`milestone milestone-${milestone.kind}`} role="status">
+      <div className="milestone-mark" aria-hidden="true">
+        ✓
+        <span className="sparkles">
+          {Array.from({ length: sparks }, (_, i) => <span key={i} className="spark" style={{ '--a': `${(i * 360) / sparks}deg`, '--d': `${90 + (i % 3) * 45}px`, animationDelay: `${(i % 4) * 0.12}s` } as CSSProperties} />)}
+        </span>
+      </div>
+      <h2>{milestone.title}</h2>
+      {milestone.lines.map((line) => <p key={line}>{line}</p>)}
+      {milestone.buttonText && <button tabIndex={-1} className="primary" onClick={() => review.carryOn()}><kbd>Enter</kbd> · {milestone.buttonText}</button>}
+    </section>
+  );
+}
+
+function Status({ view, review, account, protection, openScan }: { view: DuplicatesView; review: DuplicatesReview; account: string; protection: ProtectionView | null; openScan: () => void }) {
   return (
     <section className="collapsing status-lines">
       {/* Why nothing can be reviewed yet (in the place of the counts), or why nothing can be trashed yet. */}
@@ -100,7 +146,8 @@ function Status({ view, account, protection, openScan }: { view: DuplicatesView;
           <button onClick={openScan}>Open Scan</button>
         </div>
       )}
-      {view.groupsText && <strong>{view.groupsText}</strong>}
+      {view.progress && <Months progress={view.progress} review={review} />}
+      {view.groupsText && <span className="muted status-note">{view.groupsText}</span>}
       {/* What counts as a duplicate, on request. */}
       {view.groupsText && <ToggleNote label="How are duplicates found?" text={view.ruleText} />}
       <StillLooking text={view.stillLookingText} />
@@ -188,10 +235,20 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
       const target = e.target as HTMLElement;
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
-      <Status view={view} account={account} protection={protection} openScan={openScan} />
+      <Status view={view} review={review} account={account} protection={protection} openScan={openScan} />
       <div className="duplicates-body">
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}
+          {/* The month being reviewed, in sight while a long group is scrolled. */}
+          {view.progress?.goal && (
+            <div className="month-goal">
+              <strong>{view.progress.goal.title}</strong>
+              <span className="muted">{view.progress.goal.countText}</span>
+              <span className="month-track" role="progressbar" aria-label={view.progress.goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress.goal.percent}>
+                <span className="fill" style={{ width: `${view.progress.goal.percent}%` }} />
+              </span>
+            </div>
+          )}
           {/* One row: the group's selection (and what is being done), the buttons, and the photo size at the far end. */}
           <div className="bar-row">
             {view.group && <div className="selection">{view.group.selectionText}</div>}
@@ -223,6 +280,7 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
         </section>
         {view.loadingText && <p className="working" role="status"><span className="spinner-inline" />{view.loadingText}</p>}
         {view.emptyText && <p className="muted">{view.emptyText}</p>}
+        {view.milestone && <MilestoneCard milestone={view.milestone} review={review} />}
         {view.group && (
           <section className="group" ref={card}>
             <div className="tiles" ref={grid}>

@@ -18,11 +18,16 @@ data class ReviewQueue(
     val deferredIds: Set<String>,
     val totalGroups: Int,
     val decidedGroups: Int,
+    /** When each decided group was taken (its newest photo), for how far each month is reviewed. */
+    val decidedTakenAtMs: List<Long>,
     /** When the photos were last analysed for duplicates; null before the first analysis. */
     val analysedAtMs: Long?,
     /** Photos in the library scan that have been analysed for duplicates, and those not (yet). */
     val photosAnalysed: Int,
     val photosNotAnalysed: Int,
+    /** When each of those photos was taken. */
+    val analysedTakenAtMs: List<Long>,
+    val notAnalysedTakenAtMs: List<Long>,
     /** What counts as a duplicate: similarity threshold and time window. */
     val settings: GroupingSettings,
 )
@@ -56,16 +61,21 @@ object ReviewQueues {
         val deferredGroups = result.groups.filter { it.id in deferred }
             .mapNotNull { it.withoutApproved(approved) }
             .map { it.markReviewed(reviewed) }
+        // Every group not waiting: also one whose photos were all decided on in groups put together otherwise since.
+        val waiting = (undecided + deferredGroups).map { it.id }.toSet()
+        val decided = result.groups.filter { it.id !in waiting }
         return ReviewQueue(
             blocked = result.blocked,
             pending = undecided + deferredGroups,
             deferredIds = deferred,
             totalGroups = result.groups.size,
-            // Every group not waiting: also one whose photos were all decided on in groups put together otherwise since.
-            decidedGroups = result.groups.size - undecided.size - deferredGroups.size,
+            decidedGroups = decided.size,
+            decidedTakenAtMs = decided.map { it.takenAtMs },
             analysedAtMs = result.analysedAtMs,
             photosAnalysed = result.photosCompared,
             photosNotAnalysed = result.photosWithoutEmbedding,
+            analysedTakenAtMs = result.comparedTakenAtMs,
+            notAnalysedTakenAtMs = result.withoutEmbeddingTakenAtMs,
             settings = result.settings,
         )
     }

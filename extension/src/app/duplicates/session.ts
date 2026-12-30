@@ -17,6 +17,7 @@ import { sharedTrashPause, type TrashPause } from './trashPause';
 import { BUILT_VERSION } from '../shared/version';
 import { asFinished } from '../scan/report';
 import { DELETED_FOR_GOOD_SHOWN_MS, type TrashQueueProblems } from './queueProblems';
+import { browserDoneMemory } from './monthProgress';
 import type { LoadedQueue, ReviewDeps } from './reviewModel';
 import { IndexedDbReviewStore, type TrashJob } from './reviewStore';
 import { groupingSettings, reviewQueue, type AnalysedPhoto, type ReviewQueue } from './rules';
@@ -141,6 +142,7 @@ export function reviewDeps(account: string, stores: DuplicatesStores = sharedSto
     preview: timedPreview('duplicates', (thumbUrl, sizePx) => previewDataUrl(account, thumbUrl, sizePx)),
     groupsLeft: async (count) => stores.review.saveSummary({ account, groupsToReview: count, atMs: now(), protection: await stores.preferences.protection(account) }),
     sizeMemory: browserSizeMemory('photo-cleaner.duplicates-photo-size'),
+    doneMemory: browserDoneMemory(account),
   };
 }
 

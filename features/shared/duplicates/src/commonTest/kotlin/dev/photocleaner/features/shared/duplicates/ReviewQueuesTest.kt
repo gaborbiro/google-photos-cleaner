@@ -56,6 +56,19 @@ class ReviewQueuesTest {
     }
 
     @Test
+    fun says_when_decided_groups_and_photos_were_taken_so_each_month_can_be_followed() {
+        val before = queue("a", "b", "c")
+        assertEquals(emptyList(), before.decidedTakenAtMs)
+        assertEquals(listOf(1_000L, 3_000L, 5_000L), before.analysedTakenAtMs)
+        assertEquals(emptyList(), before.notAnalysedTakenAtMs)
+        // Skipping decides nothing.
+        decide(before.pending.single(), DecisionKind.DEFERRED)
+        assertEquals(emptyList(), queue("a", "b", "c").decidedTakenAtMs)
+        decide(before.pending.single(), DecisionKind.KEPT)
+        assertEquals(listOf(5_000L), queue("a", "b", "c").decidedTakenAtMs) // its newest photo
+    }
+
+    @Test
     fun a_fresh_group_marks_nothing_as_decided_before() {
         val group = queue("a", "b", "c").pending.single()
         assertTrue(group.members.none { it.previouslyReviewed })

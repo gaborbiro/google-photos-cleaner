@@ -8,6 +8,7 @@ import { PhotoSize, type SizeMemory, type SizeStep } from '../shared/photoSize';
 import { ViewRotations } from '../shared/viewRotation';
 import { markStateOf, type MarkState } from '../shared/gridSelection';
 import type { StoredDecision } from './reviewStore';
+import { goalText, isFactoryDate, monthOf, MonthProgress, type DoneMemory, type Milestone, type MilestoneView, type MonthKey, type ProgressView, type YearKey } from './monthProgress';
 import { decisionItems, type Blocked, type DecisionKind, type DuplicateGroup, type GroupMember, type ReviewQueue } from './rules';
 import type { TrashQueueStatus } from './trash';
 import type { SimilarityBreaks } from '../ai/model';
@@ -61,6 +62,8 @@ export interface ReviewDeps {
   groupsLeft(count: number): Promise<void>;
   /** Where the chosen photo size is remembered. */
   sizeMemory: SizeMemory;
+  /** How many groups of each month were reviewed, remembered after their photos have left the library. */
+  doneMemory: DoneMemory;
 }
 
 /** The photo sizes − and + step through; 300 px at first. */
@@ -155,6 +158,10 @@ export interface DuplicatesView {
   tilePx: number;
   canShrink: boolean;
   canGrow: boolean;
+  /** The month being reviewed, and every year and month with how clean it is; null while there is nothing to say yet. */
+  progress: ProgressView | null;
+  /** A month or a year was just finished: shown in place of the next group until the user carries on. */
+  milestone: MilestoneView | null;
   group: GroupView | null;
   notice: Notice | null;
   viewer: ViewerView | null;
@@ -186,9 +193,8 @@ export const LAST_COPY_NOTE = 'It’s the last copy left of this moment.';
 /** Made once: making one for every photo at every redraw took most of the time of showing a long run of shots. */
 const PHOTO_TIME = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/** Factory-default camera dates (1 Jan 1970 and 1 Jan 1980) are not when a photo was taken. */
 function photoTime(ms: number): string {
-  if ([0, 315_532_800_000].some((d) => Math.abs(ms - d) <= 14 * 3_600_000)) return 'Date unknown';
+  if (isFactoryDate(ms)) return 'Date unknown';
   return PHOTO_TIME.format(ms);
 }
 
@@ -249,6 +255,11 @@ export class DuplicatesReview {
   private deferredIds = new Set<string>();
   private totalGroups = 0;
   private decidedGroups = 0;
+  /** Which months are reviewed, and in what order the groups come (monthProgress.ts). */
+  private readonly months: MonthProgress;
+  private milestone: Milestone | null = null;
+  /** The year whose months are listed; null: the one being reviewed. */
+  private yearShown: YearKey | null = null;
   private blocked: LoadedQueue['blocked'] = null;
   private problem: string | null = null;
   private loaded = false;
@@ -298,6 +309,7 @@ export class DuplicatesReview {
 
   constructor(private readonly deps: ReviewDeps) {
     this.size = new PhotoSize(TILE_SIZES, DEFAULT_SIZE, deps.sizeMemory);
+    this.months = new MonthProgress(deps.doneMemory);
     this.current = this.view();
   }
 
@@ -360,7 +372,7 @@ export class DuplicatesReview {
   /**
    * The analysis went on since the groups were built, while this tab is open: they are built again, quietly (no
    * "Updating the groups…"), so the newest photos' duplicates show before the analysis ends (the user, 2026-12-27).
-   * Groups run newest first, as the analysis does, so the new ones join the end and the one on screen stays. Before
+   * Months run newest first, as the analysis does, so the new ones mostly join the end; the one on screen stays. Before
    * the tab first builds there is nothing to rebuild: its own first build reads what is analysed by then.
    */
   analysisGrew(): void {
@@ -406,7 +418,7 @@ export class DuplicatesReview {
   }
 
   private async reload(): Promise<void> {
-    const shownBefore = this.pending[0]?.id;
+    const before = this.pending[0] ?? null;
     let queue: LoadedQueue;
     const reuseAnalysis = !this.analysisChanged;
     this.analysisChanged = false;
@@ -421,16 +433,25 @@ export class DuplicatesReview {
       return;
     }
     this.problem = null;
-    this.pending = [...queue.pending];
+    this.deferredIds = new Set(queue.deferredIds);
+    this.months.loaded(queue);
+    // The month being reviewed goes on, with the group on screen first, also when it gained or lost a photo meanwhile.
+    this.pending = this.months.inOrder(queue.pending, this.deferredIds, before && monthOf(before.takenAtMs));
+    if (before) {
+      const keys = new Set(before.members.map((m) => m.mediaKey));
+      const same = this.pending.findIndex((g) => g.id === before.id);
+      this.bringFirst(same >= 0 ? same : this.pending.findIndex((g) => g.members.some((m) => keys.has(m.mediaKey))));
+    }
+    // New duplicates may have turned up in what was just finished.
+    if (this.milestone && (queue.blocked || !this.months.stands(this.milestone, this.pending))) this.milestone = null;
     // The groups in memory may have changed (e.g. a new photo joined one): undo goes through the saved data now.
     this.decided = [];
     // Coming back to the same group (e.g. returning to the tab) keeps the place in it.
-    if (this.pending[0]?.id !== shownBefore) this.resetFocus();
+    if (this.pending[0]?.id !== before?.id) this.resetFocus();
     const last = Math.max(0, (this.pending[0]?.members.length ?? 1) - 1);
     this.focusedIndex = Math.min(this.focusedIndex, last);
     for (const index of this.outlined) if (index > last) this.outlined.delete(index);
     if (this.outlined.size === 0) this.outlineOnly(this.focusedIndex);
-    this.deferredIds = new Set(queue.deferredIds);
     this.totalGroups = queue.totalGroups;
     this.decidedGroups = queue.decidedGroups;
     this.blocked = queue.blocked;
@@ -444,6 +465,11 @@ export class DuplicatesReview {
     if (!queue.blocked) this.reportGroupsLeft();
     this.publish();
     this.preload();
+  }
+
+  /** The group at [index] of those waiting comes first; nothing changes for -1. */
+  private bringFirst(index: number): void {
+    if (index > 0) this.pending.unshift(...this.pending.splice(index, 1));
   }
 
   private reportGroupsLeft(): void {
@@ -551,10 +577,50 @@ export class DuplicatesReview {
     this.publish();
   }
 
+  /** The group on screen: none while a milestone is in its place. */
+  private shown(): DuplicateGroup | null {
+    return this.milestone ? null : this.pending[0] ?? null;
+  }
+
+  // --- months ---
+
+  /** Enter, Space or the button on a milestone: on to the next group. True when there was a milestone to leave. */
+  carryOn(): boolean {
+    if (!this.milestone) return false;
+    if (this.pending.length > 0) {
+      this.milestone = null;
+      this.notice = null;
+      this.publish();
+    }
+    return true;
+  }
+
+  /** A month was clicked: its groups come next, its skipped ones when nothing else is left in it. */
+  openMonth(month: MonthKey): void {
+    if (this.busy || !this.pending.some((g) => monthOf(g.takenAtMs) === month)) return;
+    this.pending = this.months.inOrder(this.pending, this.deferredIds, month);
+    this.milestone = null;
+    this.keptNote = null;
+    this.notice = null;
+    this.yearShown = null;
+    this.resetFocus();
+    this.publish();
+    this.preload();
+  }
+
+  /** A year was clicked: its months are listed. */
+  showYear(year: YearKey): void {
+    this.yearShown = year;
+    this.publish();
+  }
+
   /** The group on screen; when there is none, says why, so a key press is not met with silence. */
   private currentOrSay(): DuplicateGroup | null {
-    const group = this.pending[0] ?? null;
-    if (group === null) {
+    const group = this.shown();
+    if (group === null && this.milestone && this.pending[0]) {
+      // Pressing D quickly must not decide on a group not seen yet.
+      this.sayAndPublish(`Press Enter to carry on with ${goalText(monthOf(this.pending[0].takenAtMs))}.`, 'neutral');
+    } else if (group === null) {
       this.say(!this.loaded ? 'The duplicate groups are still loading.' : this.blocked ? BLOCKED_TEXT[this.blocked] : 'No groups left to review.', 'caution');
       this.publish();
     }
@@ -614,7 +680,7 @@ export class DuplicatesReview {
    * range, again without changing trash marks.
    */
   tileClicked(mediaKey: MediaKey, shift = false, additive = false): void {
-    const group = this.pending[0];
+    const group = this.shown();
     if (!group) return;
     const index = group.members.findIndex((m) => m.mediaKey === mediaKey);
     if (index < 0) return;
@@ -655,7 +721,7 @@ export class DuplicatesReview {
   }
 
   private toggleOrExplain(mediaKey: MediaKey): void {
-    const group = this.pending[0];
+    const group = this.shown();
     if (!group) return;
     const member = group.members.find((m) => m.mediaKey === mediaKey)!;
     this.keptNote = null;
@@ -670,6 +736,7 @@ export class DuplicatesReview {
    * of them that can go, or, when they all are already, keep them all.
    */
   toggleFocused(): void {
+    if (this.carryOn()) return;
     const group = this.currentOrSay();
     if (!group) return;
     const members = group.members.filter((_, index) => this.outlined.has(index));
@@ -754,7 +821,11 @@ export class DuplicatesReview {
         this.deferredIds.add(group.id);
       } else {
         this.decidedGroups++;
+        this.months.decided(group);
+        this.milestone = this.months.finishedBy(group, this.pending);
       }
+      // The months listed follow the review.
+      this.yearShown = null;
       // The next group appearing is the feedback; a message about the old one would mislead.
       this.notice = null;
       this.reportGroupsLeft();
@@ -788,14 +859,18 @@ export class DuplicatesReview {
           if (!local.wasDeferred) this.deferredIds.delete(local.group.id);
         } else {
           this.decidedGroups--;
+          this.months.undone(local.group);
         }
         this.pending.unshift(local.group);
         this.reportGroupsLeft();
       } else {
         await this.reload();
         const index = this.pending.findIndex((g) => g.id === undone.groupId);
-        if (index > 0) this.pending.unshift(...this.pending.splice(index, 1));
+        this.bringFirst(index);
+        if (index >= 0 && undone.kind !== 'DEFERRED') this.months.undone(this.pending[0]!);
       }
+      this.milestone = null;
+      this.yearShown = null;
       if (undone.kind === 'APPROVED') this.selections.set(undone.groupId, new Set(undone.items.map((i) => i.mediaKey)));
       this.resetFocus();
       const texts: Record<DecisionKind, string> = {
@@ -838,13 +913,14 @@ export class DuplicatesReview {
 
   /** Enter: view the focused photo large. */
   openFocused(): void {
+    if (this.carryOn()) return;
     const group = this.currentOrSay();
     const member = group?.members[this.focusedIndex];
     if (member) this.openViewer(member.mediaKey);
   }
 
   openViewer(mediaKey: MediaKey): void {
-    const group = this.pending[0];
+    const group = this.shown();
     const index = group?.members.findIndex((m) => m.mediaKey === mediaKey) ?? -1;
     if (!group || index < 0) return;
     this.viewerIndex = index;
@@ -853,7 +929,7 @@ export class DuplicatesReview {
   }
 
   viewerStep(delta: number): void {
-    const group = this.pending[0];
+    const group = this.shown();
     if (!group || this.viewerIndex === null) return;
     this.viewerIndex = Math.min(Math.max(this.viewerIndex + delta, 0), group.members.length - 1);
     this.loadLarge(group);
@@ -870,13 +946,13 @@ export class DuplicatesReview {
   }
 
   viewerToggle(): void {
-    const member = this.viewerIndex === null ? undefined : this.pending[0]?.members[this.viewerIndex];
+    const member = this.viewerIndex === null ? undefined : this.shown()?.members[this.viewerIndex];
     if (member) this.toggleOrExplain(member.mediaKey);
   }
 
   /** R and the rotate buttons: the photo shown a quarter turn clockwise (1) or back (−1), for viewing only. */
   viewerRotate(delta: 1 | -1): void {
-    const member = this.viewerIndex === null ? undefined : this.pending[0]?.members[this.viewerIndex];
+    const member = this.viewerIndex === null ? undefined : this.shown()?.members[this.viewerIndex];
     if (!member) return;
     this.rotations.turn(member.mediaKey, delta);
     this.publish();
@@ -906,7 +982,7 @@ export class DuplicatesReview {
   // --- what the screen shows ---
 
   view(): DuplicatesView {
-    const group = this.pending[0] ?? null;
+    const group = this.shown();
     const loaded = this.loaded;
     return {
       // From the moment the tab opens (also while the saved jobs are still being read) until the first groups are ready.
@@ -931,7 +1007,7 @@ export class DuplicatesReview {
           'Resume the scan from the Scan tab whenever you like.'
         : null,
       blockedText: this.blocked ? BLOCKED_TEXT[this.blocked] : null,
-      emptyText: loaded && this.blocked === null && group === null ? 'No groups left to review.' : null,
+      emptyText: loaded && this.blocked === null && group === null && this.milestone === null ? 'No groups left to review.' : null,
       problemText: this.problem,
       queueText: this.queueText(),
       // A stopped queue says why among its problems, in the shared words for Google's changed answers.
@@ -940,6 +1016,8 @@ export class DuplicatesReview {
       tilePx: this.size.current.tilePx,
       canShrink: this.size.canShrink,
       canGrow: this.size.canGrow,
+      progress: loaded && this.blocked === null ? this.months.view(this.pending, this.deferredIds, this.milestone ? null : group, this.yearShown) : null,
+      milestone: this.milestone ? this.months.milestoneView(this.milestone, this.pending) : null,
       group: group ? this.groupView(group) : null,
       markState: group ? markStateOf(group.members.filter((m, index) => this.outlined.has(index) && m.selectable).map((m) => m.mediaKey), this.selectionOf(group)) : null,
       notice: this.notice,

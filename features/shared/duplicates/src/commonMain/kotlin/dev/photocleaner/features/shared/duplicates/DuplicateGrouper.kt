@@ -35,7 +35,7 @@ object DuplicateGrouper {
         settings: GroupingSettings,
         screenshots: Set<String> = emptySet(),
     ): DuplicateGroupsResult {
-        fun blocked(reason: GroupsBlocked) = DuplicateGroupsResult(reason, emptyList(), 0, 0, null, settings)
+        fun blocked(reason: GroupsBlocked) = DuplicateGroupsResult(reason, emptyList(), 0, 0, emptyList(), emptyList(), null, settings)
         classification ?: return blocked(GroupsBlocked.NOT_SCANNED)
         val coverage = classification.report.coverage
         when {
@@ -66,6 +66,8 @@ object DuplicateGrouper {
             groups = Grouping(candidates, settings).groups().sortedByDescending { it.takenAtMs },
             photosCompared = candidates.size,
             photosWithoutEmbedding = photos.size - candidates.size,
+            comparedTakenAtMs = candidates.map { it.facts.item.takenAtMs },
+            withoutEmbeddingTakenAtMs = photos.filter { it.item.mediaKey !in analyses }.map { it.item.takenAtMs },
             analysedAtMs = photos.mapNotNull { analyses[it.item.mediaKey]?.analysedAtMs }.maxOrNull(),
             settings = settings,
         )

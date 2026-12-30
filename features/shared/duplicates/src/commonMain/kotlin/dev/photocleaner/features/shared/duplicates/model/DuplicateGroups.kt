@@ -97,6 +97,9 @@ data class DuplicateGroupsResult(
     val groups: List<DuplicateGroup>,
     val photosCompared: Int,
     val photosWithoutEmbedding: Int,
+    /** When each photo compared was taken, and each one not analysed yet: how far each month has been looked at. */
+    val comparedTakenAtMs: List<Long>,
+    val withoutEmbeddingTakenAtMs: List<Long>,
     /** When the most recently analysed photo was analysed; null when none is. */
     val analysedAtMs: Long?,
     /** The rules the groups were built with, so the screen can say what counts as a duplicate. */

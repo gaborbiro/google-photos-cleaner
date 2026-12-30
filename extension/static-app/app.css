@@ -445,6 +445,32 @@ button.tab.reveal-categories .spark { animation-delay: 0.5s; }
 .duplicates, .search { display: flex; flex-direction: column; }
 .duplicates-body, .search-body { min-height: 100vh; display: flex; flex-direction: column; gap: var(--space-6); }
 .status-lines { display: flex; flex-direction: column; gap: var(--space-2); padding: 18px 0 6px; }
+/* Duplicates by month: the years, then the months of one of them; what is clean is green (duplicates/monthProgress.ts). */
+.months { display: flex; flex-direction: column; gap: var(--space-2); }
+.months-years, .months-row { display: flex; flex-wrap: wrap; gap: 6px; }
+button.month-chip { min-height: 30px; padding: 2px 10px; font-size: 13px; font-weight: 400; border-radius: 15px; background: transparent; }
+button.month-chip:disabled { opacity: 1; }
+button.month-chip .month-badge { color: var(--pc-muted); font-variant-numeric: tabular-nums; }
+button.month-chip.clean { border-color: color-mix(in srgb, var(--pc-keep) 45%, transparent); }
+button.month-chip.clean .month-badge { color: var(--pc-keep); font-weight: 700; }
+button.month-chip.not-ready { color: var(--pc-muted); border-style: dashed; }
+button.month-chip.shown, button.month-chip.current { border-color: var(--pc-accent); font-weight: 700; background: color-mix(in srgb, var(--pc-accent) 12%, transparent); }
+.months-since { color: var(--pc-keep); }
+.month-goal { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.month-track { flex: 1 1 120px; max-width: 320px; height: 6px; border-radius: 3px; background: var(--pc-border); overflow: hidden; }
+.month-track .fill { display: block; height: 100%; border-radius: 3px; background: var(--pc-keep); transition: width 0.4s ease; }
+/* A month or a year finished: a tick bursts in with sparks around it. A year's is larger, with more of them. */
+.milestone { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: 72px var(--space-4) var(--space-8); text-align: center; }
+.milestone h2 { font-size: 26px; line-height: 34px; }
+.milestone button { margin-top: var(--space-3); }
+.milestone-mark {
+  position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; margin-bottom: var(--space-3);
+  background: var(--pc-keep); color: var(--pc-bg); font-size: 38px; font-weight: 700; animation: tab-burst 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.milestone-year .milestone-mark, .milestone-all .milestone-mark { width: 112px; height: 112px; font-size: 60px; }
+.milestone-year h2, .milestone-all h2 { font-size: 36px; line-height: 44px; }
+.milestone .spark { animation-duration: 1.6s; }
+.milestone-year .spark, .milestone-all .spark { animation-duration: 2.2s; animation-iteration-count: 2; width: 11px; height: 11px; }
 /* The small notes of the status lines (the trash queue, how duplicates are found, photos not analysed yet) share one size. */
 .status-note { font-size: 13px; font-weight: 400; margin: 0; }
 button.toggle-note { display: inline-flex; align-items: center; gap: var(--space-2); width: fit-content; min-height: 0; padding: 0; border: none; background: transparent; color: var(--pc-muted); font-size: 13px; font-weight: 400; }

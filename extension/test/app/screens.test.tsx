@@ -677,6 +677,25 @@ describe('clicks and keys reach what they should', () => {
     expect(requests('app-wake-engine')).toHaveLength(2);
   });
 
+  it('Duplicates: finishing a month shows it is clean, with the months and the year; Enter goes on to the next', async () => {
+    const root = await duplicatesShown();
+    const shown = (selector: string) => root.querySelector<HTMLElement>(`.duplicates:not([hidden]) ${selector}`);
+    expect(shown('.month-goal')!.textContent).toContain('0 of 1 group · 1 to go');
+    expect(shown('.month-chip.current')!.getAttribute('aria-label')).toContain('1 group to go');
+    shown('.months-row .month-chip.current')!.click(); // the month shown already: its group stays
+    shown('.months-years .month-chip')!.click();
+    expect(dupTiles(root)).toHaveLength(3);
+    press('k');
+    await vi.waitFor(() => expect(shown('.milestone')?.textContent).toContain('All your duplicates are reviewed!'));
+    expect(shown('.months-row .month-badge')!.textContent).toBe('✓');
+    expect(shown('.month-goal')).toBeNull();
+    press('Enter'); // nothing is left to go on to
+    expect(shown('.milestone')).not.toBeNull();
+    press('z');
+    await vi.waitFor(() => expect(dupTiles(root)).toHaveLength(3));
+    expect(shown('.milestone')).toBeNull();
+  });
+
   it('Duplicates: K and the K · Keep these button keep the group, the S · Skip button skips, the Z · Undo button undoes; F does nothing', async () => {
     const root = await duplicatesShown();
     press('f'); // was Keep all, until Keep became K in every tab (the user, 2026-12-08)

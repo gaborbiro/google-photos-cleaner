@@ -115,9 +115,12 @@ fun reviewQueueJson(
             "deferredIds" to queue.deferredIds.toTypedArray(),
             "totalGroups" to queue.totalGroups,
             "decidedGroups" to queue.decidedGroups,
+            "decidedTakenAtMs" to queue.decidedTakenAtMs.toJsNumbers(),
             "analysedAtMs" to queue.analysedAtMs?.toDouble(),
             "photosAnalysed" to queue.photosAnalysed,
             "photosNotAnalysed" to queue.photosNotAnalysed,
+            "analysedTakenAtMs" to queue.analysedTakenAtMs.toJsNumbers(),
+            "notAnalysedTakenAtMs" to queue.notAnalysedTakenAtMs.toJsNumbers(),
             "settings" to JsJson.obj("threshold" to queue.settings.threshold, "windowMs" to queue.settings.windowMs.toDouble()),
         ),
     )
@@ -134,6 +137,8 @@ fun calibrationReportJson(labelledJson: String, tokenBudget: Int): String {
     }
     return JSON.stringify(reportToJs(CalibrationReports.report(tokenBudget, labelled)))
 }
+
+private fun List<Long>.toJsNumbers(): Array<Double> = map { it.toDouble() }.toTypedArray()
 
 private fun groupToJs(group: DuplicateGroup): dynamic {
     val selectable = group.selectableMembers().map { it.photo.item.mediaKey }.toSet()
