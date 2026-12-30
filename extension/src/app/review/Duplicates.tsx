@@ -10,6 +10,8 @@ import { trashQueueProblems, trashQueueStatus } from '../duplicates/session';
 import { MONTH_HEADS, type MilestoneView, type MonthView, type ProgressView } from '../duplicates/monthProgress';
 import type { TrashQueueStatus } from '../duplicates/trash';
 import { onJobsChanged } from '../shared/store';
+import type { HistoryLine, TrashHistoryView } from '../duplicates/trashHistory';
+import { HistoryIcon } from '../ui/HistoryIcon';
 import { frameOf, ScrollFrame } from '../ui/scrollFrames';
 import { MarkBox, SizeButtons, StillLooking, ToggleNote, tileSizeStyle, Toast, useFocusFeedback, usePinnedHeight, useWorkbenchKeys, Viewer } from '../ui/Workbench';
 import type { ProtectionView } from '../shared/jobView';
@@ -99,16 +101,86 @@ function MapMonth({ month, review }: { month: MonthView; review: DuplicatesRevie
     : <span className={look} title={month.title} aria-label={month.title} role="img">{month.badge}</span>;
 }
 
-/** The button that opens the map of the whole library, a row per year: what is left in each month, and where to go next. */
-function MonthPicker({ progress, open, review }: { progress: ProgressView; open: boolean; review: DuplicatesReview }) {
+/** Esc closes what is [open] over the photos. */
+function useEscape(open: boolean, close: () => void): void {
+  const latest = useRef(close);
+  latest.current = close;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') review.showMonths(false);
+      if (e.key === 'Escape') latest.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, review]);
+  }, [open]);
+}
+
+function RestoreButton({ line, review }: { line: HistoryLine; review: DuplicatesReview }) {
+  return <button tabIndex={-1} aria-label={`${line.restoreText}: ${line.name}`} onClick={() => review.askRestore(line.key)}>{line.restoreText}</button>;
+}
+
+/** The clock at the far right, and under it what was trashed here, by month and year, each with Restore. */
+function TrashHistory({ history, review }: { history: TrashHistoryView; review: DuplicatesReview }) {
+  const close = () => review.showHistory(false);
+  useEscape(history.open, close);
+  return (
+    <div className="trash-history">
+      <button className={history.open ? 'history-button open' : 'history-button'} tabIndex={-1} aria-expanded={history.open} aria-haspopup="dialog" aria-label={history.title} title={history.tooltip}
+        onClick={() => review.showHistory(!history.open)}><HistoryIcon /></button>
+      {history.open && (
+        <>
+          <div className="month-map-away" onClick={(e) => { e.stopPropagation(); close(); }} />
+          <section className="history-panel" role="dialog" aria-label={history.title}>
+            <div className="history-panel-head">
+              <strong>{history.title}</strong>
+              <span className="muted">{history.countText}</span>
+              <button tabIndex={-1} className="ghost" title="Close" aria-label={`Close ${history.title}`} onClick={close}>×</button>
+            </div>
+            {history.confirm ? (
+              <>
+                <p>{history.confirm.text}</p>
+                <div className="buttons">
+                  <button tabIndex={-1} className="primary" onClick={() => review.confirmRestore()}>{history.confirm.buttonText}</button>
+                  <button tabIndex={-1} onClick={() => review.cancelRestore()}>Cancel</button>
+                </div>
+              </>
+            ) : (
+              <div className="history-lines">
+                {history.years.map((y) => (
+                  <Fragment key={y.key}>
+                    <div className="history-line">
+                      <button className="history-year" tabIndex={-1} aria-expanded={y.open} onClick={() => review.toggleHistoryYear(y.key)}>{y.open ? '▾' : '▸'} {y.name}</button>
+                      <span className="muted">{y.text}</span>
+                      <RestoreButton line={y} review={review} />
+                    </div>
+                    {y.months.map((m) => (
+                      <div key={m.key} className="history-line month">
+                        <span>{m.name}</span>
+                        <span className="muted">{m.text}</span>
+                        <RestoreButton line={m} review={review} />
+                      </div>
+                    ))}
+                  </Fragment>
+                ))}
+                {history.noDate && (
+                  <div className="history-line">
+                    <span>{history.noDate.name}</span>
+                    <span className="muted">{history.noDate.text}</span>
+                    <RestoreButton line={history.noDate} review={review} />
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The button that opens the map of the whole library, a row per year: what is left in each month, and where to go next. */
+function MonthPicker({ progress, open, review }: { progress: ProgressView; open: boolean; review: DuplicatesReview }) {
+  useEscape(open, () => review.showMonths(false));
   return (
     <div className="month-picker">
       <button className="small month-picker-button" title="Go to another month" tabIndex={-1} aria-expanded={open} aria-haspopup="dialog" onClick={() => review.showMonths(!open)}>{progress.pickerText} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
@@ -223,11 +295,15 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
 }) {
   const view = useSyncExternalStore(review.subscribe, review.getView);
   useEffect(() => { review.setUsageActive(active); return () => review.setUsageActive(false); }, [review, active]);
-  // Leaving the tab closes the map of months.
-  useEffect(() => { if (!active) review.showMonths(false); }, [review, active]);
+  // Leaving the tab closes the map of months and what was trashed.
+  useEffect(() => {
+    if (active) return;
+    review.showMonths(false);
+    review.showHistory(false);
+  }, [review, active]);
   useWorkbenchKeys({
-    // Behind the open map no key decides on a group.
-    active: active && !view.monthsOpen,
+    // Behind the open map or history no key decides on a group.
+    active: active && !view.monthsOpen && !view.history?.open,
     viewerOpen: view.viewer !== null,
     gridKey,
     onGrid: {
@@ -266,10 +342,10 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}
           {/* The month being reviewed, in sight while a long group is scrolled: its name opens the map of months. */}
-          {view.progress?.canChoose && (
+          {(view.progress?.canChoose || view.history) && (
             <div className="month-goal">
-              <MonthPicker progress={view.progress} open={view.monthsOpen} review={review} />
-              {view.progress.goal && (
+              {view.progress?.canChoose && <MonthPicker progress={view.progress} open={view.monthsOpen} review={review} />}
+              {view.progress?.canChoose && view.progress.goal && (
                 <>
                   <span className="muted">{view.progress.goal.countText}</span>
                   <span className="month-track" role="progressbar" aria-label={view.progress.goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress.goal.percent}>
@@ -277,6 +353,7 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
                   </span>
                 </>
               )}
+              {view.history && <TrashHistory history={view.history} review={review} />}
             </div>
           )}
           {/* One row: the group's selection (and what is being done), the buttons, and the photo size at the far end. */}

@@ -207,6 +207,11 @@ From here on, approving moves photos to Google Photos' trash: use photos you don
    back. Finishing a year's last month is the same but bigger (**2026 is clean!**). With reduced motion on in the system
    nothing moves. A month with a skipped group is not clean. Once the photos are in the trash and new photos were checked for, the
    bar has not gone back.
+4d. **Trashed from Duplicates.** Once something was trashed here, a clock shows at the far right of the month's line. It opens a list by
+   the month the photos were taken, under their year (only the newest unfolded), each with how many photos and until when they can be
+   restored. **Restore** (or **Restore year**) asks first, then brings back everything trashed from there: the photos are in Google Photos
+   again, their groups to review again, and the month loses its ✓. Groups kept with K stay decided. Esc or a click beside it
+   closes the list, and no other key acts behind it.
 5. In a long group scrolled down, the next long group brings its top row into view without opening
    the folded toolbars.
 6. Switch to Scan and back: the groups are still there, not rebuilt.

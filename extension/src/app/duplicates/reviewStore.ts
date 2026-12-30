@@ -74,6 +74,18 @@ export interface ReviewSummary {
   protection: ProtectionChoices;
 }
 
+/** A duplicate group whose photos were approved for the trash, not undone: what restoring it brings back. */
+export interface TrashedGroup {
+  decisionId: number;
+  /** Its newest trashed photo's time; null for groups trashed before that was kept (0.6.18.1). */
+  takenAtMs: number | null;
+  /** How many photos went, or are about to; not those that were refused or failed. */
+  photos: number;
+  atMs: number;
+}
+
+const TRASHED_STATES: ReadonlySet<TrashJobState> = new Set(['QUEUED', 'SENDING', 'UNCERTAIN', 'COMPLETED']);
+
 export class IndexedDbReviewStore {
   private db: Promise<IDBDatabase> | null = null;
   private changes: BroadcastChannel | null = null;
@@ -148,7 +160,7 @@ export class IndexedDbReviewStore {
    * restoring. Returns the decision as it was, or null when there is nothing to undo.
    */
   async undoLast(account: string, atMs: number): Promise<StoredDecision | null> {
-    return this.undo(account, atMs, (active) => active.sort((a, b) => b.id - a.id)[0]);
+    return (await this.undo(account, atMs, (active) => active.sort((a, b) => b.id - a.id).slice(0, 1)))[0] ?? null;
   }
 
   /**
@@ -156,7 +168,29 @@ export class IndexedDbReviewStore {
    * does the newest. Null when it is no longer active (undone already) or isn't [account]'s.
    */
   async undoDecision(account: string, decisionId: number, atMs: number): Promise<StoredDecision | null> {
-    return this.undo(account, atMs, (active) => active.find((d) => d.id === decisionId));
+    return (await this.undoDecisions(account, [decisionId], atMs))[0] ?? null;
+  }
+
+  /** Undoes all of [decisionIds] or, if anything fails, none (a month's Restore in Duplicates). Returns those that were still active. */
+  async undoDecisions(account: string, decisionIds: readonly number[], atMs: number): Promise<StoredDecision[]> {
+    const ids = new Set(decisionIds);
+    return this.undo(account, atMs, (active) => active.filter((d) => ids.has(d.id)));
+  }
+
+  /** Every group of [account] trashed from Duplicates and not undone. */
+  async trashedGroups(account: string): Promise<TrashedGroup[]> {
+    const tx = await this.tx([STORES.decisions, STORES.trashJobs], 'readonly');
+    const [decisions, jobs] = await Promise.all([
+      request(tx.objectStore(STORES.decisions).index('account').getAll(account) as IDBRequest<StoredDecision[]>),
+      request(tx.objectStore(STORES.trashJobs).index('account').getAll(account) as IDBRequest<TrashJob[]>),
+    ]);
+    const byDecision = new Map<number, TrashJob[]>();
+    for (const job of jobs) if (TRASHED_STATES.has(job.state)) byDecision.set(job.decisionId, [...(byDecision.get(job.decisionId) ?? []), job]);
+    return decisions.filter((d) => d.undoneAtMs === null && decisionSource(d.groupId) === 'duplicates' && byDecision.has(d.id)).map((d) => {
+      const trashed = byDecision.get(d.id)!;
+      const times = trashed.flatMap((j) => j.takenAtMs ?? []);
+      return { decisionId: d.id, takenAtMs: times.length > 0 ? Math.max(...times) : null, photos: trashed.length, atMs: d.createdAtMs };
+    });
   }
 
   /** Every decision of [account] whose group id starts with [prefix], undone ones too, newest first, with its jobs' states counted. */
@@ -173,26 +207,31 @@ export class IndexedDbReviewStore {
     }));
   }
 
-  private async undo(account: string, atMs: number, pick: (active: StoredDecision[]) => StoredDecision | undefined): Promise<StoredDecision | null> {
+  private async undo(account: string, atMs: number, pick: (active: StoredDecision[]) => StoredDecision[]): Promise<StoredDecision[]> {
     const tx = await this.tx([STORES.decisions, STORES.trashJobs], 'readwrite');
     const decisions = tx.objectStore(STORES.decisions);
     const all = await request(decisions.index('account').getAll(account) as IDBRequest<StoredDecision[]>);
-    const latest = pick(all.filter((d) => d.undoneAtMs === null));
-    if (!latest) return null;
-    decisions.put({ ...latest, undoneAtMs: atMs });
+    const picked = pick(all.filter((d) => d.undoneAtMs === null));
+    if (picked.length === 0) return [];
     const jobs = tx.objectStore(STORES.trashJobs);
-    let cancelled = false;
-    for (const job of await request(jobs.index('decisionId').getAll(latest.id) as IDBRequest<TrashJob[]>)) {
-      const to: TrashJobState | null =
-        job.state === 'QUEUED' || job.state === 'FAILED' || job.state === 'BLOCKED' ? 'CANCELLED' : job.state === 'COMPLETED' ? 'RESTORE_REQUESTED' : null;
-      if (to) jobs.put({ ...job, state: to, updatedAtMs: atMs });
-      if (to === 'CANCELLED') cancelled = true;
+    const cancelled: StoredDecision[] = [];
+    for (const decision of picked) {
+      decisions.put({ ...decision, undoneAtMs: atMs });
+      let anyCancelled = false;
+      for (const job of await request(jobs.index('decisionId').getAll(decision.id) as IDBRequest<TrashJob[]>)) {
+        const to: TrashJobState | null =
+          job.state === 'QUEUED' || job.state === 'FAILED' || job.state === 'BLOCKED' ? 'CANCELLED' : job.state === 'COMPLETED' ? 'RESTORE_REQUESTED' : null;
+        if (to) jobs.put({ ...job, state: to, updatedAtMs: atMs });
+        if (to === 'CANCELLED') anyCancelled = true;
+      }
+      if (anyCancelled) cancelled.push(decision);
     }
     await committed(tx);
     this.announce(account);
-    emitUsage({ name: 'undo_used', params: { source: decisionSource(latest.groupId) } });
-    if (cancelled) emitUsage({ name: 'trash_result', params: { source: decisionSource(latest.groupId), result: 'cancelled' } }, `decision:${latest.id}:CANCELLED`);
-    return latest;
+    // One press, one undo, however many groups it brings back.
+    emitUsage({ name: 'undo_used', params: { source: decisionSource(picked[0]!.groupId) } });
+    for (const d of cancelled) emitUsage({ name: 'trash_result', params: { source: decisionSource(d.groupId), result: 'cancelled' } }, `decision:${d.id}:CANCELLED`);
+    return picked;
   }
 
   /** The oldest jobs in [states], at most [limit]. */

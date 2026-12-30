@@ -389,6 +389,42 @@ describe('after a quick refresh, trashing rests on the full read its albums come
   });
 });
 
+describe('what was trashed from Duplicates is restored by month', () => {
+  it('lists only Duplicates’ groups; restoring brings the photos back in Google Photos and the group to review', async () => {
+    const { review, search, queuePass, google } = await library();
+    const group = (await review.loadQueue()).pending[0]!;
+    const proposed = group.members.filter((m) => m.role === 'PROPOSED');
+    await review.record(group, 'APPROVED', proposed);
+    await search.sweep([mk('lib-4')]); // Search's trashing is not listed here, nor restored
+    await queuePass();
+    expect(google.trash.size).toBe(3);
+    const [trashed, ...more] = await review.trashedGroups();
+    expect(more).toEqual([]);
+    expect(trashed).toMatchObject({ photos: 2, atMs: NOW, takenAtMs: Math.max(...proposed.map((m) => m.takenAtMs)) });
+    expect((await review.loadQueue()).pending).toEqual([]);
+    expect(await review.restore([trashed!.decisionId])).toHaveLength(1);
+    expect(await review.restore([trashed!.decisionId])).toEqual([]); // once only
+    await queuePass();
+    expect([...google.trash]).toEqual([fakeDedupKey(4)]);
+    expect(await review.trashedGroups()).toEqual([]);
+    expect((await review.loadQueue()).pending.map((g) => g.id)).toEqual([group.id]);
+  });
+
+  it('a photo refused before it was sent is not counted, and one not sent yet is only cancelled', async () => {
+    const { review, stores, queuePass, google } = await library();
+    const group = (await review.loadQueue()).pending[0]!;
+    await review.record(group, 'APPROVED', group.members.filter((m) => m.role === 'PROPOSED'));
+    const [refused] = await stores.review.jobs('account-a', ['QUEUED']);
+    await stores.review.transition(refused!.id, 'QUEUED', 'BLOCKED', 'No longer eligible', NOW);
+    const [trashed] = await review.trashedGroups();
+    expect(trashed!.photos).toBe(1);
+    await review.restore([trashed!.decisionId]);
+    await queuePass();
+    expect(google.trash.size).toBe(0);
+    expect(await stores.review.jobs('account-a', ['CANCELLED'])).toHaveLength(2);
+  });
+});
+
 describe('building the groups again after decisions', () => {
   it('sees the decisions with the fingerprints read last; a full build reads them again', async () => {
     // Reading a large library's fingerprints at each trashing in Clutter or Search froze the review tab for seconds (2026-12-18).

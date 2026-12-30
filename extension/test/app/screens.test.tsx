@@ -712,6 +712,32 @@ describe('clicks and keys reach what they should', () => {
     expect(shown('.milestone')).toBeNull();
   });
 
+  it('Duplicates: the clock lists what was trashed by month; behind it no key decides; Restore asks, then brings the group back', async () => {
+    const root = await duplicatesShown(new Date(2026, 11, 10, 12).getTime());
+    const shown = (selector: string) => root.querySelector<HTMLElement>(`.duplicates:not([hidden]) ${selector}`);
+    expect(shown('.history-button')).toBeNull(); // nothing trashed yet
+    press('d');
+    const clock = await vi.waitFor(() => { const b = shown('.trash-history .history-button'); expect(b).not.toBeNull(); return b!; });
+    clock.click();
+    await vi.waitFor(() => expect(shown('.history-line.month')?.textContent).toMatch(/^December2 photos · restore until .*Restore$/));
+    press('z');
+    press('Escape');
+    await vi.waitFor(() => expect(shown('.history-panel')).toBeNull());
+    expect(await decisions()).toHaveLength(1); // Z did nothing behind the list
+    clock.click();
+    await vi.waitFor(() => expect(shown('.history-panel')).not.toBeNull());
+    shown('.history-panel [aria-label="Restore: December"]')!.click();
+    await shows(root, 'Restore 2 photos from December 2026? Their group comes back to review.');
+    await click(shown('.history-panel')!, 'Cancel');
+    await click(shown('.history-panel')!, '▾ 2026');
+    await vi.waitFor(() => expect(shown('.history-line.month')).toBeNull());
+    await click(shown('.history-panel')!, 'Restore year');
+    await click(shown('.history-panel')!, 'Restore 2 photos');
+    await vi.waitFor(() => expect(dupTiles(root)).toHaveLength(3));
+    expect(await decisions()).toEqual([]);
+    expect(shown('.trash-history')).toBeNull();
+  });
+
   it('Duplicates: with nothing to choose among, there is no month button', async () => {
     const root = await duplicatesShown(); // photos without a date
     await click(root, 'Photos without a date');

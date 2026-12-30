@@ -15,7 +15,7 @@ import { SourceError } from '../../src/app/scan/source';
 import * as usage from '../../src/app/shared/usageClient';
 import { checkedUsage } from '../../src/app/shared/usage';
 import type { KeptBy } from '../../src/app/shared/kept';
-import { mk, dk } from './fakes';
+import { mk, dk, NOW } from './fakes';
 import type { DedupKey, MediaKey } from '../../src/shared/ids';
 
 function member(key: string, role: GroupMember['role'], opts: Partial<GroupMember> = {}): GroupMember {
@@ -86,7 +86,23 @@ class Fakes implements ReviewDeps {
   }
 
   async record(g: DuplicateGroup, kind: DecisionKind, items: { mediaKey: MediaKey; dedupKey: DedupKey }[]) {
-    this.decisions.unshift({ id: this.decisions.length + 1, account: 'acc', groupId: g.id, kind, items, members: g.members.map((m) => m.mediaKey), createdAtMs: 0, undoneAtMs: null });
+    this.decisions.unshift({ id: this.decisions.length + 1, account: 'acc', groupId: g.id, kind, items, members: g.members.map((m) => m.mediaKey), createdAtMs: this.clock, undoneAtMs: null });
+  }
+
+  clock = NOW;
+  now = () => this.clock;
+  /** As the store works it out from its decisions and jobs. */
+  async trashedGroups() {
+    return this.decisions.filter((d) => d.kind === 'APPROVED').map((d) => ({
+      decisionId: d.id, photos: d.items.length, atMs: d.createdAtMs, takenAtMs: this.pending.find((g) => g.id === d.groupId)?.takenAtMs ?? null,
+    }));
+  }
+  restored: number[][] = [];
+  async restore(ids: number[]) {
+    this.restored.push(ids);
+    const undone = this.decisions.filter((d) => ids.includes(d.id));
+    this.decisions = this.decisions.filter((d) => !ids.includes(d.id));
+    return undone;
   }
 
   undoError: Error | null = null;
@@ -612,6 +628,64 @@ describe('the Duplicates review', () => {
       expect(view().milestone).toMatchObject({ kind: 'all', buttonText: null });
       review.approve();
       expect(view().notice!.text).toBe('No groups left to review.');
+    });
+
+    it('restoring a month asks first, brings its groups back to review and takes the celebration back; other months stay', async () => {
+      const { review, fakes, view } = await opened(twoMonths());
+      expect(view().history).toBeNull(); // nothing trashed yet
+      review.approve();
+      await settle();
+      review.carryOn();
+      review.approve();
+      await settle();
+      expect(view()).toMatchObject({ milestone: { kind: 'all' }, history: { open: false } });
+      const december = fakes.decisions.find((d) => d.groupId === fakes.pending[0]!.id)!;
+      review.showHistory(true);
+      review.askRestore('2026-12');
+      expect(view().history!.confirm!.text).toContain('from December 2026? Their group comes back to review.');
+      review.cancelRestore();
+      expect(view().history).toMatchObject({ open: true, confirm: null });
+      expect(fakes.restored).toEqual([]);
+      review.askRestore('2026-12');
+      review.confirmRestore();
+      await settle();
+      expect(fakes.restored).toEqual([[december.id]]);
+      expect(view()).toMatchObject({ milestone: null, progress: { goal: { title: 'December 2026', countText: '1 to go', percent: 0 } }, history: { open: false } });
+      expect(view().notice!.text).toMatch(/^Restoring \d+ photos? from December 2026\. Their groups are back to review\.$/);
+      expect(view().progress!.years[0]!.months[10]!.state).toBe('reviewed');
+      review.showHistory(true);
+      expect(view().history!.years[0]!.months.map((m) => m.name)).toEqual(['November']);
+    });
+
+    it('restores only what was asked about, and says when its groups come back later', async () => {
+      const { review, fakes, view } = await opened(twoMonths());
+      review.approve();
+      await settle();
+      review.carryOn();
+      review.askRestore('2026');
+      review.approve(); // more trashed meanwhile
+      await settle();
+      const first = fakes.decisions.at(-1)!;
+      fakes.pending = []; // the library was read again without them
+      review.confirmRestore();
+      await settle();
+      expect(fakes.restored).toEqual([[first.id]]);
+      expect(view().notice!.text).toContain('Their groups come back to review after the next check for new photos.');
+    });
+
+    it('a year folds and unfolds, and closing the history forgets what was asked', async () => {
+      const { review, view } = await opened(twoMonths());
+      review.approve();
+      await settle();
+      review.showHistory(true);
+      expect(view().history!.years[0]!.open).toBe(true);
+      review.toggleHistoryYear('2026');
+      expect(view().history!.years[0]).toMatchObject({ open: false, months: [] });
+      review.askRestore('2026');
+      review.showHistory(false);
+      review.confirmRestore();
+      review.showHistory(true);
+      expect(view().history).toMatchObject({ confirm: null, years: [{ open: true }] });
     });
 
     it('undoing the last decision of a month takes the celebration back', async () => {

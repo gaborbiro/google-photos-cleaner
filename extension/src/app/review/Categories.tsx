@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNod
 import { createPortal } from 'react-dom';
 import { KEEP, type CategoriesModel, type FoldView, type PageTabView, type PreviewTile, type ReviewPageView, type SectionView } from '../categories/categoriesModel';
 import type { HistoryView } from '../categories/history';
+import { HistoryIcon } from '../ui/HistoryIcon';
 import { categoryListKey, categoryReviewKey } from '../categories/keys';
 import { clickClearsSelection } from '../shared/gridSelection';
 import { viewerKeyWithKeep } from '../shared/keys';
@@ -57,16 +58,6 @@ function PreviewRow({ label, tiles, stats }: { label: string; tiles: PreviewTile
         ))}
       </div>
     </div>
-  );
-}
-
-/** A clock with an arrow turning back around it, for what was trashed and can be restored (Tabler's "history" icon, MIT). */
-function HistoryIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 8l0 4l2 2" />
-      <path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5" />
-    </svg>
   );
 }
 

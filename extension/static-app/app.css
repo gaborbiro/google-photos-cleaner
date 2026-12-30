@@ -742,6 +742,18 @@ button.protect-kind:hover:not(:disabled) { background: var(--pc-hover); }
   padding: var(--space-3) var(--space-4); border: 1px solid var(--pc-border); border-radius: 8px; background: var(--pc-surface);
 }
 .history-panel > p { margin: 0; }
+/* What was trashed from Duplicates, by month: over the photos, as the map of months is. */
+.trash-history { position: relative; margin-left: auto; }
+.trash-history .history-panel {
+  position: absolute; z-index: 2; top: calc(100% + 6px); right: 0; width: min(560px, calc(100vw - 48px)); max-height: min(620px, 65vh); overflow: auto;
+  border-radius: var(--radius-card); box-shadow: 0 12px 32px #00000055;
+}
+.history-lines { display: flex; flex-direction: column; gap: var(--space-1); }
+.history-line { display: grid; grid-template-columns: 116px 1fr auto; align-items: center; gap: var(--space-3); min-height: 36px; }
+.history-line > .muted { font-size: 14px; }
+.history-line > button:last-child { padding: 2px 10px; min-height: 30px; }
+.history-line.month > span:first-child { padding-left: 22px; }
+.history-year { justify-self: start; min-height: 30px; padding: 0 4px; border-color: transparent; background: transparent; font-weight: 700; }
 .history-panel-head { display: flex; align-items: center; gap: var(--space-3); }
 .history-panel-head > .muted { margin-left: auto; font-size: 14px; }
 /* What the grid leaves out, on one line: the protected photos and those that don't belong. */

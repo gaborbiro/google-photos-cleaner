@@ -138,6 +138,13 @@ export function reviewDeps(account: string, stores: DuplicatesStores = sharedSto
       if (undone?.kind === 'APPROVED') wake();
       return undone;
     },
+    trashedGroups: () => stores.review.trashedGroups(account),
+    restore: async (decisionIds) => {
+      const undone = await stores.review.undoDecisions(account, decisionIds, now());
+      if (undone.length > 0) wake();
+      return undone;
+    },
+    now,
     stopKeeping: (groupId, mediaKey) => stores.choices.record(account, [{ mediaKey, kind: 'unkeep', atMs: now(), context: { tab: 'duplicates', groupId } }]),
     preview: timedPreview('duplicates', (thumbUrl, sizePx) => previewDataUrl(account, thumbUrl, sizePx)),
     groupsLeft: async (count) => stores.review.saveSummary({ account, groupsToReview: count, atMs: now(), protection: await stores.preferences.protection(account) }),

@@ -7,7 +7,8 @@ import { INCOMPATIBLE_TEXT, previewProblem, previewProblemText } from '../shared
 import { PhotoSize, type SizeMemory, type SizeStep } from '../shared/photoSize';
 import { ViewRotations } from '../shared/viewRotation';
 import { markStateOf, type MarkState } from '../shared/gridSelection';
-import type { StoredDecision } from './reviewStore';
+import type { StoredDecision, TrashedGroup } from './reviewStore';
+import { photosOf, placeText, restorable, trashedMonth, trashHistoryView, type HistoryState, type RestoreKey, type TrashHistoryView } from './trashHistory';
 import { goalText, isFactoryDate, monthOf, MonthProgress, type DoneMemory, type Milestone, type MilestoneView, type MonthKey, type ProgressView } from './monthProgress';
 import { decisionItems, type Blocked, type DecisionKind, type DuplicateGroup, type GroupMember, type ReviewQueue } from './rules';
 import type { TrashQueueStatus } from './trash';
@@ -54,6 +55,11 @@ export interface ReviewDeps {
   record(group: DuplicateGroup, kind: DecisionKind, items: { mediaKey: MediaKey; dedupKey: DedupKey }[]): Promise<void>;
   /** Undoes the newest decision; null when there is none. */
   undo(): Promise<StoredDecision | null>;
+  /** Every group trashed here and not undone, for the history behind the clock. */
+  trashedGroups(): Promise<TrashedGroup[]>;
+  /** Undoes exactly these decisions, together; returns those that were still active. */
+  restore(decisionIds: number[]): Promise<StoredDecision[]>;
+  now(): number;
   /** Stop keeping: [mediaKey], shown in group [groupId], is no longer kept, so it can be selected for the trash again. */
   stopKeeping(groupId: string, mediaKey: MediaKey): Promise<void>;
   /** A preview as an image address, fetched through Google Photos; throws (a SourceError saying why) when it can't be had. */
@@ -160,6 +166,8 @@ export interface DuplicatesView {
   progress: ProgressView | null;
   /** The map of months is open over the photos; the keys then only close it (Esc). */
   monthsOpen: boolean;
+  /** What was trashed here and can be restored, by month, behind the clock; null when nothing can. Open, the keys only close it. */
+  history: TrashHistoryView | null;
   /** A month or a year was just finished: shown in place of the next group until the user carries on. */
   milestone: MilestoneView | null;
   group: GroupView | null;
@@ -259,6 +267,10 @@ export class DuplicatesReview {
   private milestone: Milestone | null = null;
   /** The map of months is open, to choose another one. */
   private mapOpen = false;
+  private trashed: readonly TrashedGroup[] = [];
+  /** The latest read of [trashed]: an older one that comes later is dropped. */
+  private trashedRead = 0;
+  private history: HistoryState = { open: false, years: new Map(), asking: null };
   private blocked: LoadedQueue['blocked'] = null;
   private problem: string | null = null;
   private loaded = false;
@@ -416,7 +428,21 @@ export class DuplicatesReview {
     }
   }
 
+  /** Reads again what was trashed here. A failure only leaves the history as it was. */
+  private async readTrashed(): Promise<void> {
+    const read = ++this.trashedRead;
+    try {
+      const trashed = await this.deps.trashedGroups();
+      if (read !== this.trashedRead) return;
+      this.trashed = trashed;
+      this.publish();
+    } catch (error) {
+      console.warn('Photo Cleaner: could not read what was trashed from Duplicates', error);
+    }
+  }
+
   private async reload(): Promise<void> {
+    void this.readTrashed();
     const before = this.pending[0] ?? null;
     let queue: LoadedQueue;
     const reuseAnalysis = !this.analysisChanged;
@@ -614,6 +640,65 @@ export class DuplicatesReview {
     if (this.mapOpen === open) return;
     this.mapOpen = open;
     this.publish();
+  }
+
+  // --- what was trashed here ---
+
+  /** The clock, a click beside its list, or Esc: opens or closes what was trashed here. */
+  showHistory(open: boolean): void {
+    if (this.history.open === open) return;
+    this.history = { open, years: new Map(), asking: null };
+    this.publish();
+  }
+
+  toggleHistoryYear(year: string): void {
+    const shown = this.current.history?.years.find((y) => y.key === year);
+    if (!shown) return;
+    this.history = { ...this.history, years: new Map(this.history.years).set(year, !shown.open) };
+    this.publish();
+  }
+
+  /** Restore on a month or a year: asks first. What is asked about is what is restored, whatever changes meanwhile. */
+  askRestore(key: RestoreKey): void {
+    const groups = restorable(this.trashed, key, this.deps.now());
+    if (groups.length === 0) return;
+    this.history = { ...this.history, asking: { key, groups } };
+    this.publish();
+  }
+
+  cancelRestore(): void {
+    if (!this.history.asking) return;
+    this.history = { ...this.history, asking: null };
+    this.publish();
+  }
+
+  confirmRestore(): void {
+    const asking = this.history.asking;
+    if (!asking || this.busy) return;
+    this.busy = true;
+    this.working = 'Restoring…';
+    this.history = { open: false, years: new Map(), asking: null };
+    this.publish();
+    void this.run(async () => {
+      const undone = await this.deps.restore(asking.groups.map((g) => g.decisionId));
+      if (undone.length === 0) {
+        this.say('Those photos were restored already.', 'caution');
+        return this.readTrashed();
+      }
+      this.decisionsChanged();
+      const ids = new Set(undone.map((d) => d.id));
+      const restored = asking.groups.filter((g) => ids.has(g.decisionId));
+      for (const g of restored) this.months.undoneIn(trashedMonth(g));
+      for (const d of undone) this.selections.delete(d.groupId);
+      // What it says is finished no longer is.
+      this.milestone = null;
+      await this.reload();
+      // Once the library was read without them, the photos are in no group until it is read again.
+      const waiting = new Set(this.pending.flatMap((g) => g.members.map((m) => m.mediaKey)));
+      const allBack = undone.every((d) => d.items.every((i) => waiting.has(i.mediaKey)));
+      this.say(`Restoring ${count(photosOf(restored), 'photo', 'photos')} from ${placeText(asking.key)}. ` +
+        (allBack ? 'Their groups are back to review.' : 'Their groups come back to review after the next check for new photos.'), 'positive');
+    });
   }
 
   /** The group on screen; when there is none, says why, so a key press is not met with silence. */
@@ -824,6 +909,7 @@ export class DuplicatesReview {
       } else {
         this.months.decided(group);
         this.milestone = this.months.finishedBy(group, this.pending);
+        if (kind === 'APPROVED') void this.readTrashed();
       }
       // The next group appearing is the feedback; a message about the old one would mislead.
       this.notice = null;
@@ -861,6 +947,7 @@ export class DuplicatesReview {
         }
         this.pending.unshift(local.group);
         this.reportGroupsLeft();
+        if (undone.kind === 'APPROVED') void this.readTrashed();
       } else {
         await this.reload();
         const index = this.pending.findIndex((g) => g.id === undone.groupId);
@@ -1010,6 +1097,7 @@ export class DuplicatesReview {
       canGrow: this.size.canGrow,
       progress: loaded && this.blocked === null ? this.months.view(this.pending, this.deferredIds, this.milestone ? null : group) : null,
       monthsOpen: this.mapOpen,
+      history: trashHistoryView(this.trashed, this.history, this.deps.now()),
       milestone: this.milestone ? this.months.milestoneView(this.milestone, this.pending) : null,
       group: group ? this.groupView(group) : null,
       markState: group ? markStateOf(group.members.filter((m, index) => this.outlined.has(index) && m.selectable).map((m) => m.mediaKey), this.selectionOf(group)) : null,

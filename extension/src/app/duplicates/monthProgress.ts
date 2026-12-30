@@ -173,7 +173,11 @@ export class MonthProgress {
 
   /** [group]'s decision was undone (when the groups were built again since, [loaded] has already counted the others). */
   undone(group: DuplicateGroup): void {
-    const month = monthOf(group.takenAtMs);
+    this.undoneIn(monthOf(group.takenAtMs));
+  }
+
+  /** A group of [month] was restored: it is no longer reviewed. */
+  undoneIn(month: MonthKey): void {
     this.done.set(month, Math.max((this.done.get(month) ?? 0) - 1, 0));
     this.memory.save(this.done);
   }

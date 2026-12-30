@@ -162,6 +162,8 @@ packaged app: out of scope.
       groups). Every photo proposed is still at least the threshold similar to a keeper directly, so a run that
       changes on the way has several keepers
 - [x] Duplicates by month, with the current month as the goal, and milestones for a month and a year cleared
+- [x] What was trashed from Duplicates, by month and year, each restored at once (2026-12-30): a line per group would be
+      hundreds. No restoring of single photos for now (the user): Z, or Google Photos' own trash
 - [~] Better blur and face checks for the keeper choice, measured against the keepers the user picked. First, a face
       turned to the camera over a sharper photo without one: on trial on the developer page `dev-faces.html`
       (`dev/faceKeepers.ts`), which compares it with the user's past picks and lets them judge the groups still to
