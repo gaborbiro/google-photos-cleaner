@@ -243,7 +243,7 @@ export class MonthProgress {
       lines: [
         `${count(reviewed, 'group of duplicates', 'groups of duplicates')} reviewed.`,
         ...(since ? [since] : []),
-        ...(next !== null ? ['A good place for a break: what you have done is saved.'] : kind !== 'all' ? ['Nothing else is left to review for now. More may turn up once the rest of your photos are analysed.'] : []),
+        ...(next === null && kind !== 'all' ? ['Nothing else is left to review for now. More may turn up once the rest of your photos are analysed.'] : []),
       ],
       buttonText: next === null ? null : `Carry on with ${goalText(next)} · ${count(left.get(next)!, 'group', 'groups')}`,
     };

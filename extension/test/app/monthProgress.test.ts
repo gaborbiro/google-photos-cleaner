@@ -75,14 +75,14 @@ describe('duplicates by month', () => {
     expect(progress.finishedBy(dec, [nov, jul])).toEqual({ kind: 'month', month: '2026-12' });
     expect(progress.milestoneView({ kind: 'month', month: '2026-12' }, [nov, jul])).toEqual({
       kind: 'month', title: 'December 2026 is clean!',
-      lines: ['1 group of duplicates reviewed.', 'A good place for a break: what you have done is saved.'],
+      lines: ['1 group of duplicates reviewed.'],
       buttonText: 'Carry on with November 2026 · 1 group',
     });
     progress.decided(nov);
     expect(progress.finishedBy(nov, [jul])).toEqual({ kind: 'year', month: '2026-11' });
     expect(progress.milestoneView({ kind: 'year', month: '2026-11' }, [jul])).toMatchObject({
       title: '2026 is clean!',
-      lines: ['2 groups of duplicates reviewed.', 'Everything since November 2026 is clean.', 'A good place for a break: what you have done is saved.'],
+      lines: ['2 groups of duplicates reviewed.', 'Everything since November 2026 is clean.'],
     });
     progress.decided(jul);
     expect(progress.finishedBy(jul, [])).toEqual({ kind: 'all', month: '2025-07' });

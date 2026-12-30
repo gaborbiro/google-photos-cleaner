@@ -262,7 +262,7 @@ export function DuplicatesScreen({ review, stats, active, account, protection, o
       if (!target.closest('.tile-image, button, a, input, select, textarea')) review.clearOutline();
     }}>
       <Status view={view} account={account} protection={protection} openScan={openScan} />
-      <div className="duplicates-body">
+      <div className={view.group?.warningText ? 'duplicates-body with-warning' : 'duplicates-body'}>
         <section className="pinned-bar" ref={bar}>
           {view.problemText && <div className="banner tone-negative" role="alert"><strong>{view.problemText}</strong></div>}
           {/* The month being reviewed, in sight while a long group is scrolled: its name opens the map of months. */}

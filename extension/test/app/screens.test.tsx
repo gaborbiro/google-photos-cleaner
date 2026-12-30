@@ -164,8 +164,8 @@ function pretendLayout() {
 }
 
 /** Account A: six photos scanned and analysed, and [notAnalysed] more only scanned. Photos 0–2 are a burst; photo 0 is a favourite. */
-async function scannedAndAnalysed(factory: IDBFactory, notAnalysed = 0, firstTakenAtMs: number | null = null) {
-  const source = new FakePhotos(Array.from({ length: 6 + notAnalysed }, (_, i) => ({ ...fakeItem(i, { isFavourite: i === 0 }), ...(firstTakenAtMs === null ? {} : { takenAtMs: firstTakenAtMs - i * 1_000 }) })));
+async function scannedAndAnalysed(factory: IDBFactory, notAnalysed = 0, firstTakenAtMs: number | null = null, favourite = true) {
+  const source = new FakePhotos(Array.from({ length: 6 + notAnalysed }, (_, i) => ({ ...fakeItem(i, { isFavourite: favourite && i === 0 }), ...(firstTakenAtMs === null ? {} : { takenAtMs: firstTakenAtMs - i * 1_000 }) })));
   await scan(source, new IndexedDbInventoryStore(factory));
   const analysis = new IndexedDbAnalysisStore(factory);
   await analysis.saveSettings({ account: 'account-a', detail: 140, modelKey: modelKey(140), measuredPhotosPerSecond: 5, chosenAtMs: NOW });
@@ -615,6 +615,7 @@ describe('clicks and keys reach what they should', () => {
     // buttons never move as it comes and goes (the user, 2026-12-07).
     expect(root.querySelector('.duplicates .pinned-bar > .bar-warning')!.textContent).toBe('');
     expect(root.querySelector('.duplicates .bar-row .tone-text-negative')).toBeNull();
+    expect(root.querySelector('.duplicates-body.with-warning')).toBeNull();
     await shows(root, 'A · Select all photos');
     // How close each photo is to the keeper, once: in words, then the exact number small and grey (2° and 4° from the keeper).
     expect(dupTiles(root).map((t) => t.querySelector('.similarity')?.textContent ?? null))
@@ -720,6 +721,16 @@ describe('clicks and keys reach what they should', () => {
     press('k');
     await vi.waitFor(() => expect(root.querySelector('.milestone')).not.toBeNull());
     expect(root.querySelector('.month-picker')).toBeNull();
+  });
+
+  it('Duplicates: with every photo marked, the warning shows and the photos make room for it', async () => {
+    await scannedAndAnalysed(indexedDB, 0, null, false); // no favourite, which would always be kept
+    const root = await open('review', '?account=account-a');
+    await click(root, 'Duplicates');
+    await vi.waitFor(() => expect(dupTiles(root)).toHaveLength(3), { timeout: 3_000 });
+    expect(root.querySelector('.duplicates-body.with-warning')).toBeNull();
+    press(' '); // the keeper, outlined first, for the trash too
+    await vi.waitFor(() => expect(root.querySelector('.duplicates-body.with-warning .bar-warning')?.textContent).toBe('No photo of this moment will be kept.'));
   });
 
   it('Duplicates: K and the K · Keep these button keep the group, the S · Skip for now button skips, the Z · Undo button undoes; F does nothing', async () => {

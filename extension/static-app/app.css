@@ -774,9 +774,12 @@ button.protect-kind:hover:not(:disabled) { background: var(--pc-hover); }
 /* Duplicates' "No photo of this moment will be kept": a line of its own, as tall while empty. */
 /* Under the bar, over the gap before the photos, so it takes no room of its own (an empty line was reserved here before, which
    left a blank band under the buttons) and still doesn't move anything when it comes and goes. */
-.bar-warning { position: absolute; top: 100%; left: 0; margin: 6px 0 0; font-weight: 600; line-height: 20px; pointer-events: none; }
-/* The warning hangs under the bar over the gap before the photos, so that gap must hold it with room to spare. */
-.duplicates-body:has(.bar-warning:not(:empty)) { gap: 40px; }
+.bar-warning { position: absolute; top: 100%; left: 0; right: 0; margin: 1px 0 0; font-weight: 600; line-height: 20px; pointer-events: none; }
+/* Solid, so it stays readable over the photos when a long group is scrolled under it. */
+.bar-warning:not(:empty) { padding: 5px 0 4px; background: var(--pc-bg); }
+/* The warning hangs under the bar over the gap before the photos, so that gap must hold it with room to spare.
+   A class, not :has(.bar-warning:not(:empty)): in the user's Firefox the gap stayed small and the photos covered it (2026-12-31). */
+.duplicates-body.with-warning { gap: 40px; }
 .search-icon { display: block; flex: none; }
 /* The magnifier closing the order's buttons; it opens the Like box in their place. */
 .segmented button.like-open { padding-inline: 10px; display: inline-flex; align-items: center; }
