@@ -296,11 +296,11 @@ describe('one Scan in two stages', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanView(scanned, done, NOW + 3_600_000, 'tab')).toMatchObject({
       title: 'Scan complete', stage: null, percent: null, fullSpeed: null, notice: null,
-      lines: ['17,202 photos · ready to review', 'Checked today 21:40'],
+      lines: ['Ready to review', 'Checked today 21:40'],
       action: 'restart', actionLabel: 'Check for new photos', target: 'library-scan',
     });
     const withFailures = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_200, failed: 2 }, 2), 'completed', null, NOW);
-    expect(scanView(scanned, withFailures, NOW, 'tab').lines[0]).toBe('17,202 photos · 2 could not be read (tried again next time)');
+    expect(scanView(scanned, withFailures, NOW, 'tab').lines[0]).toBe('Ready to review · 2 photos could not be read (tried again next time)');
   });
 
   it('the status dot: green when complete, amber when paused or out of date, red when stopped, none while scanning', () => {
@@ -322,7 +322,7 @@ describe('one Scan in two stages', () => {
     const done = endJob(reportProgress(analysing, { ...analysing.progress, analysed: 17_202 }, 2), 'completed', null, NOW);
     expect(scanView(scanned, done, NOW + 2 * 86_400_000, 'tab')).toMatchObject({
       title: 'Scan complete',
-      lines: ['17,202 photos · ready to review', 'Checked 2 days ago'],
+      lines: ['Ready to review', 'Checked 2 days ago'],
       notice: null,
       actionLabel: 'Check for new photos',
       tabStatus: 'done',
@@ -335,7 +335,7 @@ describe('one Scan in two stages', () => {
     const hour = 3_600_000;
     // Checked a minute ago; the albums it carried over unchanged were read in full 11 hours earlier.
     const refreshed = endJob(reportProgress(startScanJob('acc1', NOW - 60_000), { ...NO_PROGRESS, albumsReadAtMs: NOW - 11 * hour }, NOW - 30_000), 'completed', null, NOW);
-    expect(scanView(refreshed, done, NOW, 'tab')).toMatchObject({ title: 'Scan complete', lines: ['17,202 photos · ready to review', 'Checked today 21:40'] });
+    expect(scanView(refreshed, done, NOW, 'tab')).toMatchObject({ title: 'Scan complete', lines: ['Ready to review', 'Checked today 21:40'] });
     expect(scanView(refreshed, done, NOW + 13 * hour, 'tab').title).toBe('Scan complete');
     // A day after the full read, though checked only 13 hours ago, it no longer proves what is protected: with the
     // analysis stopped part way, the next step is a fresh read. (Finished, it is simply complete: see above.)

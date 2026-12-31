@@ -263,7 +263,8 @@ function analysingView(scan: ScanJob, job: AnalysisJob, nowMs: number, surface: 
       title: 'Scan complete',
       tone: 'positive',
       lines: [
-        count(p.photos, 'photo', 'photos') + (p.failed > 0 ? ` · ${n(p.failed)} could not be read (tried again next time)` : ' · ready to review'),
+        // No total here: under "Find duplicates and clutter" it read as the number of photos found (the user, 2026-12-31).
+        'Ready to review' + (p.failed > 0 ? ` · ${count(p.failed, 'photo', 'photos')} could not be read (tried again next time)` : ''),
         checkedText(finishedAt, nowMs),
       ],
       notice: null,
