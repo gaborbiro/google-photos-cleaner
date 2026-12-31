@@ -62,7 +62,7 @@ async function eraseEverything(browser, base) {
   await pause(15_000);
   const fresh = await browser.open(`${base}#scan`);
   await pause(4000);
-  await until(fresh, `/Not scanned yet/.test(document.body.innerText) ? true : null`, 90_000, 'the Scan to say "Not scanned yet"');
+  await until(fresh, HAS_BUTTON('Scan library'), 90_000, 'the Scan to offer "Scan library"');
   const c = await until(fresh, COUNTS, 30_000, 'the stored data');
   const left = Object.entries(c).filter(([, n]) => n > 0).map(([s, n]) => `${s} ${n}`);
   check(left.length === 0, `After the full erase these stores still hold records: ${left.join(', ')}.`);

@@ -58,7 +58,7 @@ async function run() {
     await search.close();
 
     // 3. Protection off, search again.
-    check(await until(settings, SET_ALBUM_PROTECTION(false), 30_000, 'the Settings checkbox') === 'off', 'Could not turn "in an album" protection off.');
+    check(await until(settings, SET_ALBUM_PROTECTION(false), 30_000, 'the Albums padlock in Settings') === 'off', 'Could not turn "in an album" protection off.');
     say('Turned "in an album" protection off.');
     let open = null;
     let found = false;
@@ -77,7 +77,7 @@ async function run() {
   } finally {
     if (settings) {
       try {
-        const back = await until(settings, SET_ALBUM_PROTECTION(true), 30_000, 'the Settings checkbox');
+        const back = await until(settings, SET_ALBUM_PROTECTION(true), 30_000, 'the Albums padlock in Settings');
         say(back === 'on' ? 'Put "in an album" protection back on.' : 'COULD NOT put "in an album" protection back on: do it in Settings.');
       } catch (e) {
         say(`COULD NOT put "in an album" protection back on (${e.message}): do it in Settings.`);

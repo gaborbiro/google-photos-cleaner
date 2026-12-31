@@ -18,7 +18,7 @@ async function run() {
   try {
     const settings = await browser.open(`${base}#settings`);
     await pause(4000);
-    check(await until(settings, ALBUM_PROTECTION_IS_ON, 60_000, 'the Settings checkbox') === true, 'Protection "in an album" should be on at the start.');
+    check(await until(settings, ALBUM_PROTECTION_IS_ON, 60_000, 'the Albums padlock in Settings') === true, 'Protection "in an album" should be on at the start.');
     const search = await freshSearch(browser, base, QUERY);
     const { keys, ranked } = await until(search, FIRST_RESULTS(1), 60_000, 'the Search results to be readable');
     check(keys.length === 1 && ranked > 0, 'Search offered no photo to trash.');
