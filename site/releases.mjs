@@ -50,8 +50,9 @@ function storeView(store, { release, refs, run, jobs, status }, now, date) {
 
   let state;
   if (job && job.status !== 'completed' && running) state = 'sending';
-  // A failed job counts even once the version is there (its tag failed, say): something needs a look.
-  else if (job && BAD.includes(job.conclusion)) state = 'failed';
+  // Only while its tag is missing: a job can fail after the store took the version (the tag was refused, say), and adding
+  // the tag by hand settles it.
+  else if (behind && job && BAD.includes(job.conclusion)) state = 'failed';
   else if (behind) state = running ? 'sending' : 'notSent';
   else if (reached) state = 'live';
   else if (review === 'rejected' || review === 'cancelled') state = 'rejected';
@@ -74,7 +75,7 @@ function storeView(store, { release, refs, run, jobs, status }, now, date) {
   }[state].map(([name, text, look]) => ({ name, text, look }));
 
   const notes = [];
-  if (state === 'failed') notes.push(`${badStep(job) ? `It stopped at “${badStep(job)}”.` : 'The job did not finish.'} Open the run and choose Re-run failed jobs.`);
+  if (state === 'failed') notes.push(`${badStep(job) ? `It stopped at “${badStep(job)}”.` : 'The job did not finish.'} Its log says what to do.`);
   if (state === 'notSent') notes.push('The last release run did not send it here.');
   if (state === 'review' && store.id === 'edge') {
     notes.push(sentAt && now - new Date(sentAt) > 11 * 24 * HOUR
@@ -95,7 +96,8 @@ function headline(stores, { release, run, jobs }) {
   const failed = named('failed');
   if (run && run.status !== 'completed') return { title: failed.length ? `Releasing now, but ${list(failed.map((s) => s.name))} failed` : 'Releasing now', bad: failed.length > 0 };
   const early = jobs.find((job) => BAD.includes(job.conclusion) && !STORES.some((s) => s.job === job.name));
-  if (early || (run && BAD.includes(run.conclusion) && !failed.length)) {
+  const atStore = jobs.some((job) => BAD.includes(job.conclusion) && STORES.some((s) => s.job === job.name));
+  if (early || (run && BAD.includes(run.conclusion) && !atStore)) {
     return { title: 'The last release failed before it reached the stores', bad: true, detail: early ? `It stopped in “${early.name}”${badStep(early) ? `, at “${badStep(early)}”` : ''}.` : undefined, url: (early ?? run).html_url };
   }
   if (failed.length) return { title: `Sending ${release ?? 'the release'} to ${list(failed.map((s) => s.name))} failed`, bad: true };

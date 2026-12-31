@@ -13,7 +13,7 @@ allows from one place):
 |---|---|
 | A release is running, or failed, and at which step | the latest run of **Submit to Chrome Web Store, Edge and Firefox**, and its jobs |
 | The latest release | GitHub's latest release |
-| What was sent to each store | the tags `store-v…`, `edge-v…`, `firefox-v…`, which a job adds once the store took the version |
+| What was sent to each store | the tags `store-v…`, `edge-v…`, `firefox-v…`, which a job adds once the store took the version. A failed job stops counting once its tag is there, also when added by hand |
 | What's next | commits on master since the release, and the "Photo Cleaner test account" mark on the latest one |
 
 The stores don't let a web page read them, so **Check stores** (`.github/workflows/check-stores.yml`,

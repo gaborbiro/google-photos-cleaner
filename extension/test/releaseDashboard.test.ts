@@ -65,8 +65,18 @@ describe('a release that failed', () => {
     const now = view({ run: failedRun, jobs, refs: tags('0.6.23', '0.6.22') });
     expect(now).toMatchObject({ title: 'Sending 0.6.23 to Edge failed', bad: true });
     expect(now.stores.map((s) => s.state)).toEqual(['live', 'failed', 'live']);
-    expect(now.stores[1]!.notes[0]).toBe('It stopped at “Upload, send for certification and tag”. Open the run and choose Re-run failed jobs.');
+    expect(now.stores[1]!.notes[0]).toBe('It stopped at “Upload, send for certification and tag”. Its log says what to do.');
     expect(now.stores[1]!.links[0]!.url).toBe('https://github.com/run/submit-edge');
+  });
+
+  it('only after the store took it: the red job is over once the tag is there, and Edge still counts', () => {
+    const jobs = [job('prepare'), job('check-chrome'), job('check-firefox'), job('submit-chrome'), job('submit-edge', 'skipped'), job('submit-firefox', 'failure')];
+    const status = { stores: { chrome: record('0.6.22'), edge: record('0.6.20'), firefox: record('0.6.22') } };
+    const now = view({ run: failedRun, jobs, refs: tags('0.6.23', '0.6.22', '0.6.23'), status });
+    expect(now).toMatchObject({ title: '0.6.23 was not sent to Edge', bad: true });
+    expect(now.stores.map((s) => s.state)).toEqual(['review', 'notSent', 'review']);
+    // Until the tag is there, it failed.
+    expect(states({ run: failedRun, jobs, refs: tags('0.6.23', '0.6.22', '0.6.22'), status })[2]).toBe('failed');
   });
 
   it('before any store, though every store still shows the last version live', () => {
