@@ -13,9 +13,9 @@ import { measureQuality } from '../../src/app/ai/quality';
 
 const require = createRequire(import.meta.url);
 
-/** The median of [runs] timings of [work], after one to warm up. */
-async function median(runs: number, work: () => Promise<unknown> | unknown): Promise<number> {
-  await work();
+/** The median of [runs] timings of [work], after [warmUps] that don't count. */
+async function median(runs: number, work: () => Promise<unknown> | unknown, warmUps = 1): Promise<number> {
+  for (let i = 0; i < warmUps; i++) await work();
   const times: number[] = [];
   for (let i = 0; i < runs; i++) {
     const start = performance.now();
@@ -39,7 +39,9 @@ describe('what a photo costs the processor', () => {
 
   it('the quality measure, on the background page\'s own thread', async () => {
     const data = new Uint8ClampedArray(PREVIEW_SIZE_PX * 384 * 4).map((_, i) => (i * 7919) % 256);
-    const ms = await median(5, () => measureQuality({ data, width: PREVIEW_SIZE_PX, height: 384 }));
+    // Its first runs take up to five times as long, until the JavaScript engine has optimised it: with one warm-up,
+    // the median was sometimes one of those (3.0 to 7.9 ms on CI for the same code). A library is thousands of photos.
+    const ms = await median(5, () => measureQuality({ data, width: PREVIEW_SIZE_PX, height: 384 }), 20);
     console.info(`quality: ${ms.toFixed(1)} ms per photo`);
     expect(ms).toBeLessThan(7); // 2.5 ms measured (2026-12-07)
   });
