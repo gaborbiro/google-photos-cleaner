@@ -1,0 +1,25 @@
+{
+  "stores": {
+    "chrome": {
+      "live": "0.6.23",
+      "liveSince": "2026-12-31T09:36:10.989Z",
+      "review": null,
+      "problems": []
+    },
+    "edge": {
+      "live": "0.6.20",
+      "liveSince": null,
+      "review": null,
+      "problems": []
+    },
+    "firefox": {
+      "live": "0.6.23",
+      "liveSince": "2026-12-31T09:36:10.989Z",
+      "review": {
+        "version": "0.6.23",
+        "state": "published"
+      },
+      "problems": []
+    }
+  }
+}
