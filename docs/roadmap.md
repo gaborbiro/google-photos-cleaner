@@ -82,8 +82,8 @@ Scan button runs both in order.
 - Protection choices (favourites, albums, archive; all on by default; unknown status always kept),
   plain error messages with retries for hiccups, one shared "Google changed something" message
   with Copy diagnostics, the erase button (in Settings), and the Settings tab.
-- Published: Chrome Web Store (first sent as `store-v0.5.3`, 2026-10-29; latest sent
-  `store-v0.6.14`, 2026-12-07), privacy policy on GitHub Pages (2026-10-30), branding-v1 icons,
+- Published: Chrome Web Store (first sent 2026-10-29; what each store has now is on the
+  [release dashboard](https://photocleaner.org/releases.html)), privacy policy on GitHub Pages (2026-10-30), branding-v1 icons,
   pricing decided (core free for good; optional paid extras maybe
   later, via an outside payment service with a licence check).
 - Clutter tab (0.6.0, 2026-12-06; [categories-tab.md](categories-tab.md)): the library sorted into

@@ -15,7 +15,7 @@ give those the plain website address.
 
 A `utm_source` goes with the visitor to the store listing, whether the post links to the store or to the website: the
 website copies `utm_source`, `utm_medium` and `utm_campaign` (or Product Hunt's `?ref=`) from its own address onto its
-"Add to Chrome" links, sending and storing nothing (`site/index.html`). So the sources are counted at the store:
+Chrome and Firefox store links (not Edge's), sending and storing nothing (`site/index.html`). So the sources are counted at the store:
 
 - **Chrome Web Store developer dashboard → Analytics.** Listing views and installs by UTM source and campaign. Works
   as it is.

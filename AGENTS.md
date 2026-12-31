@@ -145,6 +145,10 @@ something to fail, or a failure shows up as `other`, give it a reason of its own
 **Privacy.** Only numbers about photos are stored (fingerprints, quality, dates), never images. Never
 log photo keys, URLs, album titles, tokens or account details. Never commit secrets.
 
+**Docs.** Don't write down where releases stand now (the latest version, what a store serves, "not released yet"): it is
+out of date by the next release. Link the release dashboard (https://photocleaner.org/releases.html) or GitHub Releases
+instead. A version is fine where it never needs updating: when something changed ("since 0.6.17.8"), or an example.
+
 **Tests.**
 - Never delete, skip or weaken a test to make it pass.
 - When one fails, find out what it protects first, then fix the code, or the test only if the
@@ -222,8 +226,8 @@ Edge Add-ons, `firefox-v<version>` = sent to Firefox Add-ons.
 3. Open photos.google.com, signed in.
 4. After changes, press ↻ on the extension, then reload the Google Photos tab.
 
-**Firefox (not released yet):** `npm run build:firefox` builds into `extension/dist-firefox/`; load it from
-`about:debugging`. What differs from Chrome, and what the trial must answer: `docs/firefox.md`.
+**Firefox:** `npm run build:firefox` builds into `extension/dist-firefox/`; load it from
+`about:debugging`. What differs from Chrome, and what the trial found: `docs/firefox.md`.
 `npm run package:firefox` makes the add-on and its source ZIP for Mozilla; the release workflow runs it
 (`docs/firefox-add-ons.md`).
 

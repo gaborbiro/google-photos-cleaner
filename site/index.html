@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Cleaner: clear duplicates and clutter from Google Photos</title>
-<meta name="description" content="A Chrome extension that finds near-copies and clutter in your Google Photos library and moves what you approve to the trash. Free, with no limits. The AI runs on your own computer.">
+<meta name="description" content="A browser extension for Chrome, Edge and Firefox that finds near-copies and clutter in your Google Photos library and moves what you approve to the trash. Free, with no limits. The AI runs on your own computer.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Your Google storage is full.">
-<meta property="og:description" content="Photo Cleaner finds near-copies and clutter in your Google Photos library and clears them in a few clicks. A free Chrome extension with no limits; the AI runs on your own computer.">
+<meta property="og:description" content="Photo Cleaner finds near-copies and clutter in your Google Photos library and clears them in a few clicks. A free extension for Chrome, Edge and Firefox with no limits; the AI runs on your own computer.">
 <meta property="og:image" content="https://photocleaner.org/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -20,7 +20,7 @@
 @font-face{font-family:Outfit;src:url(fonts/outfit.woff2) format("woff2");font-weight:500 800;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono.woff2) format("woff2");font-weight:500;font-display:swap}
 /* VOICE occasion: a short film you scroll through, from "storage full" to relief
-   IDEA one desktop Chrome window, the product's real home: the library, the warning, then Photo Cleaner at work beside it
+   IDEA one desktop browser window, the product's real home: the library, the warning, then Photo Cleaner at work beside it
    PICTURE the browser window, pinned while you scroll: photos burst into copies, get thrown in the trash, clutter burns, the library ends tidy
    COLOUR brand purple #694ef0, lavender #d9d1ff, white, charcoal #171920; amber only for the warning, ember orange only for the burn
    TYPE Outfit for headlines (like the wordmark), Inter for text, JetBrains Mono for small figures
@@ -56,6 +56,7 @@ nav .wrap{display:flex;align-items:center;gap:18px;height:100%}
 .hero h1{font-size:clamp(40px,6.4vw,84px);font-weight:800;max-width:14ch}
 .hero p{color:var(--soft);font-size:clamp(17px,1.6vw,21px);max-width:52ch;margin-top:18px}
 .hero .go{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:28px}
+.hero p.stores{margin-top:14px;font-size:15px;color:var(--soft)}
 .hero p.free{margin-top:16px;font-size:clamp(15.5px,1.3vw,18px);color:var(--ink)}
 .hero p.free b{color:var(--pink)}
 .down{display:inline-flex;align-items:center;gap:8px;color:var(--soft);font-size:15px}
@@ -148,6 +149,8 @@ nav .wrap{display:flex;align-items:center;gap:18px;height:100%}
 .end h2{color:#fff;max-width:18ch;margin:0 auto}
 .end p{color:#e6e0ff;margin:16px auto 30px;max-width:46ch}
 .end img{width:84px;height:84px;margin:0 auto 22px}
+.end p.stores{margin:16px auto 0;font-size:15px}
+.end p.stores a{color:#fff}
 .end .btn{background:#fff;color:#3b23b8;box-shadow:none}
 footer{padding-block:28px;font-size:14px;color:var(--soft)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
@@ -159,18 +162,19 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 <nav aria-label="Main" id="nav">
   <div class="wrap">
     <a class="brand" href="#top"><img src="icon-256.png" alt="">Photo Cleaner</a>
-    <span class="kind">A Chrome extension for Google Photos</span>
-    <a class="btn sm" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome</a>
+    <span class="kind">A browser extension for Google Photos</span>
+    <a class="btn sm get" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to&nbsp;<span class="browser">Chrome</span></a>
   </div>
 </nav>
 
 <header class="hero" id="top">
   <div class="wrap">
-    <div class="hbrand"><img src="icon-256.png" alt="">Photo Cleaner<span>A Chrome extension for Google Photos</span></div>
+    <div class="hbrand"><img src="icon-256.png" alt="">Photo Cleaner<span>A browser extension for Google Photos</span></div>
     <p class="lead">You know that sinking feeling when you see…</p>
     <h1>Your Google storage is full.</h1>
     <p>And most of it is photos you’d never miss: twelve takes of every sunset, receipts, screenshots, the inside of your bag. Photo Cleaner finds them for you.</p>
-    <div class="go"><a class="btn" id="herobtn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome, it’s free</a><span class="down">Scroll to watch it work<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <div class="go"><a class="btn get" id="herobtn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to&nbsp;<span class="browser">Chrome</span>, it’s free</a><span class="down">Scroll to watch it work<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <p class="stores">Get it for <a href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Chrome</a>, <a href="https://microsoftedge.microsoft.com/addons/detail/photo-cleaner-duplicates/mmjdaclllkngnjddlhegghoodmchmnnp">Edge</a> or <a href="https://addons.mozilla.org/firefox/addon/photo-cleaner@photocleaner.org/">Firefox</a></p>
     <p class="free"><b>Free.</b> No limits, no account, no subscription.</p>
   </div>
 </header>
@@ -180,7 +184,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <div class="cap">
       <div class="acts">
         <div class="act on"><h2>Here’s your library today.</h2><p>Tens of thousands of photos, and the storage bar is nearly full. Keep scrolling.</p></div>
-        <div class="act"><h2>Then Photo Cleaner opens beside it.</h2><p>A Chrome extension that looks through every photo in your Google Photos library, with an AI that runs on your own computer.</p></div>
+        <div class="act"><h2>Then Photo Cleaner opens beside it.</h2><p>A browser extension that looks through every photo in your Google Photos library, with an AI that runs on your own computer.</p></div>
         <div class="act"><h2>Twelve shots of one sunset. Keep the best.</h2><p>Near-copies are grouped and the sharpest is kept. One click sends the rest to Google Photos’ trash.</p></div>
         <div class="act"><h2>Receipts, screenshots, parcels. Gone.</h2><p>Clutter is sorted into piles you can check at a glance, then thrown out pile by pile. Favourites and albums are left alone, unless you say otherwise.</p></div>
         <div class="act"><h2>Room to breathe.</h2><p>Just the photos worth keeping, and space for what comes next. Changed your mind? Anything trashed can come back for 30 days.</p></div>
@@ -188,7 +192,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
       <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
     </div>
     <div class="box" id="box">
-      <div class="win" id="win" role="img" aria-label="A Chrome window with Google Photos open and its storage almost full; Photo Cleaner clears duplicates and clutter until the library is tidy">
+      <div class="win" id="win" role="img" aria-label="A browser window with Google Photos open and its storage almost full; Photo Cleaner clears duplicates and clutter until the library is tidy">
         <div class="tabs"><span class="lights"><i></i><i></i><i></i></span><span class="tab"><b></b>Photos</span></div>
         <div class="omni"><span class="nav">←→</span><span class="url">photos.google.com</span><span class="ext" title="Photo Cleaner"><img src="icon-256.png" alt=""><span class="ring" id="ring"></span></span><span class="puzzle"></span></div>
         <div class="banner alert" id="banner"><svg class="warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 21h20z" fill="#fff"/><path d="M12 10v5" stroke="#e5484d" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="#e5484d"/></svg><svg class="ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fff"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#694ef0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="btitle">Storage almost full</b><span id="btext">Backups will stop soon</span><span class="used" id="bused">14.7 of 15 GB</span><span class="meter"><i id="bmeter"></i></span></div>
@@ -218,14 +222,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 
 <section class="band">
   <div class="wrap">
-    <h2>Made for Chrome on your computer.</h2>
+    <h2>Made for Chrome, Edge and Firefox on your computer.</h2>
     <div class="figs">
       <div><b>Free</b><span>No daily limits, no cap on how many photos you trash, no subscription. If a paid tier ever comes, everything you can do today stays free.</span></div>
       <div><b>0</b><span>photos uploaded, anywhere. There is no Photo Cleaner server: the AI runs in your browser, and your photos stay on your computer.</span></div>
       <div><b>3</b><span>protections on by default: favourites, albums and archived photos stay out of the trash, unless you choose to clean them up too.</span></div>
       <div><b>30 days</b><span>to bring back anything from Google Photos’ trash. Nothing is gone for good straight away.</span></div>
     </div>
-    <p class="need">Needs Chrome on a Windows or Mac computer, a graphics card that Chrome’s WebGPU supports, and about 450 MB free. Not for phones. <a href="privacy.html">Privacy policy</a></p>
+    <p class="need">Needs Chrome, Edge or Firefox on a Windows or Mac computer (for Firefox, a Mac with Apple silicon), a graphics card that the browser’s WebGPU supports, and about 450 MB free. Not for phones. <a href="privacy.html">Privacy policy</a></p>
   </div>
 </section>
 
@@ -234,7 +238,8 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
     <img src="icon-256.png" alt="">
     <h2>Your best photos are in there somewhere.</h2>
     <p>One clean-up, and the photos you love are easy to find again.</p>
-    <a class="btn" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to Chrome, it’s free</a>
+    <a class="btn get" href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Add to&nbsp;<span class="browser">Chrome</span>, it’s free</a>
+    <p class="stores">Get it for <a href="https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj">Chrome</a>, <a href="https://microsoftedge.microsoft.com/addons/detail/photo-cleaner-duplicates/mmjdaclllkngnjddlhegghoodmchmnnp">Edge</a> or <a href="https://addons.mozilla.org/firefox/addon/photo-cleaner@photocleaner.org/">Firefox</a></p>
   </div>
 </section>
 
@@ -246,15 +251,30 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 </footer>
 
 <script>
-/* Where the visitor came from (?utm_source=hn, or Product Hunt's ?ref=producthunt) goes on to the store links, so the
-   store's dashboard counts installs by source (docs/launch-kit.md). Read from this page's own address only: nothing is
+/* The main buttons go to the store of the visitor's own browser; as written, and for any other browser, to Chrome's.
+   All three stores are linked beside them. A script of its own, before the next, which adds the source to the links. */
+{
+  const own = /\bEdg\//.test(navigator.userAgent) ? 'Edge' : /\bFirefox\//.test(navigator.userAgent) ? 'Firefox' : null;
+  const store = [...document.querySelectorAll('.stores a')].find((link) => link.textContent === own);
+  if (store) {
+    for (const button of document.querySelectorAll('a.get')) {
+      button.href = store.href;
+      button.querySelector('.browser').textContent = own;
+    }
+  }
+}
+</script>
+
+<script>
+/* Where the visitor came from (?utm_source=hn, or Product Hunt's ?ref=producthunt) goes on to Chrome's and Firefox's store links,
+   so the store's dashboard counts installs by source (docs/launch-kit.md). Read from this page's own address only: nothing is
    sent or stored. A script of its own, so the film's script can't stop it. */
 {
   const here = new URLSearchParams(location.search);
   const code = (value) => (value !== null && /^[\w.-]{1,40}$/.test(value) ? value : null);
   const source = code(here.get('utm_source')) ?? code(here.get('ref'));
   if (source !== null) {
-    for (const link of document.querySelectorAll('a[href^="https://chromewebstore.google.com/"]')) {
+    for (const link of document.querySelectorAll('a[href^="https://chromewebstore.google.com/"], a[href^="https://addons.mozilla.org/"]')) {
       const url = new URL(link.href);
       url.searchParams.set('utm_source', source);
       for (const key of ['utm_medium', 'utm_campaign']) {

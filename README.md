@@ -2,7 +2,9 @@
 
 **Find duplicates and clutter in Google Photos with AI that runs on your computer.**
 
-A Chrome extension for large photo libraries. Review similar shots, choose what to keep, or describe the photos you want to find. Photo Cleaner moves only the photos you approve to Google Photos' trash, and Undo restores them.
+A free extension for Chrome, Edge and Firefox, made for large photo libraries. Review similar shots, choose what to keep, or describe the photos you want to find. Photo Cleaner moves only the photos you approve to Google Photos' trash, and Undo restores them.
+
+**Get it:** [Chrome](https://chromewebstore.google.com/detail/photo-cleaner-duplicates/aifhbfggponjmfgcmphpdpdmckkelbpj) · [Edge](https://microsoftedge.microsoft.com/addons/detail/photo-cleaner-duplicates/mmjdaclllkngnjddlhegghoodmchmnnp) · [Firefox](https://addons.mozilla.org/firefox/addon/photo-cleaner@photocleaner.org/)
 
 [Website](https://photocleaner.org/) · [Privacy policy](https://photocleaner.org/privacy.html) · [Project roadmap](docs/roadmap.md) · [Report an issue](https://github.com/gaborbiro/google-photos-cleaner/issues)
 
@@ -50,21 +52,21 @@ In the review tab, right-click a photo and choose **Stats for nerds** to see wha
 - its quality numbers: sharpness, brightness, and the share of very dark and very bright pixels
 - the full fingerprint (the embedding vector), ready to select and copy
 
-It reads only what is already saved on this computer, and nothing is sent anywhere. It works on photos in Duplicates and Search, their large view, and Search's "More like" and "Less like" examples; it doesn't open anything for photos on the Clutter tab yet. A photo without a saved fingerprint says so. Close it with ×, Esc or a click outside.
+It reads only what is already saved on this computer, and nothing is sent anywhere. It works on photos in Duplicates, Clutter and Search, their large view, and Search's "More like" and "Less like" examples. A photo without a saved fingerprint says so. Close it with ×, Esc or a click outside.
 
 ## Engineering highlights
 
 - **Kotlin Multiplatform rules:** protection, duplicate grouping, keeper choice and the review queue are tested in Kotlin and compiled to JavaScript for the extension.
 - **TypeScript and React:** separate models provide the screens' text, counts and states; the UI presents those results.
-- **Persistent background work:** an offscreen extension document handles scanning and AI analysis, with IndexedDB retaining state when the UI closes.
+- **Persistent background work:** a hidden background page (in Firefox, a pinned tab) handles scanning and AI analysis, with IndexedDB retaining state when the UI closes.
 - **Checks before every write:** current protection choices and a fresh scan are checked again before photos are trashed. Trash and restore operations are isolated in the Google Photos page script.
-- **Automated checks:** CI builds the shared Kotlin rules, runs their tests, then checks types, runs extension tests and builds the extension.
+- **Automated checks:** CI builds the shared Kotlin rules, runs their tests, then checks types, runs extension tests, builds the extension and opens the packaged builds in the real Chrome, Edge and Firefox.
 
 ## Project status and requirements
 
 Actively developed; see the [roadmap](docs/roadmap.md) for progress and planned work. The current product is the browser extension; the earlier desktop prototype remains in Git history.
 
-Running it requires a desktop Chrome browser with WebGPU support and a signed-in Google Photos tab. The AI model is downloaded on first use; a large library's initial analysis can take time, and review can start while analysis continues.
+Running it requires Chrome, Edge or Firefox (142 or later) on a computer, a graphics card the browser's WebGPU supports, and a signed-in Google Photos tab. Firefox has WebGPU only on Windows and Apple Silicon Macs so far. The AI model is downloaded on first use; a large library's initial analysis can take time, and review can start while analysis continues.
 
 ## Build and test
 
@@ -76,12 +78,13 @@ npm ci
 npm run full
 ```
 
-`npm run full` builds the shared Kotlin rules, runs their tests, then runs the extension's typecheck, tests and build. It is also the command used in CI.
+`npm run full` builds the shared Kotlin rules, runs their tests, then runs the extension's typecheck, tests and Chrome build. CI runs the same command, then the [start-up test](docs/browser-startup-test.md) in each browser.
 
-Once the [one-time GitHub settings](docs/github-releases.md) are added, each successful master push
-automatically publishes a versioned extension ZIP in [GitHub Releases](https://github.com/gaborbiro/google-photos-cleaner/releases).
-Builds, tests, version numbering and packaging run on GitHub. Submitting a release to the Chrome Web Store is a
-workflow you start by hand ([steps](docs/chrome-web-store.md#submitting-from-github)).
+A push to master is checked but releases nothing by itself. A release is a workflow the developer starts by hand,
+**Submit to Chrome Web Store, Edge and Firefox**: it sets the next version, publishes the ZIPs in
+[GitHub Releases](https://github.com/gaborbiro/google-photos-cleaner/releases) and sends them to the three stores
+([versioning](docs/github-releases.md#versioning-and-retries), [steps](docs/chrome-web-store.md#submitting-from-github)).
+It refuses a commit that hasn't passed the [test account check](docs/test-account-gate.md), unless told to skip it with a reason.
 
 ## Run the browser extension
 
@@ -89,7 +92,9 @@ workflow you start by hand ([steps](docs/chrome-web-store.md#submitting-from-git
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `extension/dist-app`.
 3. Open photos.google.com, signed in, and start a scan from the toolbar popup.
 
-Before a release, or after changing browser integrations, go through the [manual Chrome checks](docs/extension-manual-checks.md).
+For Firefox, run `npm run kotlin && npm run build:firefox` and load `extension/dist-firefox/manifest.json` from `about:debugging` ([details](docs/firefox.md)).
+
+Before a release, or after changing browser integrations, go through the [manual checks](docs/extension-manual-checks.md).
 
 ## Explore the code
 
@@ -100,6 +105,8 @@ Before a release, or after changing browser integrations, go through the [manual
 | Shared protection and duplicate rules | [features/shared/protection/](features/shared/protection/), [features/shared/duplicates/](features/shared/duplicates/) |
 | Domain models | [repositories/](repositories/) |
 | Extension tests | [extension/test/](extension/test/) |
+| Checks against a real test Google Photos account | [tools/test-account/](tools/test-account/) |
+| Website and release dashboard | [site/](site/) |
 | Decisions, findings and roadmap | [docs/](docs/) |
 
 ## Security and privacy
@@ -110,7 +117,7 @@ Before a release, or after changing browser integrations, go through the [manual
 - Logs never contain tokens, photo keys, album titles or URLs.
 - Optional usage statistics go directly to Google Analytics only after you agree. They describe
   feature progress and fixed error categories, never photos, searches, albums or your Google account.
-  Reporting can be turned off in the popup or the review tab's Settings. Developer builds send nothing;
+  Reporting can be turned off in the popup or the review tab's Settings. The Firefox version has no usage statistics, and developer builds send nothing;
   release configuration and reporting checks are in [usage events setup](docs/usage-events-setup.md).
 
 Read the [privacy policy](https://photocleaner.org/privacy.html) for details. Contributors and coding agents should read [AGENTS.md](AGENTS.md) before making changes.

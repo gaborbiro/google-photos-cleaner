@@ -1,9 +1,9 @@
 # Firefox
 
-Status (2026-12-23): a trial build works in Firefox, the AI included ("Found so far"). Nothing for Firefox is
-released yet; how to is in [firefox-add-ons.md](firefox-add-ons.md).
+How Firefox's build differs from Chrome's, and what the trial of it found. Publishing it:
+[firefox-add-ons.md](firefox-add-ons.md).
 
-## What the trial changes
+## What differs from Chrome
 
 `npm run build:firefox` builds into `extension/dist-firefox/` from the same code as Chrome's build. Only these
 things differ:
@@ -125,9 +125,6 @@ Go through these in order; each one can end the trial.
 
 ## What remains after a good trial
 
-- **Releasing.** The package, the sources for Mozilla's reviewers and the listing are ready
-  ([firefox-add-ons.md](firefox-add-ons.md)), and the release workflow sends each version to Mozilla once the
-  first is submitted by hand. Still missing: "Add to Firefox" on the website once the listing is live.
 - **A Firefox column in `extension-manual-checks.md`**. (CI starts the add-on in Firefox since 2026-12-30:
   [browser-startup-test.md](browser-startup-test.md). Nothing automatic scans or trashes in it.)
 - **Usage statistics** (above).
