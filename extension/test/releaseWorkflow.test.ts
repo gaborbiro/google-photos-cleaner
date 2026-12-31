@@ -28,10 +28,15 @@ it.each(STORES)('checks %s with the very steps that send, stopped before submitt
   expect(job(`submit-${store}`)).toContain(`steps: *${store}-steps`);
 });
 
-it('has a choice that sends the last release again, making no version and needing no new check', () => {
+it('has a choice that sends the last release again, making no version, but only if that release passed the test account check', () => {
   const prefix = 'the last release again';
   expect(workflow).toMatch(new RegExp(`^ {10}- ${prefix}`, 'm'));
   const prepare = job('prepare');
   expect(prepare).toContain(`if: startsWith(inputs.release, '${prefix}')`);
-  expect(prepare.split(`if: \${{ !startsWith(inputs.release, '${prefix}') }}`)).toHaveLength(3);
+  const step = (name: string) => prepare.split(/\n(?= {6}- )/).find((text) => text.includes(`- name: ${name}\n`))!;
+  expect(step('Set the release version on master')).toContain(`if: \${{ !startsWith(inputs.release, '${prefix}') }}`);
+  // A release published by a push to master never went through the check, so this one is never left out.
+  const gate = step('Check the test account check');
+  expect(gate).not.toContain('if:');
+  expect(gate).toContain("RELEASE_COMMIT: ${{ steps.again.outputs.version && format('v{0}', steps.again.outputs.version) || 'HEAD' }}");
 });

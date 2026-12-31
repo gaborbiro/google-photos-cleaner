@@ -41,10 +41,12 @@ function run(command, args) {
 
 if (import.meta.main) {
   const skip = process.env.SKIP === 'true';
-  const head = run('git', ['rev-parse', 'HEAD']);
-  const parent = run('git', ['rev-parse', 'HEAD^']);
-  const subject = run('git', ['log', '-1', '--format=%s']);
-  const changed = run('git', ['diff', '--name-only', 'HEAD^', 'HEAD']).split('\n').filter(Boolean);
+  // What is released: the checked-out commit, or the last release's tag when that is sent again.
+  const released = process.env.RELEASE_COMMIT || 'HEAD';
+  const head = run('git', ['rev-parse', `${released}^{commit}`]);
+  const parent = run('git', ['rev-parse', `${head}^`]);
+  const subject = run('git', ['log', '-1', '--format=%s', head]);
+  const changed = run('git', ['diff', '--name-only', parent, head]).split('\n').filter(Boolean);
   const commit = codeCommit(head, parent, subject, changed);
   const statuses = skip ? [] : JSON.parse(run('gh', ['api', `repos/${process.env.GITHUB_REPOSITORY}/commits/${commit}/statuses?per_page=100`]));
   const { release, skipped, message } = testAccountGate(statuses, skip, process.env.SKIP_REASON);

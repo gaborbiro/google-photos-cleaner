@@ -63,7 +63,7 @@ rejected version keeps its tag.
 | What went wrong | What to do |
 |---|---|
 | Something passing: a store was down, or is still reviewing an earlier version | **Re-run failed jobs** on that run. It uses that run's code, keeps its version and skips what was sent already |
-| The release scripts or the workflow | Merge the fix to master, then start a new run with **the last release again, to the stores it has not reached**. It makes no new version and needs no new test account check: it sends the published release, with master's scripts, wherever its tag is missing |
+| The release scripts or the workflow | Merge the fix to master, then start a new run with **the last release again, to the stores it has not reached**. It makes no new version, and the release's own test account check still counts: it sends the published release, with master's scripts, wherever its tag is missing |
 | The extension itself (a store refused the package) | Fix it and release the next version. The failed number stays unused in the stores, which is fine |
 
 The checks can't find everything beforehand: Edge says only when it is sent a version that it is still certifying another,

@@ -201,7 +201,7 @@ Edge Add-ons, `firefox-v<version>` = sent to Firefox Add-ons.
    certified, Firefox once signed). Only an urgent release ticks "Release without the test account check", with a reason.
 5. If a job fails: nothing was sent unless a `submit-…` job ran. **Re-run failed jobs** if it can work the second time; if the
    release scripts needed a fix, merge it and run the workflow again with "the last release again, to the stores it has not
-   reached" (no new version or check). Details: `docs/chrome-web-store.md`, "When a release fails".
+   reached" (no new version; the release's own check still counts). Details: `docs/chrome-web-store.md`, "When a release fails".
 6. Later, https://photocleaner.org/releases.html says whether anything failed and what each store has approved
    (`docs/release-dashboard.md`).
 7. `git pull` master (the "Release x.y.z" commit); the next local build is `x.y.z.1`.

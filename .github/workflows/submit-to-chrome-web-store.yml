@@ -80,7 +80,8 @@ jobs:
         with:
           node-version: '24'
 
-      # Checked and published by the run that made it, so there is nothing to check or build again.
+      # Built and published already, so there is no version to set and nothing to build. Its tag, with the commit before it,
+      # is for the test account check: a release published by a push to master has not been through it.
       - name: Find the last release
         if: startsWith(inputs.release, 'the last release again')
         id: again
@@ -90,15 +91,16 @@ jobs:
           VERSION="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName | ltrimstr("v")')"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error title=No release::The latest release ($VERSION) is not a release version; nothing was submitted."; exit 1; fi
           echo "Sending release $VERSION again, to the stores it has not reached."
+          git fetch --no-tags --depth=2 origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Check the test account check
-        if: ${{ !startsWith(inputs.release, 'the last release again') }}
         working-directory: extension
         env:
           GH_TOKEN: ${{ github.token }}
           SKIP: ${{ inputs.skip-test-account-check }}
           SKIP_REASON: ${{ inputs.skip-reason }}
+          RELEASE_COMMIT: ${{ steps.again.outputs.version && format('v{0}', steps.again.outputs.version) || 'HEAD' }}
         run: node scripts/testAccountGate.mjs
 
       - name: Set the release version on master
