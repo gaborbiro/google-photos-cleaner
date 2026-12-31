@@ -36,6 +36,9 @@ is wrong), or when the release is the fix for what the check found: start Submit
 without the test account check** ticked and the reason in **Why skip it**. Without a reason it refuses. The reason is
 written in the run's summary, as a warning, and in the "Release x.y.z" commit.
 
+**The last release again** (the workflow's third choice) isn't checked again: it sends a release that is already published, which
+passed or was let through when it was made.
+
 ## What it doesn't cover
 
 - How old the check is: a pass a week ago on the same commit still counts. The daily check would have marked it

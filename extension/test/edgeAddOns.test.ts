@@ -41,6 +41,12 @@ it('uploads the ZIP, waits for it, then publishes the draft and waits for that',
   expect(wait).toHaveBeenCalledTimes(1);
 });
 
+it('only checks when asked to: uploads the ZIP, waits for it and never publishes', async () => {
+  const { options, calls } = fixture([[202, null, 'upload-op'], [200, operation('Succeeded')]]);
+  expect(await submitToEdgeAddOns({ ...options, checkOnly: true })).toEqual({ message: '' });
+  expect(calls().map(([url]) => url)).toEqual([`${SUBMISSIONS}/draft/package`, `${SUBMISSIONS}/draft/package/operations/upload-op`]);
+});
+
 it('never publishes when the upload fails, and names the reason', async () => {
   const responses: Answer[] = [[202, null, 'upload-op'], [200, operation('Failed', { message: 'Synthetic bad package', errorCode: 'Synthetic', errors: ['version too low'] })]];
   const { options, fetcher } = fixture(responses);

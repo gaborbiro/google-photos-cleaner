@@ -28,9 +28,10 @@ function zipFile(path, name) {
 
 /**
  * Sends [version]. `sent`: a new version went to Mozilla. `already`: Mozilla has it (a rerun, or sent by hand).
- * `unlisted`: there is no listing yet, so nothing was sent. [warnings]: what didn't work but didn't stop it.
+ * `unlisted`: there is no listing yet, so nothing was sent. `checked`: with [checkOnly], the add-on passed Mozilla's checks
+ * and nothing was sent. [warnings]: what didn't work but didn't stop it.
  */
-export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetPath, sourcePath, releaseNotes = '',
+export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetPath, sourcePath, releaseNotes = '', checkOnly = false,
   fetcher = fetch, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   if (!apiKey || !apiSecret || !/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('Firefox API key, API secret and version are required.');
   const addOnZip = zipFile(assetPath, `photo-cleaner-firefox-${version}.zip`);
@@ -61,7 +62,7 @@ export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetP
   const existing = await request('GET', `${addOn}/versions/v${version}/`, { missing: true, state: notSent });
   if (existing) {
     // Sent by hand without its sources: Mozilla needs them with every version.
-    if (!existing.source) await request('PATCH', `${addOn}/versions/${existing.id}/`, { body: sources(), state: `Version ${version} is at Mozilla, but without its sources.` });
+    if (!existing.source && !checkOnly) await request('PATCH', `${addOn}/versions/${existing.id}/`, { body: sources(), state: `Version ${version} is at Mozilla, but without its sources.` });
     return { outcome: 'already', warnings };
   }
 
@@ -86,6 +87,8 @@ export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetP
     throw new Error(`Mozilla's checks refused the add-on: ${errors || 'no reason given'} ${notSent}`);
   }
 
+  if (checkOnly) return { outcome: 'checked', warnings };
+
   const body = sources();
   body.set('upload', uuid);
   const created = await request('POST', `${addOn}/versions/`, { body, state: 'Check the Developer Hub before running it again.' });
@@ -109,14 +112,17 @@ if (import.meta.main) {
     const version = process.env.RELEASE_VERSION;
     const repository = process.env.GITHUB_REPOSITORY;
     const token = process.env.GITHUB_TOKEN;
+    const checkOnly = process.env.CHECK_ONLY === 'true';
     if (await sentToStore({ repository, version, token, prefix: 'firefox' })) {
       console.log(`Version ${version} was already sent to Firefox Add-ons (tag firefox-v${version}); nothing to do.`);
     } else {
-      const { outcome, warnings } = await submitToFirefoxAddOns({ apiKey: process.env.FIREFOX_API_KEY, apiSecret: process.env.FIREFOX_API_SECRET, version,
+      const { outcome, warnings } = await submitToFirefoxAddOns({ checkOnly, apiKey: process.env.FIREFOX_API_KEY, apiSecret: process.env.FIREFOX_API_SECRET, version,
         assetPath: process.env.RELEASE_ASSET_PATH, sourcePath: process.env.RELEASE_SOURCE_PATH, releaseNotes: process.env.FIREFOX_RELEASE_NOTES });
       for (const warning of warnings) console.log(`::warning title=Firefox Add-ons::${warning}`);
       if (outcome === 'unlisted') {
         console.log(`::warning title=Not sent to Firefox::Photo Cleaner has no listing on Firefox Add-ons yet. Submit the first version by hand with the two photo-cleaner-firefox ZIPs of release v${version} (docs/firefox-add-ons.md, "First submission").`);
+      } else if (checkOnly) {
+        console.log(outcome === 'already' ? `Firefox Add-ons already has version ${version}.` : `Version ${version} passed Mozilla's checks. Not sent for review yet.`);
       } else {
         console.log(outcome === 'already' ? `Firefox Add-ons already has version ${version}.` : `Sent version ${version} to Firefox Add-ons.`);
         try {

@@ -4,10 +4,15 @@
 # 1. prepare: master's manifest version is a local build version (0.6.14.23), so it commits the next
 #    release version (0.6.15, or 0.7.0 when asked) to master. A three-part version is used as it is.
 # 2. build: Build and Package checks that commit and publishes its GitHub Release, unless published.
-# 3. submit-chrome: uploads that release's ZIP for review, then tags its commit store-v<version>.
+# 3. check-chrome, check-edge and check-firefox, side by side: upload the release to each store and let the store check it,
+#    submitting nothing. If one fails, nothing is sent to any store.
+# 4. submit-chrome: submits that release's ZIP for review, then tags its commit store-v<version>.
 #    submit-edge, beside it: sends the same ZIP to Edge Add-ons, then tags the commit edge-v<version>.
 #    submit-firefox, beside them: sends the release's Firefox ZIPs to Mozilla, then tags the commit firefox-v<version>.
-#    Any can fail without stopping the others; Re-run failed jobs retries only the ones that failed.
+#    One can still fail here without stopping the others (Edge says only now that it is certifying another version).
+# After a failure: Re-run failed jobs, when the same code can work the second time. When these scripts needed a fix, merge
+# it and start a new run with "the last release again": it makes no new version, and sends the last release, with master's
+# scripts, to the stores it hasn't reached. When the extension itself needed the fix, release the next version.
 # One-time setup: docs/chrome-web-store.md, docs/edge-add-ons.md and docs/firefox-add-ons.md, "Submitting from GitHub".
 name: Submit to Chrome Web Store, Edge and Firefox
 
@@ -15,11 +20,12 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Release master as'
+        description: 'What to release'
         type: choice
         options:
           - the next patch version
           - the next minor version
+          - the last release again, to the stores it has not reached
         default: the next patch version
       publish:
         description: 'After Google approves it'
@@ -62,7 +68,7 @@ jobs:
       contents: write # the commit that sets the release version
       statuses: read # the test account check's mark on the commit
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.again.outputs.version || steps.version.outputs.version }}
       commit: ${{ steps.version.outputs.commit }}
       build: ${{ steps.version.outputs.build }}
     steps:
@@ -74,7 +80,20 @@ jobs:
         with:
           node-version: '24'
 
+      # Checked and published by the run that made it, so there is nothing to check or build again.
+      - name: Find the last release
+        if: startsWith(inputs.release, 'the last release again')
+        id: again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName | ltrimstr("v")')"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error title=No release::The latest release ($VERSION) is not a release version; nothing was submitted."; exit 1; fi
+          echo "Sending release $VERSION again, to the stores it has not reached."
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Check the test account check
+        if: ${{ !startsWith(inputs.release, 'the last release again') }}
         working-directory: extension
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,6 +102,7 @@ jobs:
         run: node scripts/testAccountGate.mjs
 
       - name: Set the release version on master
+        if: ${{ !startsWith(inputs.release, 'the last release again') }}
         id: version
         working-directory: extension
         env:
@@ -128,16 +148,19 @@ jobs:
     permissions:
       contents: write # the GitHub Release
 
-  submit-chrome:
+  # Each store's two jobs run the same steps; CHECK_ONLY stops the first before it submits anything.
+  check-chrome:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: chrome-web-store
     permissions:
-      contents: write # the store-v<version> tag
+      contents: read
       id-token: write
-    steps:
+    env:
+      CHECK_ONLY: 'true'
+    steps: &chrome-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -170,7 +193,7 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/chromewebstore
           create_credentials_file: false
 
-      - name: Upload, submit for review and tag
+      - name: Upload to the Chrome Web Store (the submit job also submits and tags)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
@@ -181,15 +204,17 @@ jobs:
           RELEASE_ASSET_PATH: release/photo-cleaner-${{ steps.release.outputs.version }}.zip
         run: node extension/scripts/chromeWebStore.mjs
 
-  submit-edge:
+  check-edge:
     needs: [prepare, build]
     if: ${{ !cancelled() && inputs.edge && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: edge-add-ons
     permissions:
-      contents: write # the edge-v<version> tag
-    steps:
+      contents: read
+    env:
+      CHECK_ONLY: 'true'
+    steps: &edge-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -227,7 +252,7 @@ jobs:
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "photo-cleaner-$VERSION.zip" --dir release
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Upload, send for certification and tag
+      - name: Upload to Edge Add-ons (the submit job also sends it for certification and tags)
         if: steps.settings.outputs.ready == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -239,15 +264,17 @@ jobs:
           RELEASE_ASSET_PATH: release/photo-cleaner-${{ steps.release.outputs.version }}.zip
         run: node extension/scripts/edgeAddOns.mjs
 
-  submit-firefox:
+  check-firefox:
     needs: [prepare, build]
     if: ${{ !cancelled() && inputs.firefox && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: firefox-add-ons
     permissions:
-      contents: write # the firefox-v<version> tag
-    steps:
+      contents: read
+    env:
+      CHECK_ONLY: 'true'
+    steps: &firefox-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -284,7 +311,7 @@ jobs:
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "photo-cleaner-firefox-$VERSION*.zip" --dir release
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Upload, send for review and tag
+      - name: Upload to Firefox Add-ons (the submit job also sends it for review and tags)
         if: steps.settings.outputs.ready == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -295,3 +322,41 @@ jobs:
           RELEASE_ASSET_PATH: release/photo-cleaner-firefox-${{ steps.release.outputs.version }}.zip
           RELEASE_SOURCE_PATH: release/photo-cleaner-firefox-${{ steps.release.outputs.version }}-source.zip
         run: node extension/scripts/firefoxAddOns.mjs
+
+  # Only once every store's check passed (or was left out).
+  submit-chrome:
+    needs: [prepare, build, check-chrome, check-edge, check-firefox]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: chrome-web-store
+    permissions:
+      contents: write # the store-v<version> tag
+      id-token: write
+    env:
+      CHECK_ONLY: 'false'
+    steps: *chrome-steps
+
+  submit-edge:
+    needs: [prepare, build, check-chrome, check-edge, check-firefox]
+    if: ${{ !cancelled() && inputs.edge && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: edge-add-ons
+    permissions:
+      contents: write # the edge-v<version> tag
+    env:
+      CHECK_ONLY: 'false'
+    steps: *edge-steps
+
+  submit-firefox:
+    needs: [prepare, build, check-chrome, check-edge, check-firefox]
+    if: ${{ !cancelled() && inputs.firefox && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: firefox-add-ons
+    permissions:
+      contents: write # the firefox-v<version> tag
+    env:
+      CHECK_ONLY: 'false'
+    steps: *firefox-steps

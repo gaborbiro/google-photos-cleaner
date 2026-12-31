@@ -34,7 +34,7 @@ the two to match, replace `key` with the public key from the dashboard (Package 
 ## Submitting from GitHub
 
 The `Submit to Chrome Web Store` workflow (`.github/workflows/submit-to-chrome-web-store.yml`) only runs when
-started by hand, on master. It has three jobs:
+started by hand, on master. Its jobs:
 
 1. **prepare** reads the version in master's `extension/static-app/manifest.json`. A local build
    version (four parts, `0.6.14.23`) becomes the next patch or minor release version, above every
@@ -44,7 +44,9 @@ started by hand, on master. It has three jobs:
    to master meanwhile, the push is refused and nothing happens: run it again.
 2. **build** runs Build and Package on that commit (the same checks and packaging as every master
    push) and publishes its GitHub Release, unless that version's release is published already.
-3. **submit** downloads that release's ZIP and uploads it with the
+3. **check-chrome**, **check-edge** and **check-firefox** upload the release to each store and let the store check it,
+   submitting nothing. If one fails, nothing is sent to any store.
+4. **submit-chrome** (beside **submit-edge** and **submit-firefox**) downloads that release's ZIP and uploads it with the
 [Chrome Web Store API](https://developer.chrome.com/docs/webstore/using-api) (V2) and submits it for
 review. It changes nothing else on the listing. It refuses, before
 uploading, while another version is still in review or approved but not yet published, and when
@@ -54,9 +56,18 @@ after approval until you press Publish.
 
 After a successful submission it tags the release's commit `store-v<version>`, next to the
 `v<version>` tag every build gets. The tag means "sent to the store": Google approves later, and a
-rejected version keeps its tag. If a job fails, use **Re-run failed jobs** on that run: it keeps
-the version prepare chose, skips a submission that went through and adds the missing tag. (A new
-run would release master's version as it is then, which may be the next one.)
+rejected version keeps its tag.
+
+### When a release fails
+
+| What went wrong | What to do |
+|---|---|
+| Something passing: a store was down, or is still reviewing an earlier version | **Re-run failed jobs** on that run. It uses that run's code, keeps its version and skips what was sent already |
+| The release scripts or the workflow | Merge the fix to master, then start a new run with **the last release again, to the stores it has not reached**. It makes no new version and needs no new test account check: it sends the published release, with master's scripts, wherever its tag is missing |
+| The extension itself (a store refused the package) | Fix it and release the next version. The failed number stays unused in the stores, which is fine |
+
+The checks can't find everything beforehand: Edge says only when it is sent a version that it is still certifying another,
+which can take days. So that fails **submit-edge** alone and holds up no other store.
 
 ```
 git tag -l 'store-*'                     # every version sent to the store

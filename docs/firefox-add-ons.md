@@ -44,7 +44,8 @@ By hand, once, as the listing is written then:
 ## Submitting from GitHub
 
 The `submit-firefox` job of `.github/workflows/submit-to-chrome-web-store.yml` runs beside the Chrome and Edge jobs,
-unless "Also send it to Firefox Add-ons" is unticked (`extension/scripts/firefoxAddOns.mjs`, with
+once `check-firefox` (Mozilla's checks, sending nothing) and the other stores' checks passed
+([When a release fails](chrome-web-store.md#when-a-release-fails)), unless "Also send it to Firefox Add-ons" is unticked (`extension/scripts/firefoxAddOns.mjs`, with
 [Mozilla's API](https://mozilla.github.io/addons-server/topics/api/addons.html) v5). It uploads the add-on, waits for
 Mozilla's checks, sends it with its sources, copies the last version's notes for the reviewers (so the test account
 stays at Mozilla and is in no GitHub setting), and tags the commit `firefox-v<version>`. A rerun sends nothing twice.

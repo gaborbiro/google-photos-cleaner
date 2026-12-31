@@ -37,8 +37,9 @@ release's ZIP → Publish.
 
 ## Submitting from GitHub
 
-The `submit-edge` job of `.github/workflows/submit-to-chrome-web-store.yml` runs beside the Chrome job, after the
-release is built, unless "Also send it to Microsoft Edge Add-ons" is unticked. It uses the
+The `submit-edge` job of `.github/workflows/submit-to-chrome-web-store.yml` runs beside the Chrome job, once
+`check-edge` and the other stores' checks passed
+([When a release fails](chrome-web-store.md#when-a-release-fails)), unless "Also send it to Microsoft Edge Add-ons" is unticked. It uses the
 [Edge Add-ons API](https://learn.microsoft.com/microsoft-edge/extensions/update/api/using-addons-api) v1.1
 (`extension/scripts/edgeAddOns.mjs`): uploads the ZIP to the draft submission, then publishes the draft, which
 sends it for certification. Microsoft publishes it once certified; unlike Chrome, the API can't hold it for you.

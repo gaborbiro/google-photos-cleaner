@@ -21,8 +21,12 @@ function refusal(stage, operation) {
   return new Error(`Edge Add-ons ${stage} failed${operation.errorCode ? ` (${operation.errorCode})` : ''}: ${known[operation.errorCode] ?? (details || 'no reason given')}`);
 }
 
-/** Upload → wait → publish → wait. Throws, saying what was and wasn't sent, at the first refusal. */
-export async function submitToEdgeAddOns({ productId, clientId, apiKey, version, assetPath, notes = '',
+/**
+ * Upload → wait → publish → wait; with `checkOnly` it stops before publishing, when only the draft in Partner Center has
+ * changed. Edge says that another version is still in certification only when publishing, so a check can't find that.
+ * Throws, saying what was and wasn't sent, at the first refusal.
+ */
+export async function submitToEdgeAddOns({ productId, clientId, apiKey, version, assetPath, notes = '', checkOnly = false,
   fetcher = fetch, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   if (!GUID.test(productId ?? '') || !clientId || !apiKey || !/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('Edge product ID, client ID, API key and version are required.');
   if (basename(assetPath) !== `photo-cleaner-${version}.zip`) throw new Error('Release ZIP name does not match its version.');
@@ -59,6 +63,8 @@ export async function submitToEdgeAddOns({ productId, clientId, apiKey, version,
   const upload = await request('POST', `${product}/draft/package`, bytes, 'application/zip', notSent);
   await settle(`${product}/draft/package/operations/${operationOf(upload, 'upload')}`, 'upload', notSent);
 
+  if (checkOnly) return { message: '' };
+
   const maybeSent = 'Check Partner Center before running it again.';
   const publish = await request('POST', product, notes || `Photo Cleaner ${version}.`, 'text/plain', maybeSent);
   const published = await settle(`${product}/operations/${operationOf(publish, 'publish')}`, 'publish', maybeSent);
@@ -75,13 +81,14 @@ if (import.meta.main) {
     const version = process.env.RELEASE_VERSION;
     const repository = process.env.GITHUB_REPOSITORY;
     const token = process.env.GITHUB_TOKEN;
+    const checkOnly = process.env.CHECK_ONLY === 'true';
     if (await sentToEdge({ repository, version, token })) {
       console.log(`Version ${version} was already sent to Edge Add-ons (tag edge-v${version}); nothing to do.`);
     } else {
-      const result = await submitToEdgeAddOns({ productId: process.env.EDGE_PRODUCT_ID, clientId: process.env.EDGE_CLIENT_ID, apiKey: process.env.EDGE_API_KEY,
+      const result = await submitToEdgeAddOns({ checkOnly, productId: process.env.EDGE_PRODUCT_ID, clientId: process.env.EDGE_CLIENT_ID, apiKey: process.env.EDGE_API_KEY,
         version, assetPath: process.env.RELEASE_ASSET_PATH, notes: process.env.EDGE_NOTES });
-      console.log(`Sent version ${version} to Edge Add-ons for certification. ${result.message}`);
-      try {
+      console.log(checkOnly ? `Edge Add-ons took version ${version}'s package. Not sent for certification yet.` : `Sent version ${version} to Edge Add-ons for certification. ${result.message}`);
+      if (!checkOnly) try {
         const tagged = await tagStoreSubmission({ repository, version, token, prefix: 'edge' });
         console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
       } catch (error) { throw new Error(`The submission went through, but tagging it failed: ${error.message} Add tag edge-v${version} on the release's commit by hand, so a rerun doesn't send it again.`); }

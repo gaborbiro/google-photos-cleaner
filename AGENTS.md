@@ -182,7 +182,7 @@ Details: `docs/github-releases.md`, `docs/browser-startup-test.md`, `docs/chrome
 | Workflow | Runs on | Does |
 |---|---|---|
 | `build-and-package.yml` (Build and Package) | every PR, push to master, by hand, and called by Submit | `npm run full` on Windows, then the start-up test: the ZIPs opened in the real Chrome, Edge and Firefox (`docs/browser-startup-test.md`). On master, if the manifest version has three parts and is above every published release: builds the ZIP with production Analytics settings, and the two Firefox ZIPs, and publishes GitHub Release `v<version>`. A four-part version is checked, releases nothing, and warns "No release" |
-| `submit-to-chrome-web-store.yml` (Submit to Chrome Web Store, Edge and Firefox) | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, then three jobs side by side: uploads the ZIP to the Chrome Web Store for review and tags `store-v<version>`; sends it to Edge Add-ons for certification and tags `edge-v<version>`; sends the Firefox ZIPs to Firefox Add-ons and tags `firefox-v<version>` |
+| `submit-to-chrome-web-store.yml` (Submit to Chrome Web Store, Edge and Firefox) | by hand, on master | The release. Checks the test account gate, commits "Release x.y.z" to master, runs Build and Package on that commit, uploads it to every store for checking (one failure and nothing is sent anywhere), then three jobs side by side: uploads the ZIP to the Chrome Web Store for review and tags `store-v<version>`; sends it to Edge Add-ons for certification and tags `edge-v<version>`; sends the Firefox ZIPs to Firefox Add-ons and tags `firefox-v<version>` |
 | `check-stores.yml` (Check stores) | every hour | Reads what each store serves and its review's state, for the release dashboard, and saves it on the branch `store-status` (`docs/release-dashboard.md`) |
 | `publish-website.yml` | push to master touching `site/**` (or by hand) | Deploys `site/` to GitHub Pages: https://photocleaner.org/, the privacy policy and the pause switch (`site/status.json`) |
 
@@ -199,8 +199,9 @@ Edge Add-ons, `firefox-v<version>` = sent to Firefox Add-ons.
 4. Actions → **Submit to Chrome Web Store, Edge and Firefox** → Run workflow on master → "the next patch version" (usual)
    or "the next minor version"; "publish straight away" or "wait for me" (Chrome only: Edge publishes once
    certified, Firefox once signed). Only an urgent release ticks "Release without the test account check", with a reason.
-5. If a job fails: **Re-run failed jobs** on that run (not a new run). A store that fails doesn't stop the
-   others.
+5. If a job fails: nothing was sent unless a `submit-…` job ran. **Re-run failed jobs** if it can work the second time; if the
+   release scripts needed a fix, merge it and run the workflow again with "the last release again, to the stores it has not
+   reached" (no new version or check). Details: `docs/chrome-web-store.md`, "When a release fails".
 6. Later, https://photocleaner.org/releases.html says whether anything failed and what each store has approved
    (`docs/release-dashboard.md`).
 7. `git pull` master (the "Release x.y.z" commit); the next local build is `x.y.z.1`.

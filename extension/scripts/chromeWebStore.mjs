@@ -10,8 +10,11 @@ function newer(a, b) {
   return false;
 }
 
-/** Status → upload → publish. Refuses while another version waits for review; a retry of a submitted version is a no-op. */
-export async function submitToChromeWebStore({ publisherId, extensionId, version, assetPath, accessToken, publishType = 'DEFAULT_PUBLISH',
+/**
+ * Status → upload → publish; with `checkOnly` it stops before publishing, when only the draft in the dashboard has changed.
+ * Refuses while another version waits for review; a retry of a submitted version is a no-op.
+ */
+export async function submitToChromeWebStore({ publisherId, extensionId, version, assetPath, accessToken, publishType = 'DEFAULT_PUBLISH', checkOnly = false,
   fetcher = fetch, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   if (!/^[\w-]+$/.test(publisherId ?? '') || !/^[a-p]{32}$/.test(extensionId ?? '') || !/^\d+\.\d+\.\d+$/.test(version ?? '') || !accessToken) throw new Error('Publisher ID, extension ID, version and access token are required.');
   if (!PUBLISH_TYPES.includes(publishType)) throw new Error(`Publish type must be one of ${PUBLISH_TYPES.join(', ')}.`);
@@ -45,6 +48,8 @@ export async function submitToChromeWebStore({ publisherId, extensionId, version
   }
   if (upload.uploadState !== 'SUCCEEDED') throw new Error(`Upload did not succeed (${upload.uploadState ?? 'no state'}); nothing was submitted for review.`);
   if (upload.crxVersion && upload.crxVersion !== version) throw new Error(`The store read version ${upload.crxVersion} from the ZIP, expected ${version}; nothing was submitted for review.`);
+
+  if (checkOnly) return { state: 'CHECKED', warnings: [], alreadySubmitted: false };
 
   const published = await request('POST', `${API}/v2/${item}:publish`, JSON.stringify({ publishType }), 'application/json');
   return { state: published.state, warnings: (published.warningInfo?.warnings ?? []).map((w) => w.description ?? w.reason), alreadySubmitted: false };
@@ -89,11 +94,20 @@ export async function sentToStore({ repository, version, token, prefix, fetcher 
   return true;
 }
 
-if (import.meta.main) {
+async function main() {
   try {
     const version = process.env.RELEASE_VERSION;
-    const result = await submitToChromeWebStore({ publisherId: process.env.CWS_PUBLISHER_ID, extensionId: process.env.CWS_EXTENSION_ID, version,
+    const checkOnly = process.env.CHECK_ONLY === 'true';
+    if (await sentToStore({ repository: process.env.GITHUB_REPOSITORY, version, token: process.env.GITHUB_TOKEN, prefix: 'store' })) {
+      console.log(`Version ${version} was already sent to the Chrome Web Store (tag store-v${version}); nothing to do.`);
+      return;
+    }
+    const result = await submitToChromeWebStore({ checkOnly, publisherId: process.env.CWS_PUBLISHER_ID, extensionId: process.env.CWS_EXTENSION_ID, version,
       assetPath: process.env.RELEASE_ASSET_PATH, accessToken: process.env.CWS_ACCESS_TOKEN, publishType: process.env.CWS_PUBLISH_TYPE || undefined });
+    if (checkOnly) {
+      console.log(result.alreadySubmitted ? `Version ${version} was already submitted (${result.state}).` : `The Chrome Web Store took version ${version}'s package. Not submitted yet.`);
+      return;
+    }
     for (const warning of result.warnings) console.warn(`Store warning: ${warning}`);
     console.log(result.alreadySubmitted ? `Version ${version} was already submitted (${result.state}); nothing to do.` : `Submitted version ${version} to the Chrome Web Store: ${result.state}.`);
     try {
@@ -102,3 +116,5 @@ if (import.meta.main) {
     } catch (error) { throw new Error(`The submission went through, but tagging it failed: ${error.message} Run the workflow again for this version to add the tag.`); }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
+
+if (import.meta.main) await main();

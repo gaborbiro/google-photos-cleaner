@@ -70,6 +70,15 @@ it('asks for the upload\'s checks by the add-on\'s number: there Mozilla finds n
   expect(await submitToFirefoxAddOns({ ...options, fetcher: mozilla })).toEqual({ outcome: 'sent', warnings: [] });
 });
 
+it('only checks when asked to: Mozilla checks the add-on, and no version is made or changed', async () => {
+  const { options, sent } = fixture([listed, noSuchVersion, versions, [201, { uuid: 'synthetic-uuid' }], [200, { processed: true, valid: true }]]);
+  expect(await submitToFirefoxAddOns({ ...options, checkOnly: true })).toEqual({ outcome: 'checked', warnings: [] });
+  expect(sent().filter(([method]) => method !== 'GET')).toEqual([['POST', `${API}/upload/`]]);
+  const there = fixture([listed, [200, { id: 11, source: null }]]);
+  expect(await submitToFirefoxAddOns({ ...there.options, checkOnly: true })).toEqual({ outcome: 'already', warnings: [] });
+  expect(there.sent()).toHaveLength(2);
+});
+
 it('says which request failed', async () => {
   const { options } = fixture([listed, noSuchVersion, versions, [201, { uuid: 'synthetic-uuid' }], [404, { detail: 'Not found.' }]]);
   await expect(submitToFirefoxAddOns(options)).rejects.toThrow('Firefox Add-ons GET /upload/synthetic-uuid/ failed (HTTP 404).');

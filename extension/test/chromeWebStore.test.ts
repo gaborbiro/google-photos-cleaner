@@ -45,6 +45,16 @@ it('can ask the store to hold the version after approval', async () => {
   expect(JSON.parse(calls()[2][1].body as string)).toEqual({ publishType: 'STAGED_PUBLISH' });
 });
 
+it('only checks when asked to: uploads the ZIP and submits nothing, and still refuses what it would refuse', async () => {
+  const responses: Array<[number, unknown]> = [];
+  const { options, calls } = fixture(responses);
+  responses.push([200, published('0.4.70')], [200, { uploadState: 'SUCCEEDED', crxVersion: '0.4.73' }]);
+  expect(await submitToChromeWebStore({ ...options, checkOnly: true })).toEqual({ state: 'CHECKED', warnings: [], alreadySubmitted: false });
+  expect(calls().map(([url]) => url)).toEqual([`${ITEM}:fetchStatus`, UPLOAD]);
+  responses.push([200, submitted('PENDING_REVIEW', '0.4.72')]);
+  await expect(submitToChromeWebStore({ ...options, checkOnly: true })).rejects.toThrow('still in review');
+});
+
 it('waits for an upload the store is still processing before submitting', async () => {
   const responses: Array<[number, unknown]> = [];
   const { options, wait, calls } = fixture(responses);

@@ -75,6 +75,15 @@ describe('a release that failed', () => {
       detail: 'It stopped in “build / check”, at “Start-up test in Chrome, Edge and Firefox”.', url: 'https://github.com/run/build / check' });
   });
 
+  it('at one store\'s check, so no store was sent anything', () => {
+    const jobs = [job('prepare'), job('build / check'), job('check-chrome'), job('check-edge'), job('check-firefox', 'failure', { steps: [{ name: 'Upload to Firefox Add-ons', conclusion: 'failure' }] }),
+      ...['submit-chrome', 'submit-edge', 'submit-firefox'].map((n) => job(n, 'skipped'))];
+    const now = view({ run: failedRun, jobs, refs: tags('0.6.22') });
+    expect(now).toMatchObject({ title: 'The last release failed before it reached the stores', bad: true,
+      detail: 'It stopped in “check-firefox”, at “Upload to Firefox Add-ons”.', url: 'https://github.com/run/check-firefox' });
+    expect(now.stores.map((s) => s.state)).toEqual(['notSent', 'notSent', 'notSent']);
+  });
+
   it('without a job to blame (the run never started, or was cancelled)', () => {
     expect(view({ run: { ...failedRun, conclusion: 'startup_failure' }, jobs: [] })).toMatchObject({ title: 'The last release failed before it reached the stores', bad: true, url: 'https://github.com/run' });
   });
