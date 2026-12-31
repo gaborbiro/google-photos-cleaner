@@ -54,7 +54,7 @@ async function scanTab(browser, base) {
   return tab;
 }
 
-/** Scans the library from "Not scanned yet" and waits until step 1 and the analysis are done. Returns the counts. */
+/** Scans a library never scanned (its Scan tab offers "Scan library") and waits until step 1 and the analysis are done. Returns the counts. */
 async function scanAndAnalyse(browser, base) {
   const tab = await scanTab(browser, base);
   await until(tab, `(() => /Scanning|Scan complete/.test(document.body.innerText) ? true : ${CLICK_BUTTON('Scan library')} ? true : null)()`, 90_000, 'the scan to start');
@@ -99,14 +99,14 @@ async function confirmErase(browser, base, label) {
   await until(other, `/has been erased from this computer/.test(document.body.innerText) ? true : null`, 90_000, 'the other review tab to start over');
   say('The other review tab started over too.');
   const fresh = await scanTab(browser, base);
-  await until(fresh, `/Not scanned yet/.test(document.body.innerText) ? true : null`, 90_000, 'the Scan to say "Not scanned yet"');
+  await until(fresh, HAS_BUTTON('Scan library'), 90_000, 'the Scan to offer "Scan library"');
   return fresh;
 }
 
 async function protectionChoice(browser, base) {
   const page = await browser.open(`${base}#settings`);
   await pause(3000);
-  const state = await until(page, ALBUM_PROTECTION_STATE, 30_000, 'the Settings checkbox');
+  const state = await until(page, ALBUM_PROTECTION_STATE, 30_000, 'the Albums padlock in Settings');
   await page.close();
   return state;
 }
@@ -123,7 +123,7 @@ async function run() {
     // 1 and 2. Something of every kind to erase, and a choice that is not the default.
     const { c: before } = await scanAndAnalyse(browser, base);
     check(before.analysisSettings > 0, 'The analysis stored no settings to erase.');
-    check(await until(first, SET_ALBUM_PROTECTION(false), 30_000, 'the Settings checkbox') === 'off', 'Could not turn "in an album" protection off.');
+    check(await until(first, SET_ALBUM_PROTECTION(false), 30_000, 'the Albums padlock in Settings') === 'off', 'Could not turn "in an album" protection off.');
     const kept = await counts(first);
     check(kept.preferences > 0, 'No stored preferences to keep.');
     say('Turned "in an album" protection off (a choice to keep).');

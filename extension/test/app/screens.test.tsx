@@ -1297,6 +1297,23 @@ describe('clicks and keys reach what they should', () => {
     expect(location.hash).toBe('');
   });
 
+  it('review tab: with no account in the address, the tab asked for stays open once the signed-in account is known', async () => {
+    await scannedAndAnalysed(indexedDB);
+    localStorage.setItem('photo-cleaner.revealed.account-a', JSON.stringify(['duplicates', 'search']));
+    localStorage.setItem('photo-cleaner.revealed-seen.account-a', JSON.stringify(['search']));
+    let answer = () => {};
+    account = () => new Promise((resolve) => { answer = () => resolve(SIGNED_IN); });
+    const root = await open('review', '#search');
+    await shows(root, 'No account yet');
+    answer();
+    await vi.waitFor(() => expect(root.querySelector('.search:not([hidden]) #search-query')).not.toBeNull(), { timeout: 3_000 });
+    await shows(root, 'Scan (done)'); // the scan has been read
+    // Not taken for a library never scanned while its scan was read: that opens Scan, and forgets which tabs had appeared.
+    expect(root.querySelector('.search:not([hidden]) #search-query')).not.toBeNull();
+    expect(localStorage.getItem('photo-cleaner.review-tab')).toBe('search');
+    expect(JSON.parse(localStorage.getItem('photo-cleaner.revealed-seen.account-a')!)).not.toContain('duplicates');
+  });
+
   it('Duplicates opened without Google Photos: its previews come once Google Photos is opened and the tab is back in front', async () => {
     await scannedAndAnalysed(indexedDB);
     account = NO_TAB;

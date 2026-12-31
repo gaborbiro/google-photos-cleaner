@@ -41,23 +41,26 @@ export const jobStates = (keys) => dbRead(`
   for (const j of jobs) if (!newest.has(j.mediaKey) || newest.get(j.mediaKey).id < j.id) newest.set(j.mediaKey, j);
   return [...newest.values()].map((j) => j.state);`);
 
-/** Sets the Settings checkbox of the protection "in an album"; returns 'on' or 'off' once it follows (false would read as "not yet"). */
+/** Settings' padlock of the photos in albums (ui/JobCard.tsx, ProtectionToggles): a button, pressed while they are protected. */
+const ALBUM_PADLOCK = `[...document.querySelectorAll('.protection-card button.protect-kind')].find((b) => b.textContent.trim() === 'Albums')`;
+
+/** Sets the protection "in an album" with its padlock in Settings; returns 'on' or 'off' once it follows (false would read as "not yet"). */
 export const SET_ALBUM_PROTECTION = (on) => `(async () => {
-  const find = () => [...document.querySelectorAll('input[type=checkbox]')].find((b) => /in an album/.test(b.closest('label')?.textContent ?? ''));
-  if (!find()) return null;
-  if (find().checked !== ${on}) find().click();
-  // The box is controlled: it follows the saved choice, which takes a moment to be written and read back.
+  const locked = () => { const b = ${ALBUM_PADLOCK}; return b ? b.getAttribute('aria-pressed') === 'true' : null; };
+  if (locked() === null) return null;
+  if (locked() !== ${on}) ${ALBUM_PADLOCK}.click();
+  // The padlock follows the saved choice, which takes a moment to be written and read back.
   for (let i = 0; i < 40; i++) {
-    if (find().checked === ${on}) return '${on ? 'on' : 'off'}';
+    if (locked() === ${on}) return '${on ? 'on' : 'off'}';
     await new Promise((r) => setTimeout(r, 250));
   }
   return null;
 })()`;
 
-export const ALBUM_PROTECTION_IS_ON = `(() => { const b = [...document.querySelectorAll('input[type=checkbox]')].find((b) => /in an album/.test(b.closest('label')?.textContent ?? '')); return b ? b.checked : null; })()`;
+export const ALBUM_PROTECTION_IS_ON = `(() => { const b = ${ALBUM_PADLOCK}; return b ? b.getAttribute('aria-pressed') === 'true' : null; })()`;
 
 /** The protection "in an album" as 'on' or 'off' (until() takes false for "not yet"), null while Settings isn't drawn. */
-export const ALBUM_PROTECTION_STATE = `(() => { const b = [...document.querySelectorAll('input[type=checkbox]')].find((b) => /in an album/.test(b.closest('label')?.textContent ?? '')); return b ? (b.checked ? 'on' : 'off') : null; })()`;
+export const ALBUM_PROTECTION_STATE = `(() => { const b = ${ALBUM_PADLOCK}; return b ? (b.getAttribute('aria-pressed') === 'true' ? 'on' : 'off') : null; })()`;
 
 export const SEARCH = (query) => `(async () => {
   const input = document.querySelector('input[type=search]');
