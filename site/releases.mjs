@@ -5,7 +5,7 @@ export const REPOSITORY = 'gaborbiro/google-photos-cleaner';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
 
 export const STORES = [
-  { id: 'chrome', name: 'Chrome', tag: 'store', job: 'submit', dashboard: 'https://chrome.google.com/webstore/devconsole' },
+  { id: 'chrome', name: 'Chrome', tag: 'store', job: 'submit-chrome', dashboard: 'https://chrome.google.com/webstore/devconsole' },
   { id: 'edge', name: 'Edge', tag: 'edge', job: 'submit-edge', dashboard: 'https://partner.microsoft.com/dashboard/microsoftedge/overview' },
   { id: 'firefox', name: 'Firefox', tag: 'firefox', job: 'submit-firefox', dashboard: 'https://addons.mozilla.org/developers/addons' },
 ];

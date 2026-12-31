@@ -8,7 +8,7 @@ const job = (name: string, conclusion: string | null = 'success', more: Partial<
   ({ name, status: conclusion ? 'completed' : 'in_progress', conclusion, completed_at: '2027-01-04T12:00:00Z', html_url: `https://github.com/run/${name}`, steps: [], ...more });
 const record = (live: string, review: { version: string; state: string } | null = null, problems: string[] = []) => ({ live, liveSince: null, review, problems });
 const tags = (chrome: string, edge = chrome, firefox = chrome) => [`refs/tags/store-v${chrome}`, `refs/tags/edge-v${edge}`, `refs/tags/firefox-v${firefox}`, 'refs/tags/v0.6.23'];
-const done = [job('prepare'), job('build / check'), job('submit'), job('submit-edge'), job('submit-firefox')];
+const done = [job('prepare'), job('build / check'), job('submit-chrome'), job('submit-edge'), job('submit-firefox')];
 
 /** 0.6.23 went to every store and is live in each. */
 function facts(change: Partial<Facts> = {}): Facts {
@@ -70,7 +70,7 @@ describe('a release that failed', () => {
   });
 
   it('before any store, though every store still shows the last version live', () => {
-    const jobs = [job('prepare'), job('build / check', 'failure', { steps: [{ name: 'Start-up test in Chrome, Edge and Firefox', conclusion: 'failure' }] }), ...['submit', 'submit-edge', 'submit-firefox'].map((n) => job(n, 'skipped'))];
+    const jobs = [job('prepare'), job('build / check', 'failure', { steps: [{ name: 'Start-up test in Chrome, Edge and Firefox', conclusion: 'failure' }] }), ...['submit-chrome', 'submit-edge', 'submit-firefox'].map((n) => job(n, 'skipped'))];
     expect(view({ run: failedRun, jobs })).toMatchObject({ title: 'The last release failed before it reached the stores', bad: true,
       detail: 'It stopped in “build / check”, at “Start-up test in Chrome, Edge and Firefox”.', url: 'https://github.com/run/build / check' });
   });
@@ -87,9 +87,9 @@ describe('a release that failed', () => {
 it('shows a release under way, and a failure in it already', () => {
   const run = { ...failedRun, status: 'in_progress', conclusion: null };
   const refs = tags('0.6.22');
-  expect(view({ run, refs, jobs: [job('prepare'), job('submit', null)] })).toMatchObject({ title: 'Releasing now', bad: false });
-  expect(states({ run, refs, jobs: [job('prepare'), job('submit', null)] })).toEqual(['sending', 'sending', 'sending']);
-  expect(view({ run, refs, jobs: [job('submit', 'failure'), job('submit-edge', null)] })).toMatchObject({ title: 'Releasing now, but Chrome failed', bad: true });
+  expect(view({ run, refs, jobs: [job('prepare'), job('submit-chrome', null)] })).toMatchObject({ title: 'Releasing now', bad: false });
+  expect(states({ run, refs, jobs: [job('prepare'), job('submit-chrome', null)] })).toEqual(['sending', 'sending', 'sending']);
+  expect(view({ run, refs, jobs: [job('submit-chrome', 'failure'), job('submit-edge', null)] })).toMatchObject({ title: 'Releasing now, but Chrome failed', bad: true });
 });
 
 describe('what it does not know', () => {

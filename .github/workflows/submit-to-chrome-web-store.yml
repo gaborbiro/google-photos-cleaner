@@ -4,7 +4,7 @@
 # 1. prepare: master's manifest version is a local build version (0.6.14.23), so it commits the next
 #    release version (0.6.15, or 0.7.0 when asked) to master. A three-part version is used as it is.
 # 2. build: Build and Package checks that commit and publishes its GitHub Release, unless published.
-# 3. submit: uploads that release's ZIP for review, then tags its commit store-v<version>.
+# 3. submit-chrome: uploads that release's ZIP for review, then tags its commit store-v<version>.
 #    submit-edge, beside it: sends the same ZIP to Edge Add-ons, then tags the commit edge-v<version>.
 #    submit-firefox, beside them: sends the release's Firefox ZIPs to Mozilla, then tags the commit firefox-v<version>.
 #    Any can fail without stopping the others; Re-run failed jobs retries only the ones that failed.
@@ -128,7 +128,7 @@ jobs:
     permissions:
       contents: write # the GitHub Release
 
-  submit:
+  submit-chrome:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
