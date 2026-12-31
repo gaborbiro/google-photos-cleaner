@@ -298,18 +298,20 @@ export function useAnalysisJob(account: string | null): AnalysisJob | null | und
   return useJob(account, 'analysis') as AnalysisJob | null | undefined;
 }
 
+/**
+ * Null with no account. The job is kept with the account it was read for: when the account becomes known (or changes), it
+ * is undefined until that account's own job is read, never the answer for the one before. A null there would say "never
+ * scanned" for a moment, which sent the review tab to Scan whatever tab was asked for.
+ */
 function useJob(account: string | null, kind: JobKind): Job | null | undefined {
-  const [job, setJob] = useState<Job | null | undefined>(undefined);
+  const [read, setRead] = useState<{ account: string; job: Job | null } | undefined>(undefined);
   useEffect(() => {
-    if (account === null) {
-      setJob(null);
-      return;
-    }
+    if (account === null) return;
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     // If the saved data can't be opened yet (see useStorageProblem), try again shortly.
     const load = () => void store.get(jobId(kind, account)).then(
-      (j) => alive && setJob(j),
+      (job) => alive && setRead({ account, job }),
       (error: unknown) => {
         console.warn('Photo Cleaner: could not read the saved jobs; trying again shortly', error);
         if (alive) retry = setTimeout(load, RETRY_MS);
@@ -323,7 +325,8 @@ function useJob(account: string | null, kind: JobKind): Job | null | undefined {
       stop();
     };
   }, [account, kind]);
-  return job;
+  if (account === null) return null;
+  return read?.account === account ? read.job : undefined;
 }
 
 const RETRY_MS = 3_000;
