@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { StatusBar as StatusBarModel, type StatusBarView, type StatusInputs } from '../shared/statusBar';
 
 /** The model for this page, fed the jobs, the trash queue and Clutter's work as they change. */
-export function useStatusBar(inputs: Omit<StatusInputs, 'nowMs'>): { view: StatusBarView; hover: (over: boolean) => void } {
+export function useStatusBar(inputs: Omit<StatusInputs, 'nowMs'>): { view: StatusBarView; step: (by: 1 | -1) => void } {
   const model = useMemo(() => new StatusBarModel({ set: (fn, ms) => setTimeout(fn, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) }), []);
   useEffect(() => () => model.dispose(), [model]);
   const { scan, analysis, queue, clutter, clutterTabShown } = inputs;
@@ -14,7 +14,7 @@ export function useStatusBar(inputs: Omit<StatusInputs, 'nowMs'>): { view: Statu
     model.update({ scan, analysis, queue, clutter, clutterTabShown, nowMs: Date.now() });
   }, [model, scan, analysis, queue, clutter, clutterTabShown]);
   const view = useSyncExternalStore(model.subscribe, model.getView);
-  return { view, hover: (over) => model.hover(over) };
+  return { view, step: (by) => model.step(by) };
 }
 
 /** Sets `--status-h` to the bar's height while it is out, and to nothing while it is away. */
@@ -32,11 +32,11 @@ function useStatusHeight(element: React.RefObject<HTMLElement | null>, visible: 
   }, [element, visible]);
 }
 
-export function StatusBar({ view, onHover }: { view: StatusBarView; onHover: (over: boolean) => void }) {
+export function StatusBar({ view, onStep }: { view: StatusBarView; onStep: (by: 1 | -1) => void }) {
   const bar = useRef<HTMLElement>(null);
   useStatusHeight(bar, view.visible);
   return (
-    <aside ref={bar} className={`status-bar${view.visible ? ' is-out' : ''}`} role="status" aria-live="polite" onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
+    <aside ref={bar} className={`status-bar${view.visible ? ' is-out' : ''}`} role="status" aria-live="polite">
       {view.trash !== null && (
         <div className="status-row status-trash">
           <span className="spinner-inline" aria-hidden="true" />
@@ -53,8 +53,12 @@ export function StatusBar({ view, onHover }: { view: StatusBarView; onHover: (ov
           {!view.result && <span className="spinner-inline" aria-hidden="true" />}
           <span className="status-text" key={view.lineKey}>{view.line}</span>
           {view.dots !== null && (
-            <span className="status-dots" aria-hidden="true">
-              {Array.from({ length: view.dots.count }, (_, i) => <span key={i} className={i === view.dots!.active ? 'dot active' : 'dot'} />)}
+            <span className="status-switch">
+              <button className="status-arrow" aria-label="Previous status" onClick={() => onStep(-1)}>‹</button>
+              <span className="status-dots" aria-hidden="true">
+                {Array.from({ length: view.dots.count }, (_, i) => <span key={i} className={i === view.dots!.active ? 'dot active' : 'dot'} />)}
+              </span>
+              <button className="status-arrow" aria-label="Next status" onClick={() => onStep(1)}>›</button>
             </span>
           )}
         </div>

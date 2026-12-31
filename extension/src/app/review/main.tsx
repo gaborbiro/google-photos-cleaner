@@ -332,7 +332,7 @@ function Review() {
         </>
       )}
       {stats && <EmbeddingStatsDialog stats={stats} />}
-      <StatusBar view={statusBar.view} onHover={statusBar.hover} />
+      <StatusBar view={statusBar.view} onStep={statusBar.step} />
     </main>
   );
 }

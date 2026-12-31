@@ -136,25 +136,29 @@ and copy the console (right-click the page → Inspect → Console).
 
 ### 2a. The status bar (along the bottom of the review tab)
 
-It says what runs in the background, from any tab, and slides away when nothing does. It is read-only: no buttons, not clickable.
+It says what runs in the background, from any tab, and slides away when nothing does. Its only buttons are the
+arrows that step through its lines.
 
 1. Before any scan, and with nothing running: no bar. Start a scan: it slides up and says **Reading your library · back to
    <month year>**, the date going further back as the library is read. The page's bottom (the last photos of a tab, the toast
    of a Keep or a trashing) stays above it. Scroll a tab to its end: its last row is fully visible above the bar.
 2. While the AI loads: **Getting the AI ready**; then **Analysing your photos · back to <month year>**, the date going back as
    photos are analysed (the newest first). The date is of the photos analysed in this run, so "Check for new photos" that finds a
-   few new photos never says "back to" some year in the past; a run of under 1,000 new photos says nothing in the bar. With two jobs at once (analysing and a Clutter sorting) the line changes every
-   4 seconds, with dots; hovering the bar holds it; narrow the window and the dots go and a long line ends in "…".
+   few new photos never says "back to" some year in the past; a run of under 1,000 new photos says nothing in the bar. The bar never changes on a timer, only when
+   there is news: a job that starts (a Clutter sorting during the analysis) is shown, and when it ends the bar goes back to the one before.
+   With more than one line there are dots and an arrow on each side of them (**‹ • • ›**). Click an arrow: the next or previous
+   line shows, around the ends, and stays until there is news. With one line there are no dots or arrows. Narrow the window: the dots go, the arrows stay, and a long line ends in "…".
 3. During the analysis, at about every 10% (never under 1,000 photos): **Sorting new photos into Clutter**, then **Found N new
-   clutter photos** for 4 seconds, then it goes. (The first sorting says **Sorting your photos into Clutter** and **Found N
-   clutter photos**.) Only clutter counts: photos of the categories to keep are not in N. The find is said only once the
+   clutter photos** once, for 4 seconds, wherever the pointer is, then it is gone, with its dot: the
+   arrows don't bring it back. (The first sorting after the page opens says **Sorting your
+   photos into Clutter** and no find: it only counts the clutter there was already. Reload the page: no **Found…**.) Only clutter counts: photos of the categories to keep are not in N. The find is said only once the
    Clutter tab exists (it comes with a category of 200 or more photos, and its banner says so): before that the bar
    says only "Sorting…". Opening the Clutter tab yourself shows no "Sorting…" line in the bar, though the find is said.
    The work lines turn a small spinner; the find has none (it is a result) and a soft glow rises behind it and settles
    (with reduced motion: a faint steady glow).
 4. Pause the scan or analysis: the bar goes, and the Scan tab says Paused. Resume: it comes back.
 5. Queue some photos for the trash (Duplicates, Clutter or Search) with the scan out of date: a second row, always there
-   (never rotating), says **Checking for new photos, then moving N photos to the trash**, then **Moving N photos to the
+   (the arrows don't reach it), says **Checking for new photos, then moving N photos to the trash**, then **Moving N photos to the
    trash** (then "120 of 400" as they go), and goes once they are in the trash. A thin bar under that row fills with the
    share moved, and moves back and forth while it waits on a scan or a check (no bar while trashing is paused). While a scan runs it says **Waiting for the
    scan to finish, then moving N photos to the trash**. With the pause switch on (8a): **Trashing is paused for now**.

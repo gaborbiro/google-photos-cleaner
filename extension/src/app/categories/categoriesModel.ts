@@ -32,8 +32,11 @@ import type { DedupKey, MediaKey } from '../../shared/ids';
 export interface ClutterWork {
   /** A sorting runs that nobody asked for by opening the tab; `first`: the first one. */
   sorting: 'first' | 'later' | null;
-  /** The last sorting found this many clutter photos (`first`: the first sorting, so none were known before); null when none, or no sorting yet. */
-  found: { photos: number; first: boolean } | null;
+  /**
+   * The last sorting found this many new clutter photos; null when none. The first sorting after the page opened finds nothing: it
+   * counts the clutter there was already, which was announced again at every reload before (2026-12-31).
+   */
+  found: { photos: number } | null;
 }
 
 export type PlaceKind = 'clutter' | 'keep' | 'neutral' | 'tag' | 'hard';
@@ -829,7 +832,7 @@ export class CategoriesModel {
           this.sortedCount = library.photos.size;
           this.regroup();
           const found = this.clutterPhotos() - clutterBefore;
-          this.setWork(null, found > 0 ? { photos: found, first } : null);
+          this.setWork(null, !first && found > 0 ? { photos: found } : null);
         }
       }
       this.failure = null;

@@ -1201,7 +1201,7 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 .clutter-otherwise { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 
 /* --- The status bar (ui/StatusBar.tsx, shared/statusBar.ts): along the bottom of the review tab, over the scrolling content
-   only. Overlays and their scrims (z-index 100 and up) may cover it. One line per row: the trash queue's, and the rotating one. --- */
+   only. Overlays and their scrims (z-index 100 and up) may cover it. One line per row: the trash queue's, and the work's. --- */
 .status-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   background: var(--pc-surface); border-top: 1px solid var(--pc-border); box-shadow: 0 -4px 16px #00000014;
@@ -1219,6 +1219,10 @@ tr.voted td:last-child { border-radius: 0 4px 4px 0; }
 @keyframes status-working { from { transform: translateX(0); } to { transform: translateX(233%); } }
 .status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: status-in 0.25s ease; }
 @keyframes status-in { from { opacity: 0; } }
+.status-switch { position: relative; display: flex; align-items: center; gap: 4px; flex: none; }
+button.status-arrow { min-height: 0; width: 26px; height: 26px; padding: 0 0 2px; border-color: transparent; background: transparent; color: var(--pc-muted); font-size: 20px; line-height: 1; }
+button.status-arrow:hover:not(:disabled) { color: var(--pc-text); }
+button.status-arrow:focus-visible { outline-offset: -2px; }
 .status-dots { display: flex; gap: 5px; flex: none; }
 .status-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pc-border); }
 .status-dots .dot.active { background: var(--pc-accent); }

@@ -3,7 +3,7 @@ import { NO_ANALYSIS } from '../../src/app/ai/analysis';
 import type { ClutterWork } from '../../src/app/categories/categoriesModel';
 import type { TrashQueueStatus } from '../../src/app/duplicates/trash';
 import { endJob, markAlive, NO_PROGRESS, pauseJob, reportProgress, startAnalysisJob, startScanJob } from '../../src/app/shared/job';
-import { DWELL_MS, MAX_JOBS, monthYear, StatusBar, workEntries, type StatusInputs, type Timers } from '../../src/app/shared/statusBar';
+import { FOUND_MS, MAX_JOBS, monthYear, StatusBar, workEntries, type StatusInputs, type Timers } from '../../src/app/shared/statusBar';
 
 const NOW = new Date(2026, 11, 28, 12).getTime();
 const NO_CLUTTER: ClutterWork = { sorting: null, found: null };
@@ -114,44 +114,62 @@ describe('the bar', () => {
     expect(view()).toMatchObject({ visible: false, line: 'Analysing your photos' });
   });
 
-  it('rotates up to three jobs, one every few seconds, in the order they joined', () => {
-    const { model, timers, view } = bar();
+  it('shows a job that starts, with a dot for each', () => {
+    const { model, view } = bar();
+    model.update(inputs({ scan: reading() }));
+    expect(view()).toMatchObject({ line: 'Reading your library', dots: null });
+    model.update(inputs({ scan: reading(), analysis: analysing({ stage: 'model' }) }));
+    expect(view()).toMatchObject({ line: 'Getting the AI ready', dots: { count: 2, active: 1 } });
     model.update(inputs({ scan: reading(), analysis: analysing({ stage: 'model' }), clutter: { sorting: 'later', found: null } }));
-    expect(view().line).toBe('Reading your library');
-    expect(view().dots).toEqual({ count: 3, active: 0 });
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Getting the AI ready');
-    expect(view().dots).toEqual({ count: 3, active: 1 });
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Sorting new photos into Clutter');
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Reading your library');
+    expect(view()).toMatchObject({ line: 'Sorting new photos into Clutter', dots: { count: 3, active: 2 } });
+  });
+
+  it('starts with the first of several jobs when the page opens on them', () => {
+    const { model, view } = bar();
+    model.update(inputs({ scan: reading(), analysis: analysing() }));
+    expect(view()).toMatchObject({ line: 'Reading your library', dots: { count: 2, active: 0 } });
+  });
+
+  it('stays on its line while there is no news, however long and however often the jobs report progress', () => {
+    const { model, timers, view } = bar();
+    for (let second = 0; second < 60; second++) {
+      model.update(inputs({ scan: reading(), analysis: analysing({ analysed: 1_200 + second }) }));
+      expect(view().lineKey).toBe('reading');
+      timers.advance(1_000);
+    }
+    expect(timers.pending()).toBe(0);
   });
 
   it('shows at most three jobs', () => {
     expect(MAX_JOBS).toBe(3);
-    const { model, timers, view } = bar();
-    model.update(inputs({ scan: reading(), analysis: analysing(), clutter: { sorting: 'later', found: { photos: 80, first: false } } }));
+    const { model, view } = bar();
+    model.update(inputs({ scan: reading(), analysis: analysing(), clutter: { sorting: 'later', found: { photos: 80 } } }));
     const seen = new Set<string | null>();
     for (let i = 0; i < 6; i++) {
       seen.add(view().line);
-      timers.advance(DWELL_MS);
+      model.step(1);
     }
+    expect(view().dots!.count).toBe(3);
     expect(seen.size).toBe(3);
     expect(seen).not.toContain('Found 80 new clutter photos');
   });
 
-  it('does not shuffle the order when a job joins: it takes the end', () => {
-    const { model, timers, view } = bar();
+  it('goes back to the job shown before when the one showing ends', () => {
+    const { model, view } = bar();
     model.update(inputs({ scan: reading(), analysis: analysing() }));
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Analysing your photos');
+    model.step(1);
+    expect(view().lineKey).toBe('analysing');
     model.update(inputs({ scan: reading(), analysis: analysing(), clutter: { sorting: 'later', found: null } }));
-    expect(view().line).toBe('Analysing your photos');
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Sorting new photos into Clutter');
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Reading your library');
+    expect(view().lineKey).toBe('sorting');
+    model.update(inputs({ scan: reading(), analysis: analysing() }));
+    expect(view()).toMatchObject({ lineKey: 'analysing', dots: { count: 2, active: 1 } });
+  });
+
+  it('stays on its line when another job ends', () => {
+    const { model, view } = bar();
+    model.update(inputs({ scan: reading(), analysis: analysing() }));
+    model.update(inputs({ scan: reading() }));
+    expect(view()).toMatchObject({ lineKey: 'reading', dots: null });
   });
 
   it('moves on when the job it shows ends', () => {
@@ -163,17 +181,6 @@ describe('the bar', () => {
     expect(view().dots).toBeNull();
   });
 
-  it('holds the line while the pointer is over the bar, and goes on when it leaves', () => {
-    const { model, timers, view } = bar();
-    model.update(inputs({ scan: reading(), analysis: analysing() }));
-    model.hover(true);
-    timers.advance(DWELL_MS * 5);
-    expect(view().line).toBe('Reading your library');
-    model.hover(false);
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Analysing your photos');
-  });
-
   it('keeps no timer running for a single job', () => {
     const { model, timers } = bar();
     model.update(inputs({ analysis: analysing() }));
@@ -182,59 +189,100 @@ describe('the bar', () => {
 
   it('keeps no timer after it is disposed', () => {
     const { model, timers } = bar();
-    model.update(inputs({ scan: reading(), analysis: analysing() }));
+    model.update(inputs({ analysis: analysing(), clutter: { sorting: null, found: { photos: 60 } } }));
+    expect(timers.pending()).toBe(1);
     model.dispose();
     expect(timers.pending()).toBe(0);
   });
 });
 
 describe('what a sorting found', () => {
-  const found = (photos: number, first = false) => ({ photos, first });
+  const found = (photos: number) => ({ photos });
 
-  it('is said after the work, then rotates out', () => {
+  it('is said after the work, then goes', () => {
     const { model, timers, view } = bar();
     model.update(inputs({ clutter: { sorting: null, found: found(240) } }));
     expect(view()).toMatchObject({ visible: true, line: 'Found 240 new clutter photos', dots: null });
-    timers.advance(DWELL_MS);
+    timers.advance(FOUND_MS);
     expect(view().visible).toBe(false);
   });
 
-  it('says "clutter photos", without "new", for the first sorting, and counts one photo as one', () => {
+  it('counts one photo as one, and thousands with a comma', () => {
     const { model, view } = bar();
-    model.update(inputs({ clutter: { sorting: null, found: found(1_200, true) } }));
-    expect(view().line).toBe('Found 1,200 clutter photos');
-    const other = bar();
-    other.model.update(inputs({ clutter: { sorting: null, found: found(1) } }));
-    expect(other.view().line).toBe('Found 1 new clutter photo');
+    model.update(inputs({ clutter: { sorting: null, found: found(1) } }));
+    expect(view().line).toBe('Found 1 new clutter photo');
+    model.update(inputs({ clutter: { sorting: null, found: found(1_200) } }));
+    expect(view().line).toBe('Found 1,200 new clutter photos');
   });
 
   it('is said once: the same find is not said again when the bar updates', () => {
     const { model, timers, view } = bar();
     const clutter: ClutterWork = { sorting: null, found: found(240) };
     model.update(inputs({ clutter }));
-    timers.advance(DWELL_MS);
+    timers.advance(FOUND_MS);
     model.update(inputs({ clutter }));
     expect(view().visible).toBe(false);
     model.update(inputs({ clutter: { sorting: null, found: found(240) } }));
     expect(view().line).toBe('Found 240 new clutter photos');
   });
 
-  it('waits its turn behind the work that is going on, and rotates out after it was shown', () => {
+  it('is shown at once, for its time however often the analysis reports progress, then the bar goes back for good', () => {
     const { model, timers, view } = bar();
-    model.update(inputs({ analysis: analysing(), clutter: { sorting: null, found: found(60) } }));
+    model.update(inputs({ analysis: analysing() }));
+    const clutter: ClutterWork = { sorting: null, found: found(244) };
+    const seen: (string | null)[] = [];
+    // A running analysis reports about every second.
+    for (let second = 0; second < 20; second++) {
+      model.update(inputs({ analysis: analysing({ analysed: 1_200 + second }), clutter }));
+      seen.push(view().lineKey);
+      expect(view().result).toBe(second < 4);
+      expect(view().dots).toEqual(second < 4 ? { count: 2, active: 1 } : null);
+      timers.advance(1_000);
+    }
+    expect(FOUND_MS).toBe(4_000);
+    expect(seen).toEqual([...Array(4).fill('found'), ...Array(16).fill('analysing')]);
+    model.step(1);
     expect(view().line).toBe('Analysing your photos');
-    expect(view().result).toBe(false);
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Found 60 new clutter photos');
-    expect(view().result).toBe(true);
-    timers.advance(DWELL_MS);
-    expect(view().line).toBe('Analysing your photos');
-    expect(view().dots).toBeNull();
+  });
+
+  it('takes the place of the sorting that made it, then the bar goes back to the job shown before that', () => {
+    const { model, timers, view } = bar();
+    const both = { scan: reading(), analysis: analysing() };
+    model.update(inputs(both));
+    model.step(1);
+    model.update(inputs({ ...both, clutter: { sorting: 'later', found: null } }));
+    expect(view().lineKey).toBe('sorting');
+    model.update(inputs({ ...both, clutter: { sorting: null, found: found(244) } }));
+    expect(view().lineKey).toBe('found');
+    timers.advance(FOUND_MS);
+    expect(view().lineKey).toBe('analysing');
+  });
+
+  it('keeps its time when a job starts meanwhile, which is shown after it', () => {
+    const { model, timers, view } = bar();
+    const clutter: ClutterWork = { sorting: null, found: found(244) };
+    model.update(inputs({ analysis: analysing(), clutter }));
+    timers.advance(1_000);
+    model.update(inputs({ analysis: analysing(), scan: reading(), clutter }));
+    expect(view().lineKey).toBe('found');
+    timers.advance(FOUND_MS - 1_000);
+    expect(view().lineKey).toBe('reading');
+  });
+
+  it('a newer find that replaces the one showing gets its full time', () => {
+    const { model, timers, view } = bar();
+    model.update(inputs({ clutter: { sorting: null, found: found(60) } }));
+    timers.advance(FOUND_MS - 1_000);
+    model.update(inputs({ clutter: { sorting: null, found: found(80) } }));
+    timers.advance(FOUND_MS - 1_000);
+    expect(view()).toMatchObject({ visible: true, line: 'Found 80 new clutter photos' });
+    timers.advance(1_000);
+    expect(view().visible).toBe(false);
   });
 
   it('is not said while the Clutter tab does not exist, nor later: the tab\'s own banner announces its first big category', () => {
     const { model, view } = bar();
-    const clutter: ClutterWork = { sorting: null, found: found(200, true) };
+    const clutter: ClutterWork = { sorting: null, found: found(200) };
     model.update(inputs({ clutter, clutterTabShown: false }));
     expect(view().visible).toBe(false);
     // The tab appears: the find made before it is not said, a later one is.
@@ -251,13 +299,45 @@ describe('what a sorting found', () => {
     expect(view().line).toBe('Sorting your photos into Clutter');
     expect(view().result).toBe(false);
   });
+});
 
-  it('is held while the pointer is over it', () => {
+describe('the arrows', () => {
+  it('step through the lines both ways, around the ends', () => {
+    const { model, view } = bar();
+    model.update(inputs({ scan: reading(), analysis: analysing(), clutter: { sorting: 'later', found: null } }));
+    const after = (by: 1 | -1) => { model.step(by); return [view().lineKey, view().dots!.active]; };
+    expect([after(1), after(1), after(1), after(-1), after(-1)]).toEqual([['analysing', 1], ['sorting', 2], ['reading', 0], ['sorting', 2], ['analysing', 1]]);
+  });
+
+  it('do nothing with a single line, or none', () => {
+    const { model, view } = bar();
+    model.step(1);
+    expect(view().visible).toBe(false);
+    model.update(inputs({ analysis: analysing() }));
+    model.step(-1);
+    expect(view()).toMatchObject({ lineKey: 'analysing', dots: null });
+  });
+
+  it('the line chosen stays until there is news', () => {
     const { model, timers, view } = bar();
-    model.update(inputs({ clutter: { sorting: null, found: found(60) } }));
-    model.hover(true);
-    timers.advance(DWELL_MS * 3);
-    expect(view().visible).toBe(true);
+    model.update(inputs({ scan: reading(), analysis: analysing() }));
+    model.step(1);
+    timers.advance(60_000);
+    model.update(inputs({ scan: reading(), analysis: analysing({ analysed: 1_300 }) }));
+    expect(view().lineKey).toBe('analysing');
+    model.update(inputs({ scan: reading(), analysis: analysing(), clutter: { sorting: 'later', found: null } }));
+    expect(view().lineKey).toBe('sorting');
+  });
+
+  it('a find stepped away from is gone', () => {
+    const { model, view } = bar();
+    const clutter: ClutterWork = { sorting: null, found: { photos: 244 } };
+    model.update(inputs({ analysis: analysing(), clutter }));
+    expect(view().lineKey).toBe('found');
+    model.step(1);
+    expect(view()).toMatchObject({ lineKey: 'analysing', dots: null });
+    model.update(inputs({ analysis: analysing({ analysed: 1_300 }), clutter }));
+    expect(view()).toMatchObject({ lineKey: 'analysing', dots: null });
   });
 });
 
@@ -344,15 +424,15 @@ describe('the trash queue line', () => {
     expect(view().trash).toBe('Trashing is paused for now · 12 photos waiting');
   });
 
-  it('is always on its own line: the rotating jobs go on beside it, and it is not one of the rotation', () => {
-    const { model, timers, view } = bar();
+  it('is always on its own line: the work goes on beside it, and the arrows don\'t reach it', () => {
+    const { model, view } = bar();
     model.update(inputs({ queue: queue({ QUEUED: 5 }), scan: reading(), analysis: analysing() }));
     expect(view()).toMatchObject({ trash: 'Moving 5 photos to the trash', line: 'Reading your library', dots: { count: 2, active: 0 } });
-    timers.advance(DWELL_MS);
+    model.step(1);
     expect(view()).toMatchObject({ trash: 'Moving 5 photos to the trash', line: 'Analysing your photos' });
   });
 
-  it('keeps the bar out for the trash line alone, with no rotating line', () => {
+  it('keeps the bar out for the trash line alone, with no line for the work', () => {
     const { model, timers, view } = bar();
     model.update(inputs({ queue: queue({ QUEUED: 5 }) }));
     expect(view()).toMatchObject({ visible: true, line: null, lineKey: null, result: false, dots: null });

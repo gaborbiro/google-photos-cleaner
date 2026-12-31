@@ -1837,6 +1837,36 @@ describe('clicks and keys reach what they should', () => {
     await vi.waitFor(() => expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(false), { timeout: 12_000 });
   }, 30_000);
 
+  it('the status bar’s arrows step through its lines', async () => {
+    await scannedAndAnalysed(indexedDB);
+    const jobs = new IndexedDbJobStore(indexedDB);
+    const root = await open('review', '?account=account-a');
+    await vi.waitFor(() => expect(root.querySelector('.scan-step')).not.toBeNull());
+    await vi.waitFor(() => expect(root.querySelector('.status-bar')!.classList.contains('is-out')).toBe(false), { timeout: 8_000 });
+    expect(root.querySelector('.status-arrow')).toBeNull();
+    await jobs.update(jobId('library-scan', 'account-a'), () => markAlive(startScanJob('account-a', NOW), Date.now()));
+    const running = reportProgress(startAnalysisJob('account-a', NOW, null, NO_ANALYSIS), { ...NO_ANALYSIS, stage: 'analysing', photos: 6, analysed: 3, detail: 140 }, NOW);
+    await jobs.update(jobId('analysis', 'account-a'), () => markAlive(running, Date.now()));
+    // The two jobs, and what Clutter found as the page opened, if it said so.
+    const dots = () => [...root.querySelectorAll('.status-dots .dot')];
+    await vi.waitFor(() => expect(dots().length).toBeGreaterThanOrEqual(2));
+    const bar = root.querySelector('.status-bar')!;
+    const text = () => bar.querySelector('.status-text')!.textContent!;
+    const press = async (name: string) => {
+      const before = text();
+      bar.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click();
+      await vi.waitFor(() => expect(text()).not.toBe(before));
+      return text();
+    };
+    // Once around: a find is gone when stepped away from, and the two jobs are left.
+    for (let i = dots().length; i > 0; i--) await press('Next status');
+    await vi.waitFor(() => expect(dots()).toHaveLength(2));
+    const first = text();
+    const second = await press('Next status');
+    expect([first, second].sort()).toEqual(['Analysing your photos', 'Reading your library']);
+    expect(await press('Previous status')).toBe(first);
+  }, 30_000);
+
   it('the status bar gives the trash queue a line of its own, from any tab, while photos wait', async () => {
     await scannedAndAnalysed(indexedDB);
     website.status = { pauseTrashing: true, message: 'Google changed its trash; an update is on its way.' };
