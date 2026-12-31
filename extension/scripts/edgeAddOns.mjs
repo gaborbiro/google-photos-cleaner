@@ -4,7 +4,7 @@
 // certification), wait for that. Microsoft publishes it after certification; the API has no way to hold it.
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { sentToStore, tagStoreSubmission } from './chromeWebStore.mjs';
+import { sentToStore, tagSent } from './chromeWebStore.mjs';
 
 const API = 'https://api.addons.microsoftedge.microsoft.com/v1';
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,10 +88,10 @@ if (import.meta.main) {
       const result = await submitToEdgeAddOns({ checkOnly, productId: process.env.EDGE_PRODUCT_ID, clientId: process.env.EDGE_CLIENT_ID, apiKey: process.env.EDGE_API_KEY,
         version, assetPath: process.env.RELEASE_ASSET_PATH, notes: process.env.EDGE_NOTES });
       console.log(checkOnly ? `Edge Add-ons took version ${version}'s package. Not sent for certification yet.` : `Sent version ${version} to Edge Add-ons for certification. ${result.message}`);
-      if (!checkOnly) try {
-        const tagged = await tagStoreSubmission({ repository, version, token, prefix: 'edge' });
+      if (!checkOnly) {
+        const tagged = await tagSent({ repository, version, token, prefix: 'edge' });
         console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
-      } catch (error) { throw new Error(`The submission went through, but tagging it failed: ${error.message} Add tag edge-v${version} on the release's commit by hand, so a rerun doesn't send it again.`); }
+      }
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

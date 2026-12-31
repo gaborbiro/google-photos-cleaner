@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { submitToChromeWebStore, tagStoreSubmission } from '../scripts/chromeWebStore.mjs';
+import { submitToChromeWebStore, tagSent, tagStoreSubmission } from '../scripts/chromeWebStore.mjs';
 
 const EXTENSION_ID = 'a'.repeat(32);
 const ITEM = `https://chromewebstore.googleapis.com/v2/publishers/publisher-1/items/${EXTENSION_ID}`;
@@ -138,6 +138,17 @@ it('leaves an existing store tag on the same commit alone and refuses one on ano
   responses.push([200, { object: { type: 'commit', sha: COMMIT } }], [200, { object: { type: 'commit', sha: 'd'.repeat(40) } }]);
   await expect(tagStoreSubmission(options)).rejects.toThrow('already points to a different commit');
   expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('says why GitHub refused the tag of a version a store took, and how to add it by hand', async () => {
+  const refusal = 'refusing to allow a GitHub App to create or update workflow';
+  const responses: Array<[number, unknown]> = [[200, { object: { type: 'commit', sha: COMMIT } }], [404, {}], [403, { message: refusal }]];
+  const error = await tagSent({ ...tagFixture(responses).options, prefix: 'edge' }).catch((e: Error) => e) as Error;
+  expect(error.message).toContain('The store has version 0.4.73');
+  expect(error.message).toContain(`HTTP 403: ${refusal}`);
+  expect(error.message).toContain('git push origin v0.4.73:refs/tags/edge-v0.4.73');
+  // Run again, it would be refused again.
+  expect(error.message).toContain("Don't run this job again");
 });
 
 it('refuses to tag without a release commit or settings', async () => {

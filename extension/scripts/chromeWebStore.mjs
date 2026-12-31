@@ -69,7 +69,10 @@ export async function tagStoreSubmission({ repository, version, token, prefix = 
     const response = await fetcher.call(globalThis, url, { method, headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(60_000) });
     if (missing && response.status === 404) return null;
-    if (!response.ok) throw new Error(`GitHub ${method} failed (HTTP ${response.status}) while tagging the submission.`);
+    if (!response.ok) {
+      const reason = await response.json().then((answer) => answer?.message, () => undefined);
+      throw new Error(`GitHub ${method} failed (HTTP ${response.status}${reason ? `: ${reason}` : ''}) while tagging the submission.`);
+    }
     return response.json();
   };
   const release = await request('GET', `${base}/ref/tags/v${version}`);
@@ -82,6 +85,20 @@ export async function tagStoreSubmission({ repository, version, token, prefix = 
   }
   await request('POST', `${base}/refs`, { ref: `refs/tags/${tag}`, sha: release.object.sha });
   return { tag, commit: release.object.sha, created: true };
+}
+
+/**
+ * Tags a version a store has just taken. When that fails, the error says how to add the tag by hand rather than to run the
+ * job again: GitHub doesn't let a workflow tag a commit whose workflow files differ from master's, which is so whenever the
+ * last release is sent again after a fix to the workflow, and a second run would be refused too.
+ */
+export async function tagSent(options) {
+  try {
+    return await tagStoreSubmission(options);
+  } catch (error) {
+    const { version, prefix = 'store' } = options;
+    throw new Error(`The store has version ${version}; only tagging it failed: ${error.message} Don't run this job again. Add the tag from your computer: "git fetch --tags origin", then "git push origin v${version}:refs/tags/${prefix}-v${version}".`, { cause: error });
+  }
 }
 
 /** Whether <prefix>-v<version> exists: that version went to that store already, so a rerun sends nothing. */
@@ -110,10 +127,8 @@ async function main() {
     }
     for (const warning of result.warnings) console.warn(`Store warning: ${warning}`);
     console.log(result.alreadySubmitted ? `Version ${version} was already submitted (${result.state}); nothing to do.` : `Submitted version ${version} to the Chrome Web Store: ${result.state}.`);
-    try {
-      const tagged = await tagStoreSubmission({ repository: process.env.GITHUB_REPOSITORY, version, token: process.env.GITHUB_TOKEN });
-      console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
-    } catch (error) { throw new Error(`The submission went through, but tagging it failed: ${error.message} Run the workflow again for this version to add the tag.`); }
+    const tagged = await tagSent({ repository: process.env.GITHUB_REPOSITORY, version, token: process.env.GITHUB_TOKEN });
+    console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 

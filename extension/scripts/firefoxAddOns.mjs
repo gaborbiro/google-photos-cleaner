@@ -6,7 +6,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { sentToStore, tagStoreSubmission } from './chromeWebStore.mjs';
+import { sentToStore, tagSent } from './chromeWebStore.mjs';
 import { FIREFOX_ID } from './firefoxManifest.mjs';
 
 const API = 'https://addons.mozilla.org/api/v5/addons';
@@ -125,10 +125,8 @@ if (import.meta.main) {
         console.log(outcome === 'already' ? `Firefox Add-ons already has version ${version}.` : `Version ${version} passed Mozilla's checks. Not sent for review yet.`);
       } else {
         console.log(outcome === 'already' ? `Firefox Add-ons already has version ${version}.` : `Sent version ${version} to Firefox Add-ons.`);
-        try {
-          const tagged = await tagStoreSubmission({ repository, version, token, prefix: 'firefox' });
-          console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
-        } catch (error) { throw new Error(`The submission went through, but tagging it failed: ${error.message} Run the Firefox job again: it only adds the tag.`); }
+        const tagged = await tagSent({ repository, version, token, prefix: 'firefox' });
+        console.log(`${tagged.created ? 'Tagged' : 'Already tagged'} ${tagged.commit.slice(0, 7)} as ${tagged.tag}.`);
       }
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }

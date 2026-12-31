@@ -66,6 +66,10 @@ rejected version keeps its tag.
 | The release scripts or the workflow | Merge the fix to master, then start a new run with **the last release again, to the stores it has not reached**. It makes no new version, and the release's own test account check still counts: it sends the published release, with master's scripts, wherever its tag is missing |
 | The extension itself (a store refused the package) | Fix it and release the next version. The failed number stays unused in the stores, which is fine |
 
+If a store took the version but its tag failed, don't run the job again: add the tag from your computer with the two
+commands in the error. That is to be expected after "the last release again" when the workflow itself was fixed, as GitHub
+doesn't let a workflow tag a commit whose workflow files differ from master's.
+
 The checks can't find everything beforehand: Edge says only when it is sent a version that it is still certifying another,
 which can take days. So that fails **submit-edge** alone and holds up no other store.
 
