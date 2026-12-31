@@ -48,13 +48,14 @@ export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetP
     if (!response.ok) {
       const hint = response.status === 401 ? ' Check FIREFOX_API_KEY and FIREFOX_API_SECRET against the Developer Hub → Manage API Keys.' : '';
       const reason = response.status === 401 ? '' : ` ${(await response.text().catch(() => '')).slice(0, 500)}`;
-      throw new Error(`Firefox Add-ons ${method} failed (HTTP ${response.status}).${hint}${reason} ${state}`);
+      throw new Error(`Firefox Add-ons ${method} ${url.slice(API.length).split('?')[0]} failed (HTTP ${response.status}).${hint}${reason} ${state}`);
     }
     return response.json();
   };
 
   const notSent = 'Nothing was sent for review.';
-  if (!(await request('GET', `${addOn}/`, { missing: true, state: notSent }))) return { outcome: 'unlisted', warnings };
+  const listing = await request('GET', `${addOn}/`, { missing: true, state: notSent });
+  if (!listing) return { outcome: 'unlisted', warnings };
 
   const sources = () => { const form = new FormData(); form.set('source', sourceZip); return form; };
   const existing = await request('GET', `${addOn}/versions/v${version}/`, { missing: true, state: notSent });
@@ -72,9 +73,10 @@ export async function submitToFirefoxAddOns({ apiKey, apiSecret, version, assetP
   upload.set('channel', 'listed');
   const { uuid } = await request('POST', `${API}/upload/`, { body: upload, state: notSent });
   if (!uuid) throw new Error(`Firefox Add-ons gave the upload no ID. ${notSent}`);
+  // Here Mozilla looks the add-on up by its number or slug only: the GUID, fine in the paths, gets a 404.
   let checked = null;
   for (let attempt = 0; attempt < 120 && !checked; attempt++) {
-    const answer = await request('GET', `${API}/upload/${uuid}/?full_check=true&addon=${encodeURIComponent(FIREFOX_ID)}`, { state: notSent });
+    const answer = await request('GET', `${API}/upload/${uuid}/?full_check=true&addon=${listing.id}`, { state: notSent });
     if (answer.processed) checked = answer;
     else await wait(5_000);
   }

@@ -8,7 +8,7 @@ import { signIn, submitToFirefoxAddOns } from '../scripts/firefoxAddOns.mjs';
 
 const API = 'https://addons.mozilla.org/api/v5/addons';
 const ADD_ON = `${API}/addon/photo-cleaner%40photocleaner.org`;
-const CHECK = `${API}/upload/synthetic-uuid/?full_check=true&addon=photo-cleaner%40photocleaner.org`;
+const CHECK = `${API}/upload/synthetic-uuid/?full_check=true&addon=5`;
 const NOTES = 'Synthetic notes with a test account';
 type Answer = [number, unknown];
 
@@ -51,6 +51,28 @@ it('uploads the add-on, waits for Mozilla\'s checks, then sends it with its sour
   // Multipart requests get their type, with its boundary, from fetch itself.
   expect(calls().map(([, init]) => (init.headers as Record<string, string>)['Content-Type'])).toEqual([...Array(7).fill(undefined), 'application/json']);
   expect(wait).toHaveBeenCalledOnce();
+});
+
+it('asks for the upload\'s checks by the add-on\'s number: there Mozilla finds no add-on by its GUID', async () => {
+  const { options } = fixture([]);
+  // As addons.mozilla.org answers: paths take the GUID, the check's `addon` only a number or a slug (else 404).
+  const mozilla = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+    if (url.pathname.includes('/upload/') && init?.method === 'GET') {
+      return url.searchParams.get('addon') === '5' ? answer(200, { processed: true, valid: true }) : answer(404, { detail: 'Not found.' });
+    }
+    if (url.pathname.endsWith('/upload/')) return answer(201, { uuid: 'synthetic-uuid' });
+    if (url.pathname.endsWith('/versions/v0.4.73/')) return answer(404, {});
+    if (url.pathname.endsWith('/versions/')) return init?.method === 'POST' ? answer(201, { id: 12 }) : answer(...versions);
+    return answer(200, { id: 5 });
+  });
+  expect(await submitToFirefoxAddOns({ ...options, fetcher: mozilla })).toEqual({ outcome: 'sent', warnings: [] });
+});
+
+it('says which request failed', async () => {
+  const { options } = fixture([listed, noSuchVersion, versions, [201, { uuid: 'synthetic-uuid' }], [404, { detail: 'Not found.' }]]);
+  await expect(submitToFirefoxAddOns(options)).rejects.toThrow('Firefox Add-ons GET /upload/synthetic-uuid/ failed (HTTP 404).');
 });
 
 it('signs in with a short-lived token of its own for each request, never sending the secret', async () => {
